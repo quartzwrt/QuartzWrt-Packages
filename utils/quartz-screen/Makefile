@@ -18,7 +18,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quartz-screen
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=QuartzWrt
@@ -82,6 +82,7 @@ define Package/quartz-screen/install
 	$(INSTALL_BIN) ./files/90-quartz-screen $(1)/etc/uci-defaults/90-quartz-screen
 	$(INSTALL_DIR) $(1)/usr/share/licenses/quartz-screen
 	$(INSTALL_DATA) ./src/internal/render/fontdata/OFL.txt $(1)/usr/share/licenses/quartz-screen/OFL.txt
+	$(INSTALL_DATA) ./src/internal/render/fontdata/MiSans-LICENSE.pdf $(1)/usr/share/licenses/quartz-screen/MiSans-LICENSE.pdf
 	$(INSTALL_DATA) ./src/internal/render/fontdata/NOTICE $(1)/usr/share/licenses/quartz-screen/NOTICE
 	$(INSTALL_DATA) ./src/internal/render/icondata/NOTICE $(1)/usr/share/licenses/quartz-screen/OPERATORS-NOTICE
 endef

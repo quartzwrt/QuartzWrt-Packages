@@ -7,7 +7,11 @@ The generated *.bin files are committed under src/internal/render/fontdata/.
 
 Requirements on the development host:
   - Python 3 + Playwright (Chromium)
-  - Noto Sans CJK SC / Noto Sans Mono CJK SC (SIL OFL 1.1)
+  - MiSans VF (official MiSans font package 4.009, installed for fontconfig;
+    UI faces + GB2312 fallback). License: MiSans Font Intellectual Property
+    License Agreement — NOT OFL; keep the MiSans license with the package.
+  - Noto Sans Mono CJK SC (SIL OFL 1.1) — mono/clock faces only: MiSans has
+    no monospace cut, and the clock needs tabular digits.
 
 Glyphs are rendered at 4x with Chromium and box-downsampled in the browser to
 4bpp coverage (anti-aliased) or 1bpp (GB2312 fallback).
@@ -74,13 +78,16 @@ ASCII_EXTRA = "°·…—–↑↓←→▲▼●○▪▫✓✗×"
 
 FACES = [
     # file, css family, weight, px, glyph kind
-    ("ui9", "Noto Sans CJK SC", 400, 9, "ui"),
-    ("ui11", "Noto Sans CJK SC", 400, 11, "ui"),
-    ("ui13", "Noto Sans CJK SC", 400, 13, "ui"),
-    ("uib13", "Noto Sans CJK SC", 700, 13, "ui"),
-    ("uib16", "Noto Sans CJK SC", 700, 16, "ui"),
-    ("uib22", "Noto Sans CJK SC", 700, 22, "ui"),
-    ("uib28", "Noto Sans CJK SC", 700, 28, "ui"),
+    # UI faces: MiSans VF (variable 150–700; Chromium applies the requested weight)
+    ("ui9", "MiSans VF", 400, 9, "ui"),
+    ("ui11", "MiSans VF", 400, 11, "ui"),
+    ("ui13", "MiSans VF", 400, 13, "ui"),
+    ("uib13", "MiSans VF", 700, 13, "ui"),
+    ("uib16", "MiSans VF", 700, 16, "ui"),
+    ("uib22", "MiSans VF", 700, 22, "ui"),
+    ("uib28", "MiSans VF", 700, 28, "ui"),
+    # mono/clock stay Noto Sans Mono CJK SC: MiSans has no monospace cut and
+    # the clock needs stable tabular digits (proportional digits would jitter).
     ("mono11", "Noto Sans Mono CJK SC", 500, 11, "ascii"),
     ("mono13", "Noto Sans Mono CJK SC", 400, 13, "ascii"),
     ("mono16", "Noto Sans Mono CJK SC", 500, 16, "ascii"),
@@ -227,7 +234,7 @@ def render_gb2312(page):
             "cellH": cell * SS,
             "baseline": (cell // 2 + 7) * SS,
             "margin": 0,
-            "family": "Noto Sans CJK SC",
+            "family": "MiSans VF",
             "weight": 400,
             "size": size * SS,
             "ss": SS,

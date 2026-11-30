@@ -15,6 +15,12 @@
 				{% if (lua_active): %}
 					/ {{ _('Lua compatibility mode active') }}
 				{% endif %}
+				<!-- MiSans 许可要求：在软件中注明使用了 MiSans 字体 -->
+				<span class="qz-credit">
+					/ 字体
+					<a href="{{ media }}/fonts/MiSans-LICENSE.pdf" target="_blank" rel="noreferrer">MiSans</a>
+					(© Xiaomi)
+				</span>
 			</span>
 		</footer>
 		<script>L.require('menu-quartz-v27')</script>

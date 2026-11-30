@@ -82,11 +82,13 @@
 | `--qz-radius-lg` / `--qz-radius` / `--qz-radius-sm` | `16px`（shell/登录/模态）/ `12px`（卡片）/ `8px`（控件） |
 | `--qz-shell-gap` / `--qz-sidebar-w` / `--qz-sidebar-rail` / `--qz-topbar-h` | `12px` / `232px`（≤1100px 收窄 218px）/ `64px`（收起图标 rail）/ `52px` |
 | `--qz-blur` | v2 视觉基准 `24px`；配置包默认仍为 `20`（现有设备沿用 20，header 内联覆盖），配置范围 0–80 |
-| `--qz-font-sans` | `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif` |
+| `--qz-font-sans` | `"MiSans VF", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif` |
 | `--qz-font-serif` | `"Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif` |
 | `--qz-font-mono` | `ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace` |
 
-字体策略（用户定案）：**一律系统字体，零 webfont**。衬线仅用于登录页 / Dashboard hero 等"品牌时刻"，接受随平台漂移（中文衬线在各平台可用性不一，属已知接受项；wordmark 优先用 SVG 资产锁定观感）。功能 UI 用无衬线栈；IP / MAC / 吞吐率 / 日志 / 代码块等技术数值一律等宽栈。
+字体策略（2026-11-30 用户拍板，**推翻 v1.0 的"零 webfont"定案**）：功能 UI 默认 **MiSans VF**（可变字重 150–700，主题用到的 400/500/550/600/650 全部命中而非合成），以 **GB2312 子集 WOFF2**（`root/www/luci-static/quartz/fonts/MiSansVF-GB2312.woff2`，4.06MB，7649 字形）随包分发，`@font-face` 声明 `font-display: swap`，`header.ut` 预加载。子集外字符（生僻字/用户输入）自动回退系统栈。衬线仍仅用于登录页 / Dashboard hero 等"品牌时刻"；IP / MAC / 吞吐率 / 日志 / 代码块等技术数值仍走等宽栈。
+
+字体许可：MiSans 为小米免费商用字体，嵌入软件须注明；主题页脚已注明并随字体附 `MiSans-LICENSE.pdf`。**字体资产不属于本主题包 Apache-2.0 范围**；生成与来源见 `dev/fonts/README.md`。
 
 ## 3. LuCI 组件映射
 
@@ -190,7 +192,7 @@ Vibrancy 需要"可模糊之物"：内容从 chrome 下滚过是其一，背景�
 | :--- | :--- |
 | blur 范围 | 默认仅固定 chrome 与模态遮罩；面板毛玻璃为用户显式开启（默认关闭）；开启后滚动面板参与模糊，弱机型可通过配置包调低 blur 或保持 100% 不透明 |
 | 回退 | `@supports not (backdrop-filter: blur(1px))` → chrome 用不透明 `--qz-bg-panel` |
-| 体积预算 | cascade.css raw ≤102KB / gzip ≤25KB（v2.2 实测 99,870 B / 24,349 B）；主题 JS <16KB（v2.2 实测 menu 13,994 B + theme 5,979 B）；噪点图 <2KB；零 webfont |
+| 体积预算 | cascade.css raw ≤106KB / gzip ≤26KB（v2.2 实测 99,870 B / 24,349 B；**v2.3 overview + v2.4 MiSans 后 105,138 B / 25,600 B**）；主题 JS <16KB（v2.2 实测 menu 13,994 B + theme 5,979 B）；噪点图 <2KB；字体 **MiSansVF-GB2312.woff2 4.06MB**（一次性首屏，浏览器缓存；woff2 已压缩，镜像净增≈同值） |
 | 动效 | 仅颜色过渡，无 transform 动画 |
 | 无障碍 | `prefers-reduced-motion` 去过渡；`prefers-reduced-transparency` 去模糊与壁纸 |
 
@@ -355,7 +357,7 @@ luci/applications/luci-app-quartz-config/
 | 响应式 | 2560×1440 与 360×720：0 页面级横向溢出；页签单行滚动；表格一行一卡 |
 | 状态完整 | 空态/加载/错误/禁用/长值均有样式；空表不显示挤压列头 |
 | 可操作性 | 焦点环、触控 ≥38–44px、主题三态/侧栏收起/搜索过滤可用 |
-| 性能 | CSS gzip ≤24KB、JS <15KB、零 webfont、blur 只在 chrome |
+| 性能 | CSS gzip ≤25KB、JS <15KB、MiSans 子集一次 4.06MB（缓存后 0）、blur 只在 chrome |
 
 ### 13.3 本项目的落地映射
 
@@ -396,3 +398,4 @@ luci/applications/luci-app-quartz-config/
 *2026-11-29 v2.1 —— **侧栏 rail + 2K/9:18 细节**：收起按钮移入侧栏底部；桌面 `qz-nav-collapsed` 由整体隐藏改为 64px 图标窄栏（顶栏汉堡桌面隐藏），移动端按钮关闭抽屉。搜索框用 `#qz-nav-filter` 钉住左内边距修复图标重叠。≥1800px 长表单双列/控件限宽/qmodem 33% 列收紧/包描述限宽/2K 边距与标题放大；≤600px 页签单行滚动、无线概览一行一卡。新增 §13 AI 辅助设计工作法（<https://www.nngroup.com/topic/ai/>、<https://lawsofux.com/> 等）。真机 2K 54 页双模 + 9:18 54 页 top（14 页全页），0 溢出/0 重复页头；证据 `audit-2k/`、`audit-9x18/`。*
 *2026-11-30 v2.2 —— **间距/对齐修正 + 回退自动双列**：按用户反馈删除 2K 自动双列（`renderFormGrid`/`qz-form-grid`），2K 恢复原单列、仅控件限宽；表单行内按钮 36px 与输入同高、直接并排按钮 8px、`control-group` 多按钮 6px gap、表格行内操作外层 flex+6px gap / 操作列 250px、区段操作 10px；新增 §13.5 间距与对齐基线。复测 2K/9:18/1440，0 溢出/0 重复页头。*
 *2026-11-30 v2.2.1 —— **配置范围调整**：`panel_opacity` 50–100 → **20–100**，`blur` 0–40 → **0–80**；同步 `luci-app-quartz-config` 的 `datatype`、`header.ut` 服务端 clamp、默认配置注释与文档。现有 50/20 配置保持不变。*
+*2026-11-30 v2.4 —— **默认字体改 MiSans VF（GB2312 子集）**：`cascade.css` 顶部 `@font-face`（`font-weight: 150 700`、`font-display: swap`）+ `--qz-font-sans` 前置 `"MiSans VF"`；`header.ut` 预加载 4.06MB woff2；`footer.ut` 注明"字体 MiSans (© Xiaomi)"并链接许可 PDF。推翻 v1.0"零 webfont"定案（§2.4/§6/§13 已同步）。字体为官方 MiSans 4.009 的 GB2312+界面用字子集（7649 字形），生成脚本 `dev/fonts/gen-misans-subset.py`；子集外字符回退系统 CJK。许可：MiSans 知识产权许可协议（嵌入软件需注明，字体资产非 Apache-2.0）。验证：本地真实 cascade.css 渲染与 Playwright 抽查；全量 54 页回归待做。*

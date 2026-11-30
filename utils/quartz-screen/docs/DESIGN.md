@@ -120,9 +120,10 @@ LuCI ──fs.exec──> /usr/sbin/quartz-screen ──> 渲染器（320×172 R
 - 画布 320×172；外边距 6px；顶栏 22px（标题/页点/时间）；无页脚。
 - 内容从 y=28 起：高卡 92（概览/系统）、短卡 58（网络/蜂窝/无线）；
   短卡下 40px 信息卡；底部 1–2 行（y=124 或 132）。
-- 字体：Noto Sans CJK 子集（4bpp AA）+ GB2312 1bpp 兜底（动态 SSID/便签）。
+- 字体：**MiSans VF** 子集（4bpp AA，与 Web 默认字体同源；2026-11-30 起）
+  + MiSans 渲染的 GB2312 1bpp 兜底（动态 SSID/便签）。
   `ui9`（9px 数据行）/`ui11`/`ui13`/`uib13`/`uib16`/`uib22`/`uib28`（28px 主数值）/
-  `mono11`/`clock64`（64px 时钟）。
+  `mono11`/`clock64`（64px 时钟，仍用 Noto Sans Mono CJK SC 保持数字等宽）。
 - 卡片：radius 10，panel + 1px border；进度条 3px；**不再绘制 sparkline**。
 - 数据型 9px 行用 Text2；Text3 只用于页点等装饰。
 

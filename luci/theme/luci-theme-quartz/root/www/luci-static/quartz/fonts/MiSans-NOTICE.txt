@@ -1,0 +1,18 @@
+MiSans VF — QuartzWrt 默认界面字体
+===================================
+
+字体名称: MiSans VF (MiSans 可变字体, wght 150–700)
+字体版本: 4.009
+版权: Copyright © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd.
+      北京小米移动软件有限公司，汉仪字库
+来源: https://hyperos.mi.com/font/zh/download/（官方 MiSans 字体包）
+许可: MiSans 字体知识产权许可协议（同目录 MiSans-LICENSE.pdf）
+      免费商用；用于嵌入式软件时须在软件中注明使用了 MiSans 字体
+      （本主题在页面页脚注明，并随字体附本协议）。
+      字体资产不属于本主题包 Apache-2.0 许可范围。
+
+文件: MiSansVF-GB2312.woff2
+  由官方 MiSansVF.ttf 子集化生成（GB2312 全量 + 拉丁/标点 + LuCI 界面实际用字，
+  共 7822 个字符 → 7649 字形），保留 GSUB/GPOS（含 tnum）与 name 表版权信息。
+  子集外字符由浏览器回退到系统 CJK 字体。
+  重新生成: luci-theme-quartz/dev/fonts/gen-misans-subset.py

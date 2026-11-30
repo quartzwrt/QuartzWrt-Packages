@@ -6,7 +6,8 @@
 ## 依赖
 
 - Python 3 + Playwright（Chromium）
-- Noto Sans CJK SC / Noto Sans Mono CJK SC（SIL OFL 1.1）
+- MiSans VF（官方 MiSans 字体包 4.009，安装到 fontconfig；UI 与 GB2312 兜底）
+- Noto Sans Mono CJK SC（SIL OFL 1.1；等宽/时钟，MiSans 无等宽字面）
 
 ## 用法
 
@@ -14,9 +15,9 @@
 python3 gen_font.py
 ```
 
-- UI 字体：Noto Sans CJK 子集 + ASCII（11/13/16/22px，4bpp 覆盖率）；
-- 等宽：Noto Sans Mono CJK（13/16/22px）+ 40px 时钟数字；
-- 兜底：GB2312 6763 字（14px，1bpp），用于任意 SSID/便签文本；
+- UI 字体：**MiSans VF** 子集 + ASCII（9/11/13/16/22/28px，4bpp 覆盖率）；
+- 等宽/时钟：Noto Sans Mono CJK（11/13/16/22px + 40/64px 时钟数字；保持等宽，避免数字抖动）；
+- 兜底：MiSans VF 渲染的 GB2312 6763 字（14px，1bpp），用于任意 SSID/便签文本；
 - 浏览器 4x 渲染 → 盒式降采样 → 二进制 atlas。
 
 ## 二进制格式（little endian）
@@ -41,5 +42,8 @@ per glyph:
 
 ## 许可
 
-字体数据由 Noto Sans CJK 位图化而来，随包附带
-`src/internal/render/fontdata/OFL.txt`；修改/再分发请保留 OFL 声明。
+- UI/兜底位图由 **MiSans VF** 渲染而来，遵循 MiSans 字体知识产权许可协议
+  （`src/internal/render/fontdata/MiSans-LICENSE.pdf`）：免费商用，嵌入软件须注明
+  使用了 MiSans 字体；不得单独再分发字体软件。位图 atlas 随包附带该协议。
+- 等宽/时钟位图由 Noto Sans Mono CJK SC 渲染而来，遵循 SIL OFL 1.1
+  （`src/internal/render/fontdata/OFL.txt`），修改/再分发请保留 OFL 声明。

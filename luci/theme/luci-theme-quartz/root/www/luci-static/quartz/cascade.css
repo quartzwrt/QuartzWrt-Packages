@@ -19,6 +19,21 @@
  *     能用自己的 utility 覆盖主题的基础样式
  * 注意：第三方应用的无层样式依旧高于本主题（与改造前行为一致）
  */
+/* ==========================================================================
+ * MiSans VF（QuartzWrt 默认字体，GB2312 子集，4.0MB WOFF2）
+ * - 可变字重 150–700：主题用到 400/500/550/600/650，全部命中而非合成
+ * - 只含 GB2312 + 界面实际用字 + 拉丁/标点；子集外字符自动回退系统 CJK 字体
+ * - 许可：MiSans 字体知识产权许可协议（见同目录 fonts/MiSans-LICENSE.pdf）
+ *   © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd；非 Apache-2.0
+ * - 字体 URL 相对本样式表解析（/luci-static/quartz/fonts/…）
+ * ========================================================================== */
+@font-face {
+	font-family: "MiSans VF";
+	src: url("fonts/MiSansVF-GB2312.woff2") format("woff2");
+	font-weight: 150 700;
+	font-display: swap;
+}
+
 @layer theme, base, qz-theme, components, utilities;
 
 @layer qz-theme {
@@ -85,8 +100,9 @@
 	--qz-shadow-raised: 0 2px 8px rgba(0, 0, 0, .12);
 	--qz-shadow-modal: 0 2px 8px rgba(0, 0, 0, .30);
 
-	/* 字体（系统字体栈，零 webfont） */
-	--qz-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	/* 字体：MiSans VF 为默认无衬线（GB2312 子集 webfont，见文件头 @font-face），
+	 * 子集外字符/加载失败回退系统栈；mono/serif 仍为系统字体 */
+	--qz-font-sans: "MiSans VF", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 	--qz-font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
 	--qz-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
 

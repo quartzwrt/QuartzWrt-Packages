@@ -1,10 +1,19 @@
-Bitmap font atlases in this directory were generated from Noto Sans CJK SC /
-Noto Sans Mono CJK SC via dev/fontgen/gen_font.py.
+Bitmap font atlases in this directory were generated via dev/fontgen/gen_font.py.
 
-Noto Sans CJK is Copyright 2014-2021 Adobe (http://www.adobe.com/), with
-Reserved Font Name 'Source', and is licensed under the SIL Open Font License,
-Version 1.1 (see OFL.txt).
+Sources (2026-11-30):
+  - UI faces (ui9/ui11/ui13/uib13/uib16/uib22/uib28) and the GB2312
+    fallback (fallback14): MiSans VF, version 4.009
+    Copyright © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd / 汉仪字库
+    Licensed under the MiSans Font Intellectual Property License Agreement
+    (see MiSans-LICENSE.pdf): free for commercial use; embedded use requires
+    indicating in the software that MiSans fonts are used; the font software
+    may not be adapted/redeveloped or redistributed on a standalone basis.
+    The MiSans-LICENSE.pdf file must be kept with this font data.
+  - Mono/clock faces (mono11/mono13/mono16/mono22/clock40/clock64):
+    Noto Sans Mono CJK SC — Copyright 2014-2021 Adobe, SIL Open Font
+    License 1.1 (see OFL.txt). MiSans has no monospace cut and the clock
+    requires tabular digits.
 
-The atlases are derivative bitmap renderings produced for QuartzWrt; they are
-distributed under the same OFL 1.1 terms. The OFL.txt file must be kept with
-the font data.
+The atlases are derivative bitmap renderings produced for QuartzWrt and are
+distributed under the corresponding source-font terms above (MiSans license
+for the UI/fallback atlases, OFL 1.1 for the mono/clock atlases).
