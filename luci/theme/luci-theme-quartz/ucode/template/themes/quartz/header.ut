@@ -57,7 +57,7 @@
 		<meta name="darkreader-lock">
 		<meta name="theme-color" content="#ededf0" media="(prefers-color-scheme: light)">
 		<meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
-		<link rel="stylesheet" href="{{ media }}/cascade.css">
+		<link rel="stylesheet" href="{{ media }}/cascade.css?v=20261130-v27">
 		<style>:root { --qz-panel-alpha: {{ alpha }}; --qz-blur: {{ blur }}px; }</style>
 		<link rel="icon" href="{{ media }}/logo.svg" sizes="any" type="image/svg+xml">
 		{% if (node?.css): %}
@@ -68,12 +68,12 @@
 		{% endif %}
 		<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
 		<script src="{{ resource }}/cbi.js"></script>
-		<script src="{{ media }}/theme.js" defer></script>
+		<script src="{{ media }}/theme.js?v=20261130-v27" defer></script>
 	</head>
 
 	<body class="lang_{{ dispatcher.lang }} {{ entityencode(striptags(node?.title ?? ''), true) }}{{ blank_page ? ' qz-blank' : '' }}" data-page="{{ entityencode(join('-', ctx.request_path), true) }}">
 		{% if (!blank_page): %}
-		<!-- v2 侧边栏图标 sprite（menu-quartz.js 按菜单名引用；未知项回退圆点） -->
+		<!-- v2 侧边栏图标 sprite（menu-quartz-v27.js 按菜单名引用；未知项回退圆点） -->
 		<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 			<symbol id="qz-i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
 			<symbol id="qz-i-route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h5a4 4 0 0 1 4 4v1a4 4 0 0 0 4 4"/><path d="M7 6h4a5 5 0 0 1 5 5v2a3 3 0 0 0 3 3"/></symbol>

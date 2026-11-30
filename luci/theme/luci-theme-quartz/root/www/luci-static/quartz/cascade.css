@@ -3593,6 +3593,22 @@ body.qz-blank #modal_overlay {
 		white-space: normal;
 	}
 
+	/* LuCI 给操作列写了 inline width/min-width:264px，小屏会撑破卡片并裁掉
+	 * BSSID/Encryption 文本；这里强制收回，并允许 .nowrap 片段换行。 */
+	#cbi-wireless-wifi-device .cbi-section-table > tbody > tr > td.cbi-section-actions {
+		width: auto !important;
+		min-width: 0 !important;
+		justify-content: flex-start;
+	}
+
+	#cbi-wireless-wifi-device .cbi-section-table .nowrap {
+		white-space: normal;
+	}
+
+	#cbi-wireless-wifi-device .cbi-section-table .cbi-value-field {
+		overflow-wrap: anywhere;
+	}
+
 	/* 小屏只留当前页名与关键指示 */
 	.qz-crumbs > span,
 	.qz-crumbs > svg {
@@ -4098,6 +4114,290 @@ body.qz-blank #modal_overlay {
 	.table td.cbi-section-actions {
 		width: 250px;
 		min-width: 250px;
+	}
+}
+
+/* ==========================================================================
+ * 19. v2.3 status/overview 仪表盘化（2026-11-30）
+ * --------------------------------------------------------------------------
+ * LuCI 原生 status/overview 是一张很长的表；按 v2 草稿重排为
+ * KPI + 系统信息 + 网络接口。原 System / Network 区段保留为隐藏数据源，
+ * menu-quartz-v27.js 每 2s 把轮询后的新值同步到摘要卡。
+ * ========================================================================== */
+
+.qz-overview-source {
+	display: none !important;
+}
+
+/* KPI 条 */
+.qz-kpi-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	margin-bottom: 18px;
+}
+
+.qz-kpi {
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius);
+	padding: 14px 16px 13px;
+	min-width: 0;
+	min-height: 102px;
+}
+
+:root[data-qz-wallpaper] .qz-kpi {
+	background: var(--qz-content-bg);
+}
+
+.qz-kpi-label {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: .5px;
+	color: var(--qz-text-2);
+	margin-bottom: 5px;
+}
+
+.qz-kpi-value {
+	font-size: 21px;
+	font-weight: 600;
+	letter-spacing: -.01em;
+	font-variant-numeric: tabular-nums;
+	color: var(--qz-text);
+	line-height: 1.2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.qz-kpi-value small {
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--qz-text-2);
+}
+
+.qz-kpi-meta {
+	margin-top: 7px;
+	min-height: 16px;
+}
+
+.qz-kpi-bar {
+	height: 4px;
+	margin-top: 9px;
+	border-radius: 2px;
+	background: var(--qz-bg-well);
+	overflow: hidden;
+}
+
+.qz-kpi-bar > i {
+	display: block;
+	height: 100%;
+	background: var(--qz-accent);
+	border-radius: 2px;
+}
+
+/* 摘要卡 */
+.qz-overview-card {
+	margin-bottom: 18px;
+}
+
+.qz-overview-card:last-child {
+	margin-bottom: 0;
+}
+
+/* 系统信息：4 列 KV（标签/值 ×2） */
+.qz-kv {
+	width: 100%;
+	table-layout: fixed;
+}
+
+.qz-kv th {
+	width: 150px;
+	color: var(--qz-text-2);
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: .4px;
+	white-space: nowrap;
+}
+
+.qz-kv th:nth-child(3) {
+	padding-left: 24px;
+}
+
+.qz-kv td {
+	color: var(--qz-text);
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.qz-kv td.qz-mono {
+	font-size: 12px;
+}
+
+/* 网络接口表 */
+.qz-overview-net {
+	table-layout: fixed;
+}
+
+.qz-overview-net th:nth-child(1) { width: 20%; }
+.qz-overview-net th:nth-child(2) { width: 13%; }
+.qz-overview-net th:nth-child(3) { width: 29%; }
+.qz-overview-net th:nth-child(4) { width: 23%; }
+.qz-overview-net th:nth-child(5) { width: 15%; }
+
+.qz-overview-net td {
+	vertical-align: top;
+	overflow-wrap: anywhere;
+}
+
+.qz-overview-net td.qz-mono {
+	font-size: 12px;
+}
+
+.qz-overview-net .qz-status {
+	white-space: nowrap;
+}
+
+/* 页头刷新 */
+.qz-overview-refresh {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.qz-overview-refresh svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* 2K/桌面：摘要卡全宽，详情区两列（长表区段独占整行） */
+@media (min-width: 1100px) {
+	#view.qz-overview {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 18px;
+		align-items: start;
+	}
+
+	#view.qz-overview > .qz-page-head,
+	#view.qz-overview > #qz-overview-summary,
+	#view.qz-overview > .qz-span-full {
+		grid-column: 1 / -1;
+	}
+
+	#view.qz-overview > .cbi-section {
+		margin-bottom: 0;
+	}
+}
+
+/* 平板/手机：KPI 两列；系统 KV 逐对换行 */
+@media (max-width: 900px) {
+	/* 概览页头保留「标题左 / 刷新右」，不要因通用移动端 column 规则掉到下一行 */
+	#view.qz-overview > .qz-page-head {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+
+	#view.qz-overview > .qz-page-head .qz-page-head-actions {
+		margin-left: auto;
+		padding-bottom: 2px;
+	}
+
+	.qz-kpi-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.qz-kpi-value {
+		font-size: 18px;
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+	}
+
+	.qz-card-head {
+		gap: 10px;
+	}
+}
+
+@media (max-width: 600px) {
+	.qz-kv,
+	.qz-kv tbody,
+	.qz-kv tr {
+		display: block;
+		width: auto;
+	}
+
+	.qz-kv tr {
+		display: flex;
+		flex-wrap: wrap;
+		padding: 6px 0;
+		border-bottom: 1px solid var(--qz-border);
+	}
+
+	.qz-kv tr:last-child {
+		border-bottom: 0;
+	}
+
+	.qz-kv th {
+		flex: 0 0 38%;
+		width: auto;
+		padding: 4px 0;
+	}
+
+	.qz-kv th:nth-child(3) {
+		padding-left: 0;
+	}
+
+	.qz-kv td {
+		flex: 1 1 62%;
+		width: auto;
+		padding: 4px 0;
+	}
+
+	.qz-kpi-value small {
+		display: block;
+		margin-top: 2px;
+	}
+
+	/* 1/5/15 三组负载 + 带秒的运行时长在 159px 卡片里保持单行 */
+	.qz-kpi[data-qz-kpi="load"] .qz-kpi-value {
+		font-size: 15px;
+	}
+
+	.qz-kpi[data-qz-kpi="uptime"] .qz-kpi-value {
+		font-size: 16px;
+	}
+
+	/* 软件包页的长读数（3% used (... free)）在 360px 会超出卡片；
+	 * 缩到 11px 并用 max-width 兜底，避免被视口裁掉。 */
+	.cbi-progressbar::before {
+		max-width: 100%;
+		font-size: 11px;
+	}
+
+	/* 软件包页读数最长，给小屏两行空间，避免省略掉 free 值 */
+	#view .controls .cbi-progressbar {
+		margin-top: 2.9em;
+	}
+
+	#view .controls .cbi-progressbar::before {
+		top: -2.9em;
+		width: 100%;
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+		line-height: 1.35;
+	}
+
+	.qz-overview-net {
+		table-layout: auto;
+	}
+
+	.qz-overview-net td.qz-mono {
+		word-break: break-all;
 	}
 }
 

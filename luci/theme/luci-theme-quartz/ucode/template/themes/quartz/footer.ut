@@ -17,7 +17,7 @@
 				{% endif %}
 			</span>
 		</footer>
-		<script>L.require('menu-quartz')</script>
+		<script>L.require('menu-quartz-v27')</script>
 		{% endif %}
 	</body>
 </html>
