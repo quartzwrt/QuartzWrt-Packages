@@ -1,0 +1,310 @@
+{
+  "screens": [
+    {
+      "page": "overview",
+      "theme": "dark",
+      "file": "overview-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "overview",
+      "theme": "light",
+      "file": "overview-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "form",
+      "theme": "dark",
+      "file": "form-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "form",
+      "theme": "light",
+      "file": "form-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "table",
+      "theme": "dark",
+      "file": "table-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "table",
+      "theme": "light",
+      "file": "table-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "logs",
+      "theme": "dark",
+      "file": "logs-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "logs",
+      "theme": "light",
+      "file": "logs-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "packages",
+      "theme": "dark",
+      "file": "packages-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "packages",
+      "theme": "light",
+      "file": "packages-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "wireless",
+      "theme": "dark",
+      "file": "wireless-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "wireless",
+      "theme": "light",
+      "file": "wireless-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "thirdparty",
+      "theme": "dark",
+      "file": "thirdparty-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "thirdparty",
+      "theme": "light",
+      "file": "thirdparty-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "empty",
+      "theme": "dark",
+      "file": "empty-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "empty",
+      "theme": "light",
+      "file": "empty-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "overview-wallpaper-dark",
+      "theme": "dark",
+      "file": "overview-wallpaper-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "overview-translucent-dark",
+      "theme": "dark",
+      "file": "overview-translucent-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "overview-collapsed",
+      "theme": "dark",
+      "file": "overview-collapsed-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "login",
+      "theme": "dark",
+      "file": "login-dark.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "login",
+      "theme": "light",
+      "file": "login-light.png",
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440
+    },
+    {
+      "page": "mobile-overview",
+      "theme": "dark",
+      "file": "mobile-overview-dark.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-table",
+      "theme": "dark",
+      "file": "mobile-table-dark.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-packages",
+      "theme": "light",
+      "file": "mobile-packages-light.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-wireless",
+      "theme": "light",
+      "file": "mobile-wireless-light.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-thirdparty",
+      "theme": "dark",
+      "file": "mobile-thirdparty-dark.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-login",
+      "theme": "dark",
+      "file": "mobile-login-dark.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    },
+    {
+      "page": "mobile-drawer",
+      "theme": "dark",
+      "file": "mobile-drawer-dark.png",
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390
+    }
+  ],
+  "contrast": [
+    {
+      "mode": "dark",
+      "raw": {
+        "--qz-text": "rgba(255, 255, 255, .94)",
+        "--qz-text-2": "rgba(255, 255, 255, .66)",
+        "--qz-text-3": "rgba(255, 255, 255, .38)",
+        "--qz-accent-text": "#6cb4ff",
+        "--qz-err-text": "#ff8a80",
+        "--qz-warn-text": "#ffb340",
+        "--qz-bg-base": "#0e0e10",
+        "--qz-bg-panel": "rgba(34, 34, 36, 1)",
+        "--qz-bg-well": "rgba(23, 23, 25, 1)"
+      },
+      "ratios": {
+        "--qz-text": {
+          "vs_panel": 14.15,
+          "vs_base": 17.0
+        },
+        "--qz-text-2": {
+          "vs_panel": 7.65,
+          "vs_base": 8.6
+        },
+        "--qz-text-3": {
+          "vs_panel": 3.5,
+          "vs_base": 3.55
+        },
+        "--qz-accent-text": {
+          "vs_panel": 7.27,
+          "vs_base": 8.82
+        },
+        "--qz-err-text": {
+          "vs_panel": 6.96,
+          "vs_base": 8.45
+        },
+        "--qz-warn-text": {
+          "vs_panel": 8.9,
+          "vs_base": 10.81
+        }
+      }
+    },
+    {
+      "mode": "light",
+      "raw": {
+        "--qz-text": "rgba(0, 0, 0, .88)",
+        "--qz-text-2": "rgba(0, 0, 0, .56)",
+        "--qz-text-3": "rgba(0, 0, 0, .34)",
+        "--qz-accent-text": "#0062cc",
+        "--qz-err-text": "#c8141f",
+        "--qz-warn-text": "#9a4d00",
+        "--qz-bg-base": "#ededf0",
+        "--qz-bg-panel": "rgba(255, 255, 255, 1)",
+        "--qz-bg-well": "rgba(236, 236, 240, 1)"
+      },
+      "ratios": {
+        "--qz-text": {
+          "vs_panel": 16.56,
+          "vs_base": 14.51
+        },
+        "--qz-text-2": {
+          "vs_panel": 4.94,
+          "vs_base": 4.74
+        },
+        "--qz-text-3": {
+          "vs_panel": 2.37,
+          "vs_base": 2.33
+        },
+        "--qz-accent-text": {
+          "vs_panel": 5.8,
+          "vs_base": 4.97
+        },
+        "--qz-err-text": {
+          "vs_panel": 5.87,
+          "vs_base": 5.03
+        },
+        "--qz-warn-text": {
+          "vs_panel": 6.11,
+          "vs_base": 5.23
+        }
+      }
+    }
+  ]
+}

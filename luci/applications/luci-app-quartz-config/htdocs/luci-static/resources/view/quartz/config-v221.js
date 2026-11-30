@@ -189,14 +189,14 @@ return view.extend({
 			_('The whole interface turns translucent when opacity is below 100%; content panels additionally get a backdrop blur.'));
 
 		let o = s.option(form.Value, 'panel_opacity', _('Interface opacity'),
-			_('Opacity of content sections, the sidebar and the top bar, in percent. Lower values let the wallpaper show through.'));
-		o.datatype = 'range(50,100)';
+			_('Opacity of content sections, the sidebar and the top bar, in percent (20–100). Lower values let the wallpaper show through; very low values may reduce readability.'));
+		o.datatype = 'range(20,100)';
 		o.default = '100';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'blur', _('Blur strength'),
-			_('Backdrop blur for the sidebar, top bar and translucent panels, in pixels.'));
-		o.datatype = 'range(0,40)';
+			_('Backdrop blur for the sidebar, top bar and translucent panels, in pixels (0–80).'));
+		o.datatype = 'range(0,80)';
 		o.default = '20';
 		o.rmempty = false;
 

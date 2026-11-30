@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>luci-theme-quartz v2 草稿 · 登录页</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../root/www/luci-static/quartz/cascade.css">
+<link rel="stylesheet" href="draft-v2.css">
+<script>
+(function () {
+	var q = new URLSearchParams(location.search);
+	var t = q.get('theme') || 'dark';
+	var r = document.documentElement;
+	var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+	r.setAttribute('data-darkmode', dark ? 'true' : 'false');
+	r.setAttribute('data-qz-mode', (t === 'dark' || t === 'light') ? t : 'auto');
+	if (q.get('wallpaper') === '1') {
+		r.setAttribute('data-qz-wallpaper', '');
+		r.style.setProperty('--qz-wallpaper-on', "url('../wallpaper-sample.svg')");
+	}
+})();
+</script>
+</head>
+
+<body class="lang_zh-cn qz-blank qz-v2">
+
+<div id="modal_overlay">
+	<div class="modal login" role="dialog" aria-modal="true" aria-labelledby="login-title">
+		<div class="qz-login-brand">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 2 L20 6.6 V17.4 L12 22 L4 17.4 V6.6 Z"/>
+				<path d="M4 6.6 L12 11.6 L20 6.6"/>
+				<path d="M12 11.6 V22" opacity=".45"/>
+			</svg>
+			<div class="qz-brand-word">QuartzWrt</div>
+			<div class="qz-login-sub">QuartzWrt-R4S · 安全登录</div>
+		</div>
+
+		<h4 id="login-title">Authorization Required</h4>
+
+		<section>
+			<form method="post" class="cbi-map">
+				<div class="cbi-section" style="background:transparent;border:0;padding:0;margin:0">
+					<div class="cbi-section-node" style="margin-top:0">
+						<div class="cbi-value">
+							<label class="cbi-value-title" for="luci_username">用户名</label>
+							<div class="cbi-value-field">
+								<input name="luci_username" id="luci_username" type="text" autocomplete="username" value="root">
+							</div>
+						</div>
+						<div class="cbi-value">
+							<label class="cbi-value-title" for="luci_password">密码</label>
+							<div class="cbi-value-field">
+								<input name="luci_password" id="luci_password" type="password" autocomplete="current-password">
+							</div>
+						</div>
+					</div>
+				</div>
+			</form>
+		</section>
+
+		<button class="cbi-button cbi-button-positive important">登录</button>
+
+		<div class="qz-login-foot">Powered by LuCI 25.12 / ImmortalWrt 25.12</div>
+	</div>
+</div>
+
+<div class="qz-preview-bar" id="pv-bar">
+	<span class="qz-pv-label">登录页草稿</span>
+	<span class="sep"></span>
+	<button class="cbi-button" data-set-theme="auto">跟随</button>
+	<button class="cbi-button" data-set-theme="dark">深色</button>
+	<button class="cbi-button" data-set-theme="light">浅色</button>
+	<span class="sep"></span>
+	<button class="cbi-button" id="btn-wallpaper">壁纸：关</button>
+	<a class="cbi-button" href="preview-v2.html?page=overview">返回预览</a>
+</div>
+
+<script>
+(function () {
+	var root = document.documentElement;
+	var mq = matchMedia('(prefers-color-scheme: dark)');
+	function setTheme(t) {
+		var dark = t === 'dark' || (t === 'auto' && mq.matches);
+		root.setAttribute('data-darkmode', dark ? 'true' : 'false');
+		root.setAttribute('data-qz-mode', (t === 'dark' || t === 'light') ? t : 'auto');
+	}
+	document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+		b.addEventListener('click', function () { setTheme(b.getAttribute('data-set-theme')); });
+	});
+
+	var wOn = root.hasAttribute('data-qz-wallpaper');
+	var wBtn = document.getElementById('btn-wallpaper');
+	function syncW() { wBtn.textContent = '壁纸：' + (wOn ? '开' : '关'); }
+	wBtn.addEventListener('click', function () {
+		wOn = !wOn;
+		if (wOn) {
+			root.setAttribute('data-qz-wallpaper', '');
+			root.style.setProperty('--qz-wallpaper-on', "url('../wallpaper-sample.svg')");
+		} else {
+			root.removeAttribute('data-qz-wallpaper');
+			root.style.removeProperty('--qz-wallpaper-on');
+		}
+		syncW();
+	});
+	syncW();
+
+	if (new URLSearchParams(location.search).get('bare') === '1')
+		document.getElementById('pv-bar').style.display = 'none';
+})();
+</script>
+</body>
+</html>

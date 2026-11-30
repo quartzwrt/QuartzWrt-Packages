@@ -1,5 +1,5 @@
 #
-# luci-theme-quartz — QuartzWrt 全局主题（macOS Vibrancy）
+# luci-theme-quartz — QuartzWrt 全局主题（Quiet Glass / macOS Vibrancy）
 #
 # 包结构:
 #   root/www/luci-static/quartz/  静态资源（cascade.css/theme.js/噪点/logo）
@@ -16,7 +16,7 @@
 
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=QuartzWrt theme (macOS Vibrancy)
+LUCI_TITLE:=QuartzWrt theme (Quiet Glass)
 LUCI_DEPENDS:=+luci-base
 # 三层菜单（WP-14，2026-11-21 用户拍板）：品牌件统一归 QuartzWrt 分类
 LUCI_CATEGORY:=QuartzWrt

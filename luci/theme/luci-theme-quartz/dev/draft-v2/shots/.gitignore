@@ -1,0 +1,17 @@
+/real-before/
+/real-final/
+/audit-2k/
+/audit-9x18/
+/audit-1440/
+/audit-config/*.png
+/evidence/config/*.png
+/evidence/before-v1.8/
+/evidence/2k-16x9/qmodem*.png
+/evidence/2k-16x9/network-wireless*.png
+/evidence/2k-16x9/status-overview*.png
+/evidence/2k-16x9/fw*.png
+/evidence/2k-16x9/system.png
+/evidence/9x18-phone/qmodem*.png
+/evidence/9x18-phone/wireless*.png
+/evidence/9x18-phone/fw-top.png
+/evidence/2k-16x9/overview.png

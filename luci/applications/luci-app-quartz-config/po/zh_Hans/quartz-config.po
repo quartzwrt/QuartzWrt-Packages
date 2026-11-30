@@ -19,14 +19,14 @@ msgstr "不透明度低于 100% 时整个界面（含侧边栏与顶栏）转为
 msgid "Interface opacity"
 msgstr "界面不透明度"
 
-msgid "Opacity of content sections, the sidebar and the top bar, in percent. Lower values let the wallpaper show through."
-msgstr "内容区段、侧边栏与顶栏的透明度（百分比），数值越低壁纸透出越明显。"
+msgid "Opacity of content sections, the sidebar and the top bar, in percent (20–100). Lower values let the wallpaper show through; very low values may reduce readability."
+msgstr "内容区段、侧边栏与顶栏的不透明度（百分比，20–100），数值越低壁纸透出越明显；过低可能影响可读性。"
 
 msgid "Blur strength"
 msgstr "模糊强度"
 
-msgid "Backdrop blur for the sidebar, top bar and translucent panels, in pixels."
-msgstr "侧边栏、顶栏与半透明面板的背景模糊量（像素）。"
+msgid "Backdrop blur for the sidebar, top bar and translucent panels, in pixels (0–80)."
+msgstr "侧边栏、顶栏与半透明面板的背景模糊量（像素，0–80）。"
 
 msgid "Default appearance"
 msgstr "默认外观"

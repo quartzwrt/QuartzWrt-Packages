@@ -75,6 +75,21 @@
 			m.addListener(onChange);
 	}
 
+	function syncCollapseButton() {
+		var btn = document.getElementById('qz-sidebar-collapse');
+		if (!btn)
+			return;
+
+		var collapsed = root.classList.contains('qz-nav-collapsed');
+		var label = btn.querySelector('span');
+		var text = btn.getAttribute(collapsed ? 'data-expand-label' : 'data-collapse-label');
+
+		btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+		btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+		if (label && text)
+			label.textContent = text;
+	}
+
 	function setCollapsed(on) {
 		root.classList.toggle('qz-nav-collapsed', on);
 
@@ -84,6 +99,27 @@
 			else
 				localStorage.removeItem(NAV_KEY);
 		} catch (e) { /* 隐私模式下忽略 */ }
+
+		syncCollapseButton();
+	}
+
+	/* 侧栏内收起按钮：桌面切换图标窄栏；移动端关闭抽屉 */
+	function initSidebarCollapse() {
+		var btn = document.getElementById('qz-sidebar-collapse');
+		if (!btn)
+			return;
+
+		var bp = window.matchMedia('(max-width: 900px)');
+
+		btn.addEventListener('click', function () {
+			if (bp.matches)
+				root.classList.remove('qz-nav-open');
+			else
+				setCollapsed(!root.classList.contains('qz-nav-collapsed'));
+			syncCollapseButton();
+		});
+
+		syncCollapseButton();
 	}
 
 	function initNavToggle() {
@@ -130,9 +166,50 @@
 		img.src = '/quartz-wallpaper/wallpaper.jpg';
 	}
 
+	/* 侧边栏页面过滤（纯客户端）+ Ctrl/Cmd+K 聚焦 */
+	function initNavFilter() {
+		var input = document.getElementById('qz-nav-filter');
+		if (!input)
+			return;
+
+		function apply() {
+			var q = input.value.trim().toLowerCase();
+			var items = document.querySelectorAll('.qz-nav-item');
+			var i;
+
+			for (i = 0; i < items.length; i++) {
+				var text = (items[i].textContent || '').trim().toLowerCase();
+				items[i].classList.toggle('qz-nav-hidden', q !== '' && text.indexOf(q) < 0);
+			}
+
+			var groups = document.querySelectorAll('.qz-nav-group');
+			for (i = 0; i < groups.length; i++) {
+				var visible = groups[i].querySelectorAll('.qz-nav-item:not(.qz-nav-hidden)').length;
+				groups[i].style.display = visible ? '' : 'none';
+			}
+		}
+
+		input.addEventListener('input', apply);
+
+		document.addEventListener('keydown', function (ev) {
+			if ((ev.metaKey || ev.ctrlKey) && (ev.key === 'k' || ev.key === 'K')) {
+				ev.preventDefault();
+				input.focus();
+				input.select();
+			}
+			else if (ev.key === 'Escape' && document.activeElement === input) {
+				input.value = '';
+				apply();
+				input.blur();
+			}
+		});
+	}
+
 	function init() {
 		initToggle();
 		initNavToggle();
+		initNavFilter();
+		initSidebarCollapse();
 		detectWallpaper();
 	}
 

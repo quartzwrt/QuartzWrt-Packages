@@ -23,8 +23,8 @@
 	} catch (e) {}
 	/* ucode 的 Math 对象为空（25.12 基座实测），不能用 Math.max/min */
 	const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
-	panel_opacity = clamp(panel_opacity, 50, 100);
-	blur = clamp(blur, 0, 40);
+	panel_opacity = clamp(panel_opacity, 20, 100);
+	blur = clamp(blur, 0, 80);
 	/* 除数必须写成 100.0：ucode 的 / 在两侧都是整数时做整除，50/100 会得到 0
 	 * （--qz-panel-alpha: 0 → 面板全透明；2026-10-14 实测修复） */
 	const alpha = panel_opacity / 100.0;
@@ -55,8 +55,8 @@
 		</script>
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta name="darkreader-lock">
-		<meta name="theme-color" content="#ececf0" media="(prefers-color-scheme: light)">
-		<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+		<meta name="theme-color" content="#ededf0" media="(prefers-color-scheme: light)">
+		<meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
 		<link rel="stylesheet" href="{{ media }}/cascade.css">
 		<style>:root { --qz-panel-alpha: {{ alpha }}; --qz-blur: {{ blur }}px; }</style>
 		<link rel="icon" href="{{ media }}/logo.svg" sizes="any" type="image/svg+xml">
@@ -73,6 +73,39 @@
 
 	<body class="lang_{{ dispatcher.lang }} {{ entityencode(striptags(node?.title ?? ''), true) }}{{ blank_page ? ' qz-blank' : '' }}" data-page="{{ entityencode(join('-', ctx.request_path), true) }}">
 		{% if (!blank_page): %}
+		<!-- v2 侧边栏图标 sprite（menu-quartz.js 按菜单名引用；未知项回退圆点） -->
+		<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+			<symbol id="qz-i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+			<symbol id="qz-i-route" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h5a4 4 0 0 1 4 4v1a4 4 0 0 0 4 4"/><path d="M7 6h4a5 5 0 0 1 5 5v2a3 3 0 0 0 3 3"/></symbol>
+			<symbol id="qz-i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6Z"/><path d="m8.5 12 2.4 2.4 4.6-5"/></symbol>
+			<symbol id="qz-i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/></symbol>
+			<symbol id="qz-i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3"/></symbol>
+			<symbol id="qz-i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
+			<symbol id="qz-i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+			<symbol id="qz-i-package" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+			<symbol id="qz-i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-.6-2 .5-2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/><circle cx="17" cy="10.5" r="1"/></symbol>
+			<symbol id="qz-i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+			<symbol id="qz-i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></symbol>
+			<symbol id="qz-i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+			<symbol id="qz-i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/><path d="M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></symbol>
+			<symbol id="qz-i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+			<symbol id="qz-i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+			<symbol id="qz-i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></symbol>
+			<symbol id="qz-i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.8 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.8-3.8-9S9.5 5.6 12 3Z"/></symbol>
+			<symbol id="qz-i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+			<symbol id="qz-i-smartphone" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4"/></symbol>
+			<symbol id="qz-i-wifi" viewBox="0 0 24 24"><path d="M3.5 9a13 13 0 0 1 17 0M6.5 12.5a8.5 8.5 0 0 1 11 0M9.5 16a4 4 0 0 1 5 0"/><circle cx="12" cy="19" r="1"/></symbol>
+			<symbol id="qz-i-server" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/><path d="M7 7h.01M7 17h.01"/></symbol>
+			<symbol id="qz-i-tag" viewBox="0 0 24 24"><path d="M3.5 12.5v-8h8l9 9-8 8Z"/><circle cx="8" cy="8" r="1.2"/></symbol>
+			<symbol id="qz-i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4.5 4.5 0 0 0-6 6L3 18l3 3 5.5-5.5a4.5 4.5 0 0 0 6-6L14 13l-3-3Z"/></symbol>
+			<symbol id="qz-i-signal" viewBox="0 0 24 24"><path d="M4 20v-4M9.3 20v-7M14.6 20V9M20 20V5"/></symbol>
+			<symbol id="qz-i-message" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8 9h8M8 12.5h5"/></symbol>
+			<symbol id="qz-i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></symbol>
+			<symbol id="qz-i-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+			<symbol id="qz-i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></symbol>
+			<symbol id="qz-i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+		</defs></svg>
+
 		<div id="qz-nav-veil"></div>
 		<nav id="qz-sidebar">
 			<a class="brand" href="/">
@@ -81,11 +114,30 @@
 					<path d="M4 6.6 L12 11.6 L20 6.6"/>
 					<path d="M12 11.6 V22" opacity=".45"/>
 				</svg>
-				<span>{{ striptags(boardinfo.hostname ?? 'QuartzWrt') }}</span>
+				<span class="qz-brand-text">
+					<strong>{{ striptags(boardinfo.hostname ?? 'QuartzWrt') }}</strong>
+					<small>QuartzWrt</small>
+				</span>
 			</a>
+			<div class="qz-nav-search">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+					<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>
+				</svg>
+				<input type="search" id="qz-nav-filter" placeholder="{{ _('Search pages…') }}" autocomplete="off" aria-label="{{ _('Search pages…') }}">
+				<kbd>⌘K</kbd>
+			</div>
 			<div class="qz-nav" id="qz-nav"></div>
-			<div class="qz-sidebar-foot" style="display:none">
-				<ul class="qz-modes" id="modemenu"></ul>
+			<div class="qz-sidebar-foot">
+				<ul class="qz-modes" id="modemenu" style="display:none"></ul>
+				<button type="button" id="qz-sidebar-collapse" class="qz-sidebar-collapse"
+					aria-label="{{ _('Collapse sidebar') }}" aria-expanded="true" aria-controls="qz-sidebar"
+					data-collapse-label="{{ _('Collapse') }}" data-expand-label="{{ _('Expand') }}"
+					title="{{ _('Collapse sidebar') }}">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M15 5l-7 7 7 7"/>
+					</svg>
+					<span>{{ _('Collapse') }}</span>
+				</button>
 			</div>
 		</nav>
 		<header>
@@ -94,6 +146,7 @@
 					<path d="M4 7h16M4 12h16M4 17h16"/>
 				</svg>
 			</button>
+			<div class="qz-crumbs" id="qz-crumbs"></div>
 			<div id="indicators" class="pull-right"></div>
 			<button type="button" id="qz-theme-toggle" class="qz-icon-btn" aria-label="{{ _('Appearance') }}">
 				<svg class="qz-i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
