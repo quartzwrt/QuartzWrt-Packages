@@ -733,6 +733,7 @@ QuartzWrt-Packages/
   - 临时测试菜单 + adapter 在真实 LuCI 壳内加载概览/SIM/系统；验收后临时文件/菜单/ACL 已清理；备份在 `/root/qz-wp18-backup/`。
 - 尚未做：多模组健康卡、短信转发、M5 正式 feed 多架构构建/发布。
 - **安装/回滚（2026-12-01）**：quartz feed pin `9963ed3` 编译 0.2.0 通过；NL68K 移除 qmodem-next 后安装新包，页面/网络正常；恢复 qmodem-next 文件备份验证回滚，再装回 0.2.0。适配层正式 NL68K apk 仍需 rockchip/armv8 树构建。
+- **测试镜像（2026-12-01）**：`test-wp18-20261201`（rockchip/armv8）已刷 NL68K；6 页签/配置/网络偏好/SIM 切换/SMS/扫描/只读 AT 通过，manifest 无 qmodem-next。软重启后 qmodem ubus 响应丢失且需 `qmodem_network restart` 恢复 wwan 路由；AT 在模组忙时可能瞬时失败。
 
 **每阶段共同验收**
 - Playwright：0 console error、0 横向溢出、焦点可见、所有交互可达。

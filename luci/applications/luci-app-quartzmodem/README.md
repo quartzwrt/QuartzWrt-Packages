@@ -101,6 +101,19 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - 回滚测试：`apk del` 新包 + 恢复 qmodem-next 文件备份 `/root/qz-wp18-backup/qmodem-next-files.tar.gz`，QModem 页面恢复；随后重新安装 0.2.0 作为当前最终状态。
 - **注意**：NL68K 的适配层正式 apk 仍应在 rockchip/armv8 树构建；本次 generic apk 只用于安装/回滚验证。qmodem-next 的 apk 数据库记录未恢复（手工文件回滚），正式迁移应由 Builder/feed 完成。
 
+## 测试镜像验收（test-wp18-20261201）
+
+镜像：`artifacts-local/nlnet_xiguapi-v3-wp18/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `6728468a…f3f0fde2`），manifest 含 app/adapter 0.2.0、无 qmodem-next。
+
+已测：
+- 真实 LuCI 6 页签全部加载，1440/390 0 横向溢出。
+- `config_set` APN/DNS + redial + 恢复、`network_set` 5G/全模、SIM `0→1→0`、SMS 发送/标已读/删除、USB 扫描、AT+CGMM 查询均通过。
+- 镜像默认 `fancontrol enabled=0`；本次 sysupgrade 保留了旧 `/etc/config/fancontrol`（enabled=1），属配置保留，不是镜像默认。
+
+已知问题：
+- 软重启动作实际生效，但 qmodem 的 ubus 响应会丢失；本次镜像上单靠 `dial redial` 未恢复 wwan 默认路由，执行 `/etc/init.d/qmodem_network restart` 后恢复。UI 需在软重启提示中写明可能需要恢复网络服务。
+- AT 查询在模组刚重启/忙时可能返回 `status 0`，稍后重试正常。
+
 ## 曲线数据窗口（为什么之前像“长尾蝌蚪”）
 
 M1 首轮真机截图里 RSRP 曲线像长尾蝌蚪：页面刚打开时 daemon 的环形缓冲只有 1–2 个点，旧组件把“实际点数”均匀铺满整张图，2 个点就被插值成一条横贯 10 分钟宽度的直线，右端有一个小折角。这不是射频走势。
