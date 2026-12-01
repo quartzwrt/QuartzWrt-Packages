@@ -1,0 +1,8 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "QuartzWrt 5G modem console"
+msgstr "QuartzWrt 5G 模组控制台"
+
+msgid "5G modem"
+msgstr "5G 模组"

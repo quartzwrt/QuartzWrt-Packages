@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>luci-app-quartzmodem · local preview</title>
+<!-- Dev-only harness: real theme tokens + the built bundle + a mock host. -->
+<link rel="stylesheet" href="../../../theme/luci-theme-quartz/root/www/luci-static/quartz/cascade.css">
+<link rel="stylesheet" href="../root/www/luci-static/resources/quartzmodem/app.css">
+<style>
+	body { margin: 0; background: var(--qz-bg-base); }
+	#preview { max-width: none; margin: 0 auto; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="preview"><div id="app"></div></div>
+<script src="../root/www/luci-static/resources/quartzmodem/app.js"></script>
+<script>
+const now = () => Math.floor(Date.now() / 1000);
+function makeSeries(base, count = 60, amp = 3.2, seed = 7) {
+	let s = seed, out = [];
+	for (let i = 0; i < count; i++) {
+		s = (s * 1664525 + 1013904223) >>> 0;
+		const noise = (s / 4294967296 - .5) * amp;
+		const wave = Math.sin(i / 7.2) * (amp * .55) + Math.sin(i / 19.5) * (amp * .35);
+		out.push(Math.round((base + wave + noise) * 10) / 10);
+	}
+	return out;
+}
+const sparse = new URLSearchParams(location.search).get('sparse') === '1';
+const fm150 = {
+	id: '8_1',
+	model: 'FM150-AE',
+	vendor: 'fibocom wireless inc.',
+	firmware: '89602.1000.00.03.07.17',
+	temp_c: 43.8,
+	registered: true,
+	operator: '中国联通',
+	network_mode: '5G SA',
+	at_port: '/dev/ttyUSB1',
+	voltage_mv: 3801,
+	connect_status: 'Yes',
+	usb_speed_mbps: 5000,
+	usb_version: '3.20',
+	network_type: 'NR5G',
+	cqi_ul: 0,
+	cqi_dl: 0,
+	ambr_ul: 0,
+	ambr_dl: 0,
+	cell_info: {
+		network_mode: 'NR5G-SA Mode', mcc: '460', mnc: '01', tac: '7914240',
+		pci: '161', arfcn: '627264', band: '78', ul_bandwidth: '100', dl_bandwidth: '100'
+	},
+	signal: {
+		rsrp: -76, rsrq: -11, sinr: 18, quality_pct: 66.7,
+		series: { step: 10, rsrp: makeSeries(-80, 60, 3.2, 7) }
+	},
+	serving_cells: [
+		{ role: 'pcc', rat: 'NR', band: 'NR n78', channel: '627264', channel_type: 'NR-ARFCN', pci: '161' }
+	],
+	dial: { running: true, ipv4: '10.42.0.23', rx_bps: 10800000, tx_bps: 1512500 },
+	traffic: {
+		available: true, updated_at: now(), rx_bytes: 908327768, tx_bytes: 369078204,
+		reset: { enabled: false, type: 'monthly', day: 1 }
+	},
+	sim: { status: 'ready', slot: '1', slots: 2, isp: '46001', switchable: true },
+	settings: { usb_mode: 'qmi', prefer: '3G+4G+5G' },
+	capabilities: { at: true, sms: true, sim_switch: true, stats: true, current_band: true, temp: true }
+};
+const rm520 = {
+	...fm150,
+	id: '2_1',
+	model: 'RM520N-GL',
+	vendor: 'quectel',
+	firmware: 'RM520NGLAAR03A03M4G',
+	temp_c: 39.2,
+	operator: '中国移动',
+	network_mode: 'LTE',
+	network_type: 'LTE',
+	usb_speed_mbps: 480,
+	usb_version: '2.00',
+	cell_info: { network_mode: 'LTE', mcc: '460', mnc: '02', tac: 'B3C4', pci: '302', arfcn: '1650', band: '3', ul_bandwidth: '20', dl_bandwidth: '20' },
+	signal: { rsrp: -96, rsrq: -13, sinr: 9, rssi: -64, quality_pct: 45.8, series: { step: 10, rsrp: makeSeries(-96, 60, 2.4, 11) } },
+	serving_cells: [{ role: 'pcc', rat: 'LTE', band: 'LTE B3', channel: '1650', channel_type: 'EARFCN', pci: '302', dl_bandwidth: '20', ul_bandwidth: '20' }],
+	dial: { running: false, rx_bps: 0, tx_bps: 0 },
+	traffic: { available: true, updated_at: now(), rx_bytes: 24117248, tx_bytes: 3355443, reset: { enabled: false, type: 'monthly', day: 1 } },
+	sim: { status: 'ready', slot: '2', slots: 2, isp: '46002', switchable: true },
+	settings: { usb_mode: 'qmi', prefer: '4G' }
+};
+const snapshots = { '8_1': fm150, '2_1': rm520 };
+window.QuartzModem.mount(document.getElementById('app'), {
+	info: async () => ({ api_version: 1, modems: [{ id: '8_1', model: 'FM150-AE' }, { id: '2_1', model: 'RM520N-GL', alias: '备援模组' }] }),
+	snapshot: async (id) => {
+		const modem = snapshots[id] ? JSON.parse(JSON.stringify(snapshots[id])) : null;
+		if (sparse && modem && modem.id === '8_1' && modem.signal) {
+			modem.signal.series = { step: 10, rsrp: [-86, -75] };
+		}
+		return { api_version: 1, updated: now(), modem, errors: [] };
+	},
+	signal: async (id) => ({ api_version: 1, updated: now(), modem_id: id }),
+	configGet: async (id) => ({
+		api_version: 1, modem_id: id, model: snapshots[id]?.model || '', alias: id === '2_1' ? '备援模组' : '',
+		dial: {
+			enabled: true, force_set_apn: false, use_ubus: true, apn: id === '2_1' ? 'cmnet' : '3gnet',
+			pdp_index: '1', pdp_type: 'ipv4v6', auth: 'none', username: '',
+			password_set: false, pin_set: false, dns: id === '8_1' ? ['1.1.1.1', '8.8.8.8'] : [], metric: '11'
+		},
+		network_prefer: id === '2_1' ? ['4G'] : ['3G', '4G', '5G'],
+		prefer_options: ['3G', '4G', '5G']
+	}),
+	configSet: async () => ({ changed: ['apn'], needs_redial: true }),
+	dial: async () => ({ result: { success: true } }),
+	networkSet: async (id, prefer) => ({ prefer }),
+	lockbandGet: async (id) => ({
+		api_version: 1, updated: now(), modem_id: id,
+		classes: [
+			{ name: 'LTE', available: [1, 2, 3, 5, 7, 8, 20, 28, 34, 38, 39, 40, 41, 42].map(n => ({ id: String(n), name: `LTE_B${n}` })), locked: ['1', '2', '3', '5', '7', '8', '20', '28', '34', '38', '39', '40', '41', '42'], unrestricted: true },
+			{ name: 'NR', available: [1, 3, 5, 8, 20, 28, 41, 77, 78, 79].map(n => ({ id: String(n), name: `NR_N${n}` })), locked: ['1', '3', '5', '8', '20', '28', '41', '77', '78', '79'], unrestricted: true }
+		]
+	}),
+	lockbandSet: async (id, klass, bands) => ({ class: klass, bands }),
+	smsList: async () => ({
+		api_version: 1, updated: now(), modem_id: '8_1', mode: 'database_poll', total: 6,
+		messages: [
+			{ id: 101, type: 'received', sender: '10010', content: '您本月套餐流量已使用 12.4GB，剩余 7.6GB。', timestamp: now() - 7200, is_read: true, complete: true },
+			{ id: 102, type: 'sent', recipient: '10010', conversation_contact: '10010', content: 'CXLL', timestamp: now() - 7100, is_read: true, success: true, complete: true },
+			{ id: 103, type: 'received', sender: '10010', content: '截至今日，您本月流量使用情况已发送。', timestamp: now() - 7000, is_read: false, complete: true },
+			{ id: 201, type: 'received', sender: '+8613800138000', content: '测试短信：明天下午三点开会，地点在二楼会议室。', timestamp: now() - 3600, is_read: false, complete: true },
+			{ id: 202, type: 'sent', recipient: '+8613800138000', conversation_contact: '+8613800138000', content: '收到，我会准时到。', timestamp: now() - 3500, is_read: true, success: true, complete: true },
+			{ id: 203, type: 'received', sender: '+8613800138000', content: '好的，到时见。', timestamp: now() - 3400, is_read: true, complete: true }
+		]
+	}),
+	smsSync: async () => ({ status: 'success' }),
+	smsSend: async () => ({ status: 'success' }),
+	smsDelete: async (id, ids) => ({ deleted: ids.length, errors: [] }),
+	smsMarkRead: async (id, ids) => ({ marked: ids.length, errors: [] }),
+	smsStorage: async () => ({ configured: 'SM', mem1: 'SM', mem2: 'SM', mem3: 'SM', slots: { SM: { used: 0, total: 50 } } }),
+	smsConfig: async () => ({ mode: 'database_poll', use_ubus: true, auto_delete: true, forwarding: false, poll_interval: 300 }),
+	smsModems: async () => ({ modems: [{ id: '8_1', name: 'fm150-ae', mode: 'database_poll', use_ubus: true, enabled: true, settings_state: 'ready' }] }),
+	simSlots: async () => ({ api_version: 1, modem_id: '8_1', supported: true, slots: ['0', '1'], current: '0' }),
+	simSetSlot: async (id, slot) => ({ slot, previous: '0', redial: '0' }),
+	modemsAvailable: async () => ({ devices: [
+		{ id: '1-1.4', label: '1-1.4 [usb]', type: 'usb', path: '/sys/bus/usb/devices/1-1.4' },
+		{ id: '0000:00:00.0', label: '0000:00:00.0 [pcie]', type: 'pcie', path: '/sys/bus/pci/devices/0000:00:00.0' },
+		{ id: '0000:01:00.0', label: '0000:01:00.0 [pcie]', type: 'pcie', path: '/sys/bus/pci/devices/0000:01:00.0' }
+	] }),
+	modemsScan: async (type) => ({ code: 0, message: `${type} scan queued` }),
+	modemRemove: async (id) => ({ removed: id }),
+	diagGet: async () => ({
+		api_version: 1, updated: now(), modem_id: '8_1', imei_masked: '***********0123',
+		reboot_caps: { soft: true, hard: false }, disabled_features: [],
+		dns: { ipv4: ['1.1.1.1', '8.8.8.8'], ipv6: ['2001:db8::1'] }, errors: []
+	}),
+	dialLog: async () => ({
+		api_version: 1, updated: now(), modem_id: '8_1', total: 42,
+		lines: [
+			'[2026-12-01 08:41:02] qmodem_network: starting modem 8_1',
+			'[2026-12-01 08:41:02] dial: AT+CGDCONT=1,"IPV4V6","3gnet"',
+			'[2026-12-01 08:41:03] dial: OK',
+			'[2026-12-01 08:41:03] dial: AT+CGACT=1,1',
+			'[2026-12-01 08:41:04] dial: OK',
+			'[2026-12-01 08:41:05] qmi: requesting IP configuration',
+			'[2026-12-01 08:41:06] qmi: IPv4 10.42.0.23 / IPv6 delegated',
+			'[2026-12-01 08:41:06] qmodem_network: modem 8_1 connected'
+		]
+	}),
+	atCfg: async () => ({
+		api_version: 1, ports: ['/dev/ttyUSB3', '/dev/ttyUSB1', '/dev/ttyUSB2', '/dev/ttyUSB0'],
+		valid_ports: ['/dev/ttyUSB1', '/dev/ttyUSB2'], using_port: '/dev/ttyUSB1',
+		commands: [
+			{ name: '型号', value: 'AT+CGMM' },
+			{ name: '固件版本', value: 'AT+CGMR' },
+			{ name: '信号质量', value: 'AT+CSQ' },
+			{ name: 'IMSI', value: 'AT+CIMI' },
+			{ name: '运营商', value: 'AT+COPS?' }
+		]
+	}),
+	dialLogClear: async () => ({ result: true }),
+	atSend: async (id, port, command) => ({ status: 'ok', command: `at ${port} ${command}`, output: 'FM150-AE\r\nOK' }),
+	reboot: async (id, method) => ({ result: { status: '1', method } }),
+	imeiSet: async (id, imei) => ({ imei_masked: '***********' + imei.slice(-4), reboot_required: true }),
+	poll: () => () => {},
+	t: (s) => s,
+	notify: () => {}
+});
+</script>
+</body>
+</html>

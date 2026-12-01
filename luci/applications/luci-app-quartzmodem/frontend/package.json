@@ -1,0 +1,19 @@
+{
+  "name": "quartzmodem",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "QuartzWrt luci-app-quartzmodem frontend (build output committed to ../root/www/luci-static/resources/quartzmodem/)",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "^7.1.0"
+  },
+  "packageManager": "pnpm@10.15.0"
+}

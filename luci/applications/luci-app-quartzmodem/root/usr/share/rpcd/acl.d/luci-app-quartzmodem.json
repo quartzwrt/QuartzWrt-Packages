@@ -1,0 +1,46 @@
+{
+	"luci-app-quartzmodem": {
+		"description": "Quartz modem console (M2/M3/M4: reads, dial/config/lock, SMS, diagnostics)",
+		"read": {
+			"ubus": {
+				"quartz-modem-api": [
+					"info",
+					"snapshot",
+					"signal",
+					"config_get",
+					"lockband_get",
+					"sms_list",
+					"sms_storage_get",
+					"sms_config_get",
+					"sms_modems",
+					"diag_get",
+					"dial_log",
+					"at_cfg",
+					"sim_slots",
+					"modems_available"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"quartz-modem-api": [
+					"config_set",
+					"dial",
+					"network_set",
+					"lockband_set",
+					"sms_sync",
+					"sms_send",
+					"sms_delete",
+					"sms_mark_read",
+					"dial_log_clear",
+					"at_send",
+					"reboot",
+					"imei_set",
+					"sim_set_slot",
+					"modems_scan",
+					"modem_remove"
+				]
+			}
+		}
+	}
+}

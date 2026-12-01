@@ -1,0 +1,2886 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>luci-app-quartzmodem · 设计原型</title>
+<style>
+/* ==========================================================================
+   Quartz Modem 设计原型
+   - 视觉基线：luci-theme-quartz v2.2.1（Quiet Glass）
+   - 本文件是独立设计稿，不进入固件；生产实现见 docs/DESIGN.md
+   - token 镜像自主题 cascade.css §14–§18；深色值单独声明
+   ========================================================================== */
+:root {
+  --qz-bg-base: #ededf0;
+  --qz-bg-panel-rgb: 255, 255, 255;
+  --qz-bg-well-rgb: 236, 236, 240;
+  --qz-bg-raised: #ffffff;
+  --qz-chrome-rgb: 250, 250, 252;
+  --qz-chrome-solid: #fafafc;
+  --qz-scrim: rgba(244, 244, 246, .58);
+  --qz-content-bg: rgba(255, 255, 255, 1);
+  --qz-border: rgba(0, 0, 0, .075);
+  --qz-border-strong: rgba(0, 0, 0, .13);
+  --qz-glass-edge: rgba(255, 255, 255, .65);
+  --qz-text: rgba(0, 0, 0, .88);
+  --qz-text-2: rgba(0, 0, 0, .56);
+  --qz-text-3: rgba(0, 0, 0, .34);
+  --qz-accent: #007aff;
+  --qz-accent-text: #0062cc;
+  --qz-primary-bg: #0062cc;
+  --qz-danger-bg: #b3261e;
+  --qz-ok: #248a3d;
+  --qz-warn: #b25000;
+  --qz-err: #d70015;
+  --qz-focus: rgba(0, 122, 255, .30);
+  --qz-hover: rgba(0, 0, 0, .04);
+  --qz-active: rgba(0, 0, 0, .08);
+  --qz-radius-lg: 16px;
+  --qz-radius: 12px;
+  --qz-radius-sm: 8px;
+  --qz-blur: 24px;
+  --qz-saturate: 1.5;
+  --qz-shadow-modal: 0 24px 64px rgba(0, 0, 0, .35);
+  --qz-font-sans: "MiSans VF", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --qz-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --qz-ease: cubic-bezier(.2, 0, 0, 1);
+  --qz-dur: 160ms;
+  --qz-sidebar-w: 232px;
+  --qz-topbar-h: 52px;
+  --qz-space-1: 4px;
+  --qz-space-2: 6px;
+  --qz-space-3: 8px;
+  --qz-space-4: 10px;
+  --qz-space-5: 12px;
+  --qz-space-6: 16px;
+  --qz-space-7: 24px;
+  --qz-space-8: 32px;
+}
+html[data-darkmode="true"] {
+  --qz-bg-base: #0e0e10;
+  --qz-bg-panel-rgb: 34, 34, 36;
+  --qz-bg-well-rgb: 23, 23, 25;
+  --qz-bg-raised: #3a3a3d;
+  --qz-chrome-rgb: 30, 30, 33;
+  --qz-chrome-solid: #141416;
+  --qz-scrim: rgba(13, 13, 15, .58);
+  --qz-content-bg: rgba(34, 34, 36, 1);
+  --qz-border: rgba(255, 255, 255, .085);
+  --qz-border-strong: rgba(255, 255, 255, .14);
+  --qz-glass-edge: rgba(255, 255, 255, .07);
+  --qz-text: rgba(255, 255, 255, .94);
+  --qz-text-2: rgba(255, 255, 255, .66);
+  --qz-text-3: rgba(255, 255, 255, .38);
+  --qz-accent: #0a84ff;
+  --qz-accent-text: #6cb4ff;
+  --qz-primary-bg: #0a5bbf;
+  --qz-danger-bg: #b3261e;
+  --qz-ok: #32d74b;
+  --qz-warn: #ff9f0a;
+  --qz-err: #ff453a;
+  --qz-focus: rgba(10, 132, 255, .35);
+  --qz-hover: rgba(255, 255, 255, .05);
+  --qz-active: rgba(255, 255, 255, .10);
+  --qz-shadow-modal: 0 24px 64px rgba(0, 0, 0, .55);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--qz-bg-base);
+  color: var(--qz-text);
+  font-family: var(--qz-font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--qz-accent-text); text-decoration: none; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+.mono { font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+.i { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -3px; }
+.i { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.i-sm { width: 14px; height: 14px; }
+.i-lg { width: 20px; height: 20px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: fixed; left: 12px; top: 12px; z-index: 200;
+  background: var(--qz-bg-raised); color: var(--qz-text);
+  border: 1px solid var(--qz-border-strong); border-radius: var(--qz-radius-sm);
+  padding: 8px 12px; transform: translateY(-80px);
+  transition: transform var(--qz-dur) var(--qz-ease);
+}
+.skip-link:focus { transform: translateY(0); }
+:focus-visible { outline: 2px solid var(--qz-accent); outline-offset: 2px; box-shadow: 0 0 0 3px var(--qz-focus); border-radius: 4px; }
+
+/* ---------- shell ---------- */
+.qz-sidebar {
+  position: fixed; inset: 12px auto 12px 12px; width: var(--qz-sidebar-w);
+  display: flex; flex-direction: column; min-height: 0; z-index: 30;
+  background: rgb(var(--qz-chrome-rgb) / .78);
+  border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius-lg);
+  backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+  -webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+  overflow: hidden;
+}
+.qz-brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 16px 12px;
+}
+.qz-brand-mark {
+  width: 30px; height: 30px; flex: none;
+  display: grid; place-items: center;
+  color: var(--qz-accent);
+  background: var(--qz-bg-raised);
+  border: 1px solid var(--qz-border-strong);
+  border-radius: 9px;
+}
+.qz-brand-name { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+.qz-brand-sub { font-size: 10.5px; color: var(--qz-text-2); margin-top: 1px; }
+.qz-nav { flex: 1; min-height: 0; overflow: auto; padding: 4px 10px 10px; }
+.qz-nav-group { margin-top: 10px; }
+.qz-nav-label {
+  padding: 0 8px 6px;
+  font-size: 10px; font-weight: 650; letter-spacing: .08em;
+  color: var(--qz-text-3); text-transform: uppercase;
+}
+.qz-nav-item {
+  position: relative;
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; min-height: 36px; padding: 7px 9px;
+  background: transparent; border: 0; border-radius: var(--qz-radius-sm);
+  color: var(--qz-text-2); text-align: left; font-size: 12.5px;
+  transition: background-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease);
+}
+.qz-nav-item:hover { background: var(--qz-hover); color: var(--qz-text); }
+.qz-nav-item[aria-current="page"] { background: var(--qz-active); color: var(--qz-text); }
+.qz-nav-item[aria-current="page"]::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px;
+  width: 2px; border-radius: 1px; background: var(--qz-accent);
+}
+.qz-nav-item .i { color: var(--qz-text-2); }
+.qz-nav-item[aria-current="page"] .i { color: var(--qz-accent-text); }
+.qz-nav-badge {
+  margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px;
+  display: inline-grid; place-items: center;
+  font-size: 10px; font-weight: 650; font-variant-numeric: tabular-nums;
+  color: var(--qz-accent-text); border: 1px solid var(--qz-border-strong);
+  border-radius: 6px; background: var(--qz-bg-raised);
+}
+.qz-sidebar-foot {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px 12px; border-top: 1px solid var(--qz-border);
+}
+.qz-sidebar-foot .icon-btn { flex: none; }
+.qz-sidebar-note { margin-left: auto; font-size: 10px; color: var(--qz-text-3); }
+
+.qz-main { margin-left: calc(var(--qz-sidebar-w) + 24px); min-width: 0; padding: 12px 12px 32px 0; }
+.qz-topbar {
+  position: sticky; top: 12px; z-index: 20;
+  height: var(--qz-topbar-h);
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 10px 0 14px;
+  background: rgb(var(--qz-chrome-rgb) / .78);
+  border: 1px solid var(--qz-border);
+  border-radius: 14px;
+  backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+  -webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+}
+.qz-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--qz-text-2); }
+.qz-crumbs .sep { color: var(--qz-text-3); }
+.qz-crumbs strong { font-weight: 600; color: var(--qz-text); white-space: nowrap; }
+.qz-search {
+  margin-left: auto; display: flex; align-items: center; gap: 6px;
+  width: min(260px, 28vw); height: 32px; padding: 0 9px;
+  background: var(--qz-bg-well); border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius-sm); color: var(--qz-text-3);
+}
+.qz-search input { width: 100%; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--qz-text); font-size: 12px; }
+.qz-search input::placeholder { color: var(--qz-text-3); }
+.qz-top-status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--qz-text-2); white-space: nowrap; }
+.qz-avatar {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--qz-border-strong);
+  background: var(--qz-bg-raised); font-size: 11px; font-weight: 650; color: var(--qz-text-2);
+}
+.qz-topbar .qz-hamburger { display: none; }
+
+.qz-content { padding: 20px 24px 48px; min-width: 0; }
+.qz-page-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+.qz-page-head-main { min-width: 0; }
+.qz-eyebrow { font-size: 10px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--qz-text-3); }
+.qz-page-head h1 { margin: 3px 0 2px; font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+.qz-page-desc { margin: 0; font-size: 12px; color: var(--qz-text-2); }
+.qz-page-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------- controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 11px;
+  background: var(--qz-bg-raised);
+  border: 1px solid var(--qz-border-strong);
+  border-radius: var(--qz-radius-sm);
+  color: var(--qz-text); font-size: 12px; font-weight: 550;
+  white-space: nowrap;
+  transition: background-color var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease), opacity var(--qz-dur) var(--qz-ease);
+}
+.btn:hover { background: color-mix(in srgb, var(--qz-bg-raised) 88%, var(--qz-text)); }
+.btn:active { opacity: .8; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn-primary { background: var(--qz-primary-bg); border-color: transparent; color: #fff; }
+.btn-primary:hover { background: color-mix(in srgb, var(--qz-primary-bg) 88%, #fff); }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--qz-text-2); }
+.btn-ghost:hover { background: var(--qz-hover); color: var(--qz-text); }
+.btn-danger { color: var(--qz-err-text); }
+.btn-sm { height: 26px; padding: 0 8px; font-size: 11px; }
+.btn-lg { height: 38px; padding: 0 14px; font-size: 13px; }
+.icon-btn {
+  width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center;
+  background: transparent; border: 1px solid transparent; border-radius: var(--qz-radius-sm);
+  color: var(--qz-text-2);
+  transition: background-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease);
+}
+.icon-btn:hover { background: var(--qz-hover); color: var(--qz-text); }
+.icon-btn[aria-expanded="true"] { background: var(--qz-active); color: var(--qz-text); }
+.modem-switch {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 9px 0 10px;
+  background: var(--qz-bg-raised); border: 1px solid var(--qz-border-strong);
+  border-radius: var(--qz-radius-sm); font-size: 12px; font-weight: 550;
+}
+.modem-switch:hover { background: color-mix(in srgb, var(--qz-bg-raised) 90%, var(--qz-text)); }
+.modem-switch .i { color: var(--qz-text-3); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 24px; padding: 2px 8px;
+  background: transparent; border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius-sm); color: var(--qz-text-2);
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+button.chip { transition: border-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease), background-color var(--qz-dur) var(--qz-ease); }
+button.chip:hover { border-color: var(--qz-border-strong); color: var(--qz-text); }
+button.chip[aria-pressed="true"], .chip.active {
+  border-color: var(--qz-accent); color: var(--qz-accent-text);
+}
+.chip.mono { font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+.chip.rat { font-size: 10.5px; font-weight: 650; letter-spacing: .04em; color: var(--qz-text); border-color: var(--qz-border-strong); }
+
+.dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--qz-text-3); display: inline-block; }
+.dot.ok { background: var(--qz-ok); }
+.dot.warn { background: var(--qz-warn); }
+.dot.err { background: var(--qz-err); }
+.dot.accent { background: var(--qz-accent); }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--qz-text-2); white-space: nowrap; }
+.status.ok { color: var(--qz-text); }
+.status.warn { color: var(--qz-warn); }
+.status.err { color: var(--qz-err); }
+
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field > label, .field-label { font-size: 11px; font-weight: 600; color: var(--qz-text-2); }
+.field .help { font-size: 10.5px; color: var(--qz-text-3); }
+.field .err { font-size: 10.5px; color: var(--qz-err-text); }
+.input, .select, .textarea {
+  width: 100%; min-width: 0; height: 36px; padding: 0 10px;
+  background: var(--qz-bg-well); border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius-sm); color: var(--qz-text);
+  outline: none; transition: border-color var(--qz-dur) var(--qz-ease), box-shadow var(--qz-dur) var(--qz-ease);
+}
+.textarea { height: auto; min-height: 88px; padding: 8px 10px; resize: vertical; line-height: 1.5; }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--qz-accent); box-shadow: 0 0 0 3px var(--qz-focus); }
+.input[aria-invalid="true"] { border-color: var(--qz-err); }
+.input::placeholder, .textarea::placeholder { color: var(--qz-text-3); }
+.select-wrap { position: relative; }
+.select { appearance: none; padding-right: 30px; }
+.select-wrap .i { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--qz-text-3); }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--qz-text-2); }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch .track {
+  position: relative; width: 36px; height: 20px; flex: none;
+  background: var(--qz-bg-well); border: 1px solid var(--qz-border-strong); border-radius: 10px;
+  transition: background-color var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease);
+}
+.switch .thumb {
+  position: absolute; width: 14px; height: 14px; left: 2px; top: 2px;
+  background: var(--qz-bg-raised); border: 1px solid var(--qz-border-strong); border-radius: 50%;
+  transition: transform var(--qz-dur) var(--qz-ease);
+}
+.switch input:checked + .track { background: var(--qz-accent); border-color: var(--qz-accent); }
+.switch input:checked + .track .thumb { transform: translateX(16px); border-color: transparent; background: #fff; }
+.switch input:focus-visible + .track { box-shadow: 0 0 0 3px var(--qz-focus); }
+
+/* ---------- cards / layout ---------- */
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
+.col-3 { grid-column: span 3; } .col-4 { grid-column: span 4; }
+.col-5 { grid-column: span 5; } .col-6 { grid-column: span 6; }
+.col-7 { grid-column: span 7; } .col-8 { grid-column: span 8; }
+.col-9 { grid-column: span 9; } .col-12 { grid-column: span 12; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.muted { color: var(--qz-text-2); }
+.dim { color: var(--qz-text-2); }
+.small { font-size: 11px; }
+.tiny { font-size: 10.5px; }
+.strong { font-weight: 600; }
+.nowrap { white-space: nowrap; }
+.card {
+  background: var(--qz-bg-panel);
+  border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius);
+  min-width: 0;
+  overflow: hidden;
+}
+.card-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 0; }
+.card-title { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.card-sub { margin-top: 2px; font-size: 11px; color: var(--qz-text-2); }
+.card-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
+.card-body { padding: 12px 16px 16px; min-width: 0; }
+.card-body.tight { padding-top: 8px; }
+.card-foot { padding: 10px 16px; border-top: 1px solid var(--qz-border); display: flex; align-items: center; gap: 8px; }
+
+/* ---------- status ribbon ---------- */
+.ribbon {
+  display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap;
+  padding: 9px 12px; margin-bottom: 12px;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius);
+}
+.ribbon .op { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ribbon .op strong { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ribbon .grow { flex: 1 1 auto; min-width: 0; }
+.ribbon .rates { display: flex; align-items: center; gap: 10px; font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--qz-text-2); white-space: nowrap; }
+.ribbon .rates b { color: var(--qz-text); font-weight: 600; }
+.ribbon .updated { font-size: 10.5px; color: var(--qz-text-3); white-space: nowrap; }
+.ribbon .updated.warn { color: var(--qz-warn-text, var(--qz-warn)); }
+.ribbon .updated.err { color: var(--qz-err-text, var(--qz-err)); }
+
+/* ---------- tabs ---------- */
+.tabs {
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px; margin-bottom: 14px;
+  background: var(--qz-bg-well); border: 1px solid var(--qz-border);
+  border-radius: 10px; overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 30px; padding: 0 11px;
+  border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--qz-text-2);
+  font-size: 12px; font-weight: 550; white-space: nowrap;
+  transition: background-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease);
+}
+.tab:hover { color: var(--qz-text); }
+.tab[aria-selected="true"] {
+  background: var(--qz-bg-raised); border-color: var(--qz-border-strong);
+  color: var(--qz-text);
+}
+.tab .i { color: var(--qz-text-3); }
+.tab[aria-selected="true"] .i { color: var(--qz-accent-text); }
+
+/* ---------- deck ---------- */
+.health-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px; margin-bottom: 12px; scrollbar-width: none; }
+.health-row::-webkit-scrollbar { display: none; }
+.health-card {
+  flex: 1 1 260px; min-width: 230px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; text-align: left;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius); color: var(--qz-text);
+  transition: border-color var(--qz-dur) var(--qz-ease), background-color var(--qz-dur) var(--qz-ease);
+}
+.health-card:hover { border-color: var(--qz-border-strong); }
+.health-card[aria-pressed="true"] { border-color: var(--qz-accent); }
+.health-card .hc-main { min-width: 0; flex: 1; }
+.health-card .hc-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.health-card .hc-meta { font-size: 10.5px; color: var(--qz-text-2); white-space: normal; overflow-wrap: anywhere; }
+.health-card .hc-signal { text-align: right; flex: none; }
+.health-card .hc-signal b { display: block; font-family: var(--qz-font-mono); font-size: 13px; font-weight: 600; }
+.health-card .hc-signal span { font-size: 10px; color: var(--qz-text-3); }
+
+.deck { padding: 18px 20px 16px; }
+.deck-top { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.deck-op { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.op-mark {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--qz-border-strong); border-radius: 10px;
+  background: var(--qz-bg-raised); font-size: 11px; font-weight: 700; color: var(--qz-text-2);
+}
+.deck-op-name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.deck-op-meta { font-size: 10.5px; color: var(--qz-text-2); }
+.deck-status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.deck-main {
+  display: grid; grid-template-columns: minmax(190px, 1.15fr) minmax(150px, .9fr) minmax(170px, 1fr) minmax(180px, 1.25fr);
+  gap: 18px; margin-top: 16px; align-items: end;
+}
+.deck-rsrp .label, .deck-rates .label, .deck-metric .label { font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--qz-text-3); }
+.rsrp-line { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
+.rsrp-line b { font-size: 34px; line-height: 1.05; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.rsrp-line span { font-size: 11.5px; color: var(--qz-text-2); }
+.rsrp-quality { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+.bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; }
+.bars i { display: block; width: 3px; border-radius: 1px; background: var(--qz-text); opacity: .18; }
+.bars i:nth-child(1) { height: 6px; } .bars i:nth-child(2) { height: 9px; }
+.bars i:nth-child(3) { height: 12px; } .bars i:nth-child(4) { height: 15px; }
+.bars i:nth-child(5) { height: 18px; }
+.bars i.on { opacity: 1; }
+.bars.lg { height: 24px; gap: 3px; }
+.bars.lg i { width: 4px; }
+.bars.lg i:nth-child(1) { height: 8px; } .bars.lg i:nth-child(2) { height: 12px; }
+.bars.lg i:nth-child(3) { height: 16px; } .bars.lg i:nth-child(4) { height: 20px; }
+.bars.lg i:nth-child(5) { height: 24px; }
+.quality { font-size: 11px; font-weight: 600; }
+.quality.ok { color: var(--qz-text); } .quality.warn { color: var(--qz-warn); } .quality.err { color: var(--qz-err); }
+.deck-metric { display: flex; flex-direction: column; gap: 9px; }
+.deck-metric .metric { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.deck-metric .metric span { font-size: 11px; color: var(--qz-text-2); }
+.deck-metric .metric b { font-family: var(--qz-font-mono); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deck-metric .metric b small { font-size: 10px; font-weight: 500; color: var(--qz-text-2); margin-left: 2px; }
+.deck-rates .rate { display: flex; align-items: baseline; gap: 7px; margin-top: 5px; }
+.deck-rates .rate .arrow { font-size: 13px; color: var(--qz-text-3); }
+.deck-rates .rate b { font-family: var(--qz-font-mono); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.deck-rates .rate small { font-size: 10.5px; color: var(--qz-text-2); }
+.deck-spark { min-width: 0; }
+.deck-spark .spark-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 10px; color: var(--qz-text-3); }
+.spark { display: block; width: 100%; height: auto; overflow: visible; }
+.spark .line { fill: none; stroke: var(--qz-accent-text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.spark .area { fill: color-mix(in srgb, var(--qz-accent-text) 7%, transparent); stroke: none; }
+.spark .end { fill: var(--qz-accent-text); }
+.spark .grid-line { stroke: var(--qz-border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark .axis { fill: var(--qz-text-3); font-size: 9px; font-family: var(--qz-font-mono); }
+.deck-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--qz-border); }
+.deck-foot .actions { margin-left: auto; display: flex; gap: 8px; }
+.chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.kpi { background: var(--qz-bg-panel); border: 1px solid var(--qz-border); border-radius: var(--qz-radius); padding: 13px 16px 12px; min-width: 0; min-height: 98px; }
+.kpi-label { font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--qz-text-3); }
+.kpi-value { margin-top: 4px; font-size: 21px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-value small { font-size: 11px; font-weight: 500; color: var(--qz-text-2); margin-left: 3px; }
+.kpi-meta { margin-top: 5px; min-height: 16px; font-size: 10.5px; color: var(--qz-text-2); }
+.kpi-bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--qz-bg-well); overflow: hidden; }
+.kpi-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--qz-accent); }
+
+/* ---------- tables ---------- */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  padding: 0 8px 7px; text-align: left; font-size: 10px; font-weight: 650;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--qz-text-3);
+  white-space: nowrap; border-bottom: 1px solid var(--qz-border);
+}
+td { padding: 8px; font-size: 12px; border-bottom: 1px solid var(--qz-border); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+th.num, td.num { text-align: right; }
+td.num, .num { font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+td .sub { display: block; font-size: 10px; color: var(--qz-text-3); }
+.table-actions { display: flex; justify-content: flex-end; gap: 4px; }
+
+/* ---------- anchors / details ---------- */
+.anchors { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; overflow-x: auto; scrollbar-width: none; }
+.anchors::-webkit-scrollbar { display: none; }
+.anchor {
+  position: relative; flex: none; padding: 6px 0 7px;
+  background: transparent; border: 0; color: var(--qz-text-2);
+  font-size: 12px; font-weight: 550;
+}
+.anchor:hover { color: var(--qz-text); }
+.anchor[aria-current="true"] { color: var(--qz-text); }
+.anchor[aria-current="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: var(--qz-accent); }
+details { border-top: 1px solid var(--qz-border); }
+details:first-of-type { border-top: 0; }
+summary {
+  display: flex; align-items: center; gap: 7px; padding: 10px 0;
+  cursor: pointer; list-style: none; font-size: 12px; font-weight: 550; color: var(--qz-text-2);
+}
+summary::-webkit-details-marker { display: none; }
+summary .i { color: var(--qz-text-3); transition: transform var(--qz-dur) var(--qz-ease); }
+details[open] summary .i { transform: rotate(90deg); }
+details[open] summary { color: var(--qz-text); }
+
+/* ---------- forms ---------- */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.form-grid .span-2 { grid-column: span 2; }
+.form-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; padding: 7px 0; }
+.form-row > label { font-size: 11.5px; color: var(--qz-text-2); }
+.form-row .control { min-width: 0; }
+.form-row .control .help { margin-top: 3px; }
+.form-section + .form-section { border-top: 1px solid var(--qz-border); margin-top: 10px; padding-top: 10px; }
+.form-section-title { font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--qz-text-3); margin: 2px 0 6px; }
+.action-bar {
+  position: sticky; bottom: 12px; z-index: 12;
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 14px; padding: 9px 12px;
+  background: rgb(var(--qz-chrome-rgb) / .88);
+  border: 1px solid var(--qz-border);
+  border-radius: 14px;
+  backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+  -webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+}
+.action-bar .dirty { font-size: 11px; color: var(--qz-text-2); }
+.action-bar .spacer { flex: 1; }
+
+/* ---------- banners / empty / error ---------- */
+.banner {
+  display: flex; align-items: flex-start; gap: 9px;
+  padding: 10px 12px; margin-bottom: 12px;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border);
+  border-radius: var(--qz-radius); font-size: 11.5px; color: var(--qz-text-2);
+}
+.banner .i { margin-top: 1px; flex: none; }
+.banner.warn { border-color: color-mix(in srgb, var(--qz-warn) 45%, var(--qz-border)); }
+.banner.err { border-color: color-mix(in srgb, var(--qz-err) 45%, var(--qz-border)); }
+.banner strong { color: var(--qz-text); font-weight: 600; }
+.banner .spacer { flex: 1; }
+.empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 42px 20px; gap: 6px;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
+}
+.empty-icon {
+  width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 4px;
+  border: 1px solid var(--qz-border-strong); border-radius: 50%;
+  background: var(--qz-bg-well); color: var(--qz-text-2);
+}
+.empty h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.empty p { margin: 0; max-width: 420px; font-size: 11.5px; color: var(--qz-text-2); }
+.empty .row { margin-top: 10px; justify-content: center; }
+.error-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 7px; border: 1px solid color-mix(in srgb, var(--qz-err) 40%, var(--qz-border));
+  border-radius: 6px; font-size: 10.5px; color: var(--qz-err-text);
+}
+.skeleton { background: var(--qz-bg-well); border-radius: 6px; }
+.sk-line { height: 10px; margin: 6px 0; }
+.sk-title { height: 16px; width: 38%; margin-bottom: 12px; }
+.sk-deck { height: 150px; margin-bottom: 12px; }
+.sk-kpi { height: 98px; }
+.sk-card { height: 180px; }
+
+/* ---------- SMS ---------- */
+.sms-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.sms-list { display: flex; flex-direction: column; min-height: 520px; }
+.sms-list-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--qz-border); }
+.sms-list-head .input { height: 30px; }
+.sms-items { flex: 1; overflow: auto; min-height: 0; }
+.sms-item {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%;
+  padding: 10px 12px; border: 0; border-bottom: 1px solid var(--qz-border);
+  background: transparent; text-align: left; color: var(--qz-text);
+  transition: background-color var(--qz-dur) var(--qz-ease);
+}
+.sms-item:hover { background: var(--qz-hover); }
+.sms-item[aria-current="true"] { background: var(--qz-active); }
+.sms-avatar {
+  width: 32px; height: 32px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--qz-border-strong); border-radius: 9px;
+  background: var(--qz-bg-well); font-size: 11px; font-weight: 650; color: var(--qz-text-2);
+}
+.sms-item-main { min-width: 0; flex: 1; }
+.sms-item-top { display: flex; align-items: baseline; gap: 8px; }
+.sms-item-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sms-item-time { margin-left: auto; font-size: 10px; color: var(--qz-text-3); white-space: nowrap; }
+.sms-item-snippet { margin-top: 1px; font-size: 10.5px; color: var(--qz-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sms-unread { min-width: 17px; height: 17px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid var(--qz-border-strong); font-size: 9.5px; font-weight: 650; color: var(--qz-accent-text); }
+.sms-thread { display: flex; flex-direction: column; min-height: 520px; }
+.sms-thread-head { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-bottom: 1px solid var(--qz-border); }
+.sms-thread-head .back { display: none; }
+.sms-thread-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--qz-bg-panel); }
+.sms-day { align-self: center; font-size: 10px; color: var(--qz-text-3); border: 1px solid var(--qz-border); border-radius: 6px; padding: 2px 7px; }
+.bubble { max-width: 78%; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.bubble.in { align-self: flex-start; background: var(--qz-bg-well); border: 1px solid var(--qz-border); }
+.bubble.out { align-self: flex-end; background: var(--qz-bg-raised); border: 1px solid var(--qz-border-strong); }
+.bubble-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 9.5px; color: var(--qz-text-3); }
+.bubble.out .bubble-meta { justify-content: flex-end; }
+.bubble.failed { border-color: color-mix(in srgb, var(--qz-err) 45%, var(--qz-border)); }
+.bubble.failed .bubble-meta { color: var(--qz-err-text); }
+.sms-compose { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--qz-border); }
+.sms-compose .input { flex: 1; }
+.forward-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.meter { height: 6px; border-radius: 3px; background: var(--qz-bg-well); overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 3px; background: var(--qz-accent); }
+
+/* ---------- console / log ---------- */
+.console { background: var(--qz-bg-well); border: 1px solid var(--qz-border); border-radius: var(--qz-radius-sm); padding: 10px 12px; }
+.console pre, .log-view pre {
+  margin: 0; font-family: var(--qz-font-mono); font-size: 11px; line-height: 1.55;
+  color: var(--qz-text-2); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 240px; overflow: auto;
+}
+.console .cmd { color: var(--qz-text); }
+.console .ok { color: var(--qz-ok); }
+.console .err { color: var(--qz-err-text); }
+.log-view { background: var(--qz-bg-well); border: 1px solid var(--qz-border); border-radius: var(--qz-radius-sm); padding: 10px 12px; }
+.log-view pre { max-height: 300px; }
+.kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.kv-row { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--qz-border); min-width: 0; }
+.kv-row dt { flex: 0 0 92px; font-size: 10.5px; color: var(--qz-text-2); }
+.kv-row dd { margin: 0; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+.kv-row dd.mono { font-family: var(--qz-font-mono); }
+
+/* ---------- modal / toast / popover ---------- */
+.popover {
+  position: absolute; z-index: 60; min-width: 220px; padding: 5px;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border-strong);
+  border-radius: 10px; box-shadow: var(--qz-shadow-modal);
+}
+.popover-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 7px 9px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--qz-text); text-align: left; font-size: 11.5px;
+}
+.popover-item:hover { background: var(--qz-hover); }
+.popover-item .i { color: var(--qz-text-3); }
+.popover-item small { margin-left: auto; color: var(--qz-text-3); }
+.popover-sep { height: 1px; margin: 4px 6px; background: var(--qz-border); }
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 100; padding: 24px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--qz-scrim); backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.modal {
+  width: min(560px, 100%); max-height: min(86vh, 760px); display: flex; flex-direction: column;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border-strong);
+  border-radius: var(--qz-radius-lg); box-shadow: var(--qz-shadow-modal);
+}
+.modal-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 0; }
+.modal-title { font-size: 15px; font-weight: 600; }
+.modal-sub { margin-top: 2px; font-size: 11px; color: var(--qz-text-2); }
+.modal-head .icon-btn { margin-left: auto; flex: none; }
+.modal-body { padding: 12px 18px; overflow: auto; min-height: 0; }
+.modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid var(--qz-border); }
+.modal-foot .spacer { flex: 1; }
+.modal-warn {
+  display: flex; gap: 8px; padding: 9px 10px; margin-bottom: 12px;
+  border: 1px solid color-mix(in srgb, var(--qz-warn) 42%, var(--qz-border));
+  border-radius: var(--qz-radius-sm); font-size: 11px; color: var(--qz-text-2);
+}
+.modal-warn .i { flex: none; color: var(--qz-warn); margin-top: 1px; }
+.modal-warn strong { color: var(--qz-text); }
+.modal-field { margin-top: 10px; }
+.toast-root { position: fixed; right: 16px; bottom: 16px; z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.toast {
+  display: flex; align-items: flex-start; gap: 8px; max-width: min(420px, calc(100vw - 32px));
+  padding: 9px 12px; background: var(--qz-bg-raised); border: 1px solid var(--qz-border-strong);
+  border-left: 2px solid var(--qz-accent); border-radius: var(--qz-radius-sm);
+  font-size: 11.5px; color: var(--qz-text); box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+  pointer-events: auto;
+}
+.toast.ok { border-left-color: var(--qz-ok); }
+.toast.err { border-left-color: var(--qz-err); }
+.toast .i { flex: none; margin-top: 1px; }
+.modal iframe { display: block; width: 390px; max-width: 100%; height: 720px; border: 0; border-radius: 10px; background: var(--qz-bg-base); margin: 0 auto; }
+
+/* ---------- demo panel ---------- */
+.demo-trigger { color: var(--qz-text-2); height: 30px; }
+.demo-panel {
+  position: fixed; top: 112px; right: 24px; z-index: 81; width: 240px; padding: 8px;
+  background: var(--qz-bg-panel); border: 1px solid var(--qz-border-strong);
+  border-radius: 10px; box-shadow: var(--qz-shadow-modal);
+}
+.demo-panel h4 { margin: 2px 6px 6px; font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--qz-text-3); }
+.demo-panel button { width: 100%; }
+.demo-panel .sep { height: 1px; margin: 6px; background: var(--qz-border); }
+
+.demo-panel .popover-item[aria-pressed="true"] { background: var(--qz-active); }
+.btn-danger-solid { background: var(--qz-danger-bg); border-color: transparent; color: #fff; }
+.btn-danger-solid:hover { background: color-mix(in srgb, var(--qz-danger-bg) 88%, #fff); }
+.tiny.warn { color: var(--qz-warn); }
+.tiny.err { color: var(--qz-err); }
+.view { min-width: 0; }
+[id^="sig-"], [id^="sys-"] { scroll-margin-top: 76px; }
+body.embed .demo-trigger, body.embed .demo-panel { display: none; }
+body.embed .qz-sidebar-foot #preview-mobile { display: none; }
+
+/* ---------- 可读性下限（设计审计）----------
+   主题原本允许 10–11px 的装饰标签；本原型把可读文本统一到 12px，
+   并把可读内容的颜色从 text-3 提到 text-2（4.5:1）。 */
+.qz-brand-sub, .qz-nav-label, .qz-sidebar-note, .qz-nav-badge, .qz-avatar,
+.qz-eyebrow, .qz-top-status, .btn-sm, .status, .ribbon .rates, .ribbon .updated,
+.deck-rsrp .label, .deck-op-meta, .deck-metric .label, .deck-metric .metric span,
+.deck-metric .metric b small, .deck-rates .label, .deck-rates .rate small,
+.deck-spark .spark-head, .kpi-label, .kpi-value small, .kpi-meta, .card-sub,
+.chip, .small, .tiny, .sms-item-time, .sms-item-snippet, .sms-unread,
+.bubble-meta, .sms-day, .kv-row dt, .modal-sub, .modal-warn, .toast,
+.demo-trigger, .demo-panel h4, .field > label, .field-label, .field .help,
+.form-section-title, .anchor, .spark .axis, .qz-search input,
+.qz-search input::placeholder, .input::placeholder, .textarea::placeholder,
+th, td .sub, .health-card .hc-meta, .health-card .hc-signal span,
+.op-mark, .rsrp-line span, .quality {
+  font-size: 12px !important;
+}
+.qz-eyebrow, .qz-nav-label, .qz-sidebar-note, .kpi-label, .deck-rsrp .label,
+.deck-metric .label, .deck-rates .label, .deck-spark .spark-head, .field .help,
+.form-section-title, .sms-item-time, .bubble-meta, .sms-day, .demo-panel h4,
+.ribbon .updated, .qz-crumbs .sep, .spark .axis, th, td .sub,
+.health-card .hc-signal span, .qz-search input::placeholder,
+.input::placeholder, .textarea::placeholder {
+  color: var(--qz-text-2) !important;
+}
+.sms-unread { min-width: 20px; height: 20px; }
+.health-card .hc-name, .health-card .hc-meta { display: block; }
+
+/* ---------- responsive ---------- */
+@media (min-width: 1800px) {
+  /* 2K：指标收成一行，曲线单独占一行，避免四列被拉散。 */
+  .deck-main { grid-template-columns: 300px 240px 300px 1fr; align-items: start; }
+  .deck-spark { grid-column: 1 / -1; }
+  .deck-spark .spark { height: 120px; }
+}
+@media (max-width: 1199px) {
+  .qz-sidebar { width: 218px; }
+  .qz-main { margin-left: 242px; }
+  .deck-main { grid-template-columns: minmax(180px, 1.1fr) minmax(140px, .85fr) minmax(160px, 1fr); }
+  .deck-spark { grid-column: span 3; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .col-3 { grid-column: span 6; }
+  .col-4 { grid-column: span 6; }
+  .col-5, .col-7, .col-8, .col-9 { grid-column: span 12; }
+}
+@media (max-width: 900px) {
+  .qz-sidebar {
+    transform: translateX(calc(-100% - 16px));
+    transition: transform var(--qz-dur) var(--qz-ease);
+    width: 268px; z-index: 70;
+  }
+  html.nav-open .qz-sidebar { transform: translateX(0); }
+  html.nav-open body::after {
+    content: ""; position: fixed; inset: 0; z-index: 60;
+    background: var(--qz-scrim); backdrop-filter: blur(2px);
+  }
+  .qz-main { margin-left: 0; padding: 12px; }
+  .qz-topbar { top: 12px; }
+  .qz-topbar .qz-hamburger { display: inline-grid; }
+  .qz-search { display: none; }
+  .qz-content { padding: 16px 16px 40px; }
+  .qz-page-head { flex-wrap: wrap; }
+  .qz-page-head-actions, .qz-page-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .form-grid { grid-template-columns: 1fr; }
+  .form-grid .span-2 { grid-column: span 1; }
+  .form-row { grid-template-columns: 1fr; gap: 5px; }
+  .kv { grid-template-columns: 1fr; }
+  .sms-layout { grid-template-columns: 280px minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .qz-content { padding: 12px 12px 40px; }
+  .qz-topbar { height: 48px; padding: 0 8px; border-radius: 12px; }
+  .qz-top-status { display: none; }
+  .qz-page-head h1 { font-size: 20px; }
+  .qz-page-actions { gap: 6px; }
+  .modem-switch { max-width: 100%; }
+  .tabs { margin-bottom: 12px; }
+  .tab { height: 36px; padding: 0 10px; }
+  .tab .i { display: none; }
+  .btn { min-height: 40px; }
+  .btn-sm { height: 34px; padding: 0 10px; }
+  .icon-btn { width: 40px; height: 40px; }
+  .modem-switch { height: 40px; }
+  .input, .select { height: 40px; }
+  .chip { min-height: 32px; padding: 4px 10px; }
+  .switch { min-height: 32px; }
+  .ribbon { gap: 8px 10px; padding: 8px 10px; }
+  #ribbon-band { display: none; }
+  .ribbon .rates { width: 100%; }
+  .ribbon .grow { display: none; }
+  .deck { padding: 14px; }
+  .deck-main { grid-template-columns: 1fr; gap: 14px; }
+  .deck-spark { grid-column: auto; }
+  .deck-status { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { min-height: 88px; padding: 11px 12px; }
+  .kpi-value { font-size: 18px; }
+  .col-3, .col-4, .col-5, .col-6, .col-7, .col-8, .col-9, .col-12 { grid-column: span 12; }
+  .health-card { min-width: 210px; flex-basis: 210px; }
+  .action-bar { bottom: 8px; }
+  .action-bar .dirty { display: none; }
+  .sms-layout { grid-template-columns: 1fr; }
+  .sms-list { min-height: 420px; }
+  .sms-thread { display: none; min-height: 420px; }
+  .sms-layout.thread-open .sms-list { display: none; }
+  .sms-layout.thread-open .sms-thread { display: flex; }
+  .sms-thread-head .back { display: inline-grid; }
+  .forward-grid { grid-template-columns: 1fr; }
+  .demo-panel { top: 150px; right: 16px; }
+  .toast-root { right: 16px; bottom: 16px; }
+  /* 表格卡片化：有 data-label 的表在窄屏一行一卡 */
+  table.cards thead { display: none; }
+  table.cards tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--qz-border); }
+  table.cards tr:last-child { border-bottom: 0; }
+  table.cards td {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 4px 0; border: 0; text-align: right;
+  }
+  table.cards td::before {
+    content: attr(data-label); flex: none; font-size: 10px; font-weight: 600;
+    letter-spacing: .04em; color: var(--qz-text-3); text-align: left;
+  }
+  table.cards td:first-child { font-weight: 600; }
+  table.cards td:first-child::before { content: ""; }
+  .table-wrap { overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主内容</a>
+
+<!-- SVG sprite：线性图标，1.5px stroke -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4.5 19.5v-4"/><path d="M9 19.5v-8"/><path d="M13.5 19.5V7.5"/><path d="M18 19.5V4.5"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="5" rx="1.5"/><rect x="4" y="15" width="16" height="5" rx="1.5"/><path d="M8 9v6M16 9v6"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a13 13 0 0 1 17 0"/><path d="M6.5 13a8.5 8.5 0 0 1 11 0"/><path d="M9.5 16.5a4 4 0 0 1 5 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sms" viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-5 3.5z"/><path d="M8 9.5h8M8 13h5"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5v8"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="7" cy="17" r="1.5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m7 9 3 3-3 3M12.5 15h4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5 8 8 0 1 0 19.5 14.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.7"/><path d="M20 5v6h-6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V4M6 10l6-6 6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 21 20H3z"/><path d="M12 9v5M12 17.5v.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7M7 7l.8 13h8.4L17 7"/><path d="M10 10.5v6M14 10.5v6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-cell" viewBox="0 0 24 24"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M12 8v8M8 10v4M16 10v4"/></symbol>
+    <symbol id="i-sim" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><rect x="8.5" y="11" width="7" height="6" rx="1"/><path d="M10.5 11v6M13.5 11v6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 13v6H5V5h6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 11 16-7-7 16-2.5-6.5z"/><path d="M10.5 13.5 20 4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4.5 20h15"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M8 12h8"/></symbol>
+  </defs>
+</svg>
+
+<div class="qz-sidebar" id="sidebar">
+  <div class="qz-brand">
+    <span class="qz-brand-mark" aria-hidden="true">
+      <svg class="i i-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8z"/><path d="M4 8l8 4.5L20 8M12 12.5v8"/></svg>
+    </span>
+    <span>
+      <span class="qz-brand-name">QuartzWrt</span>
+      <span class="qz-brand-sub">网络控制台</span>
+    </span>
+  </div>
+  <nav class="qz-nav" aria-label="主导航">
+    <div class="qz-nav-group">
+      <div class="qz-nav-label">总览</div>
+      <a class="qz-nav-item" href="#/overview" data-demo-link="概览"><svg class="i"><use href="#i-grid"/></svg>概览</a>
+      <a class="qz-nav-item" href="#/overview" aria-current="page"><svg class="i"><use href="#i-signal"/></svg>5G 模组</a>
+      <a class="qz-nav-item" href="#" data-demo-link="网络"><svg class="i"><use href="#i-network"/></svg>网络</a>
+      <a class="qz-nav-item" href="#" data-demo-link="无线"><svg class="i"><use href="#i-wifi"/></svg>无线</a>
+    </div>
+    <div class="qz-nav-group">
+      <div class="qz-nav-label">服务</div>
+      <a class="qz-nav-item" href="#/sms"><svg class="i"><use href="#i-sms"/></svg>短信<span class="qz-nav-badge" id="nav-sms-badge">3</span></a>
+      <a class="qz-nav-item" href="#" data-demo-link="软件包"><svg class="i"><use href="#i-package"/></svg>软件包</a>
+      <a class="qz-nav-item" href="#" data-demo-link="防火墙"><svg class="i"><use href="#i-shield"/></svg>防火墙</a>
+    </div>
+    <div class="qz-nav-group">
+      <div class="qz-nav-label">系统</div>
+      <a class="qz-nav-item" href="#/system"><svg class="i"><use href="#i-settings"/></svg>系统</a>
+      <a class="qz-nav-item" href="#/system" data-demo-link="日志"><svg class="i"><use href="#i-terminal"/></svg>日志</a>
+    </div>
+  </nav>
+  <div class="qz-sidebar-foot">
+    <button class="icon-btn" type="button" id="theme-toggle" aria-label="切换外观"><svg class="i"><use href="#i-moon"/></svg></button>
+    <button class="icon-btn" type="button" id="preview-mobile" aria-label="移动端预览" title="移动端预览"><svg class="i"><use href="#i-external"/></svg></button>
+    <span class="qz-sidebar-note">v0.1 草稿</span>
+  </div>
+</div>
+
+<div class="qz-main">
+  <header class="qz-topbar">
+    <button class="icon-btn qz-hamburger" type="button" id="nav-toggle" aria-label="打开导航" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
+    <div class="qz-crumbs" aria-label="面包屑">
+      <span>网络</span><span class="sep" aria-hidden="true">/</span><strong>5G 模组</strong>
+    </div>
+    <label class="qz-search">
+      <svg class="i i-sm"><use href="#i-search"/></svg>
+      <input type="search" id="nav-filter" placeholder="搜索页面  ⌘K" aria-label="搜索页面">
+    </label>
+    <span class="qz-top-status"><i class="dot ok" id="top-status-dot"></i><span id="top-status-text">已连接</span></span>
+    <button class="icon-btn" type="button" id="theme-toggle-top" aria-label="切换外观"><svg class="i"><use href="#i-moon"/></svg></button>
+    <span class="qz-avatar" aria-hidden="true">Q</span>
+  </header>
+
+  <main class="qz-content" id="main">
+    <div class="qz-page-head">
+      <div class="qz-page-head-main">
+        <div class="qz-eyebrow">Cellular / Modem</div>
+        <h1>5G 模组</h1>
+        <p class="qz-page-desc">连接、信号、SIM 与短信的一站式管理</p>
+      </div>
+      <div class="qz-page-actions">
+        <button class="btn btn-sm demo-trigger" type="button" id="demo-fab" aria-expanded="false" aria-label="原型控制"><svg class="i i-sm"><use href="#i-settings"/></svg>演示</button>
+        <button class="modem-switch" type="button" id="modem-switch" aria-haspopup="true" aria-expanded="false">
+          <i class="dot ok" id="modem-switch-dot"></i>
+          <span id="modem-switch-label">主模组 · FM150-AE</span>
+          <svg class="i i-sm"><use href="#i-chevron-down"/></svg>
+        </button>
+        <button class="icon-btn" type="button" id="refresh" aria-label="刷新数据" title="刷新数据"><svg class="i"><use href="#i-refresh"/></svg></button>
+        <button class="icon-btn" type="button" id="more" aria-label="更多操作" aria-haspopup="true" aria-expanded="false"><svg class="i"><use href="#i-more"/></svg></button>
+      </div>
+    </div>
+
+    <div class="ribbon" id="ribbon" aria-label="当前模组状态">
+      <span class="op"><i class="dot ok" id="ribbon-dot"></i><strong id="ribbon-operator">中国联通</strong><span class="chip rat" id="ribbon-rat">5G SA</span></span>
+      <span class="status ok" id="ribbon-status">已注册</span>
+      <span class="row" id="ribbon-signal"><span class="bars" id="ribbon-bars" aria-label="信号 4/5"><i></i><i></i><i></i><i></i><i></i></span><span class="mono small" id="ribbon-rsrp">-85 dBm</span></span>
+      <span class="chip mono" id="ribbon-band">n78</span>
+      <span class="grow"></span>
+      <span class="rates"><span><svg class="i i-sm"><use href="#i-arrow-down"/></svg> <b id="ribbon-dl">86.4</b> Mbps</span><span><svg class="i i-sm"><use href="#i-arrow-up"/></svg> <b id="ribbon-ul">12.1</b> Mbps</span></span>
+      <span class="updated" id="ribbon-updated">更新于 3s 前</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="模组页面">
+      <a class="tab" role="tab" href="#/overview" data-tab="overview" aria-selected="true" aria-controls="view-overview"><svg class="i"><use href="#i-grid"/></svg>概览</a>
+      <a class="tab" role="tab" href="#/connection" data-tab="connection" aria-selected="false" aria-controls="view-connection"><svg class="i"><use href="#i-network"/></svg>连接</a>
+      <a class="tab" role="tab" href="#/signal" data-tab="signal" aria-selected="false" aria-controls="view-signal"><svg class="i"><use href="#i-signal"/></svg>信号</a>
+      <a class="tab" role="tab" href="#/sim" data-tab="sim" aria-selected="false" aria-controls="view-sim"><svg class="i"><use href="#i-sim"/></svg>SIM</a>
+      <a class="tab" role="tab" href="#/sms" data-tab="sms" aria-selected="false" aria-controls="view-sms"><svg class="i"><use href="#i-sms"/></svg>短信</a>
+      <a class="tab" role="tab" href="#/system" data-tab="system" aria-selected="false" aria-controls="view-system"><svg class="i"><use href="#i-settings"/></svg>系统</a>
+    </nav>
+
+    <div id="state-panel" hidden></div>
+
+    <!-- ================= 概览 ================= -->
+    <section class="view" id="view-overview" data-view="overview" role="tabpanel" aria-label="概览">
+      <div class="health-row" id="health-row" aria-label="模组列表"></div>
+
+      <div class="card deck">
+        <div class="deck-top">
+          <div class="deck-op">
+            <span class="op-mark" id="deck-op-mark" aria-hidden="true">CU</span>
+            <span>
+              <span class="deck-op-name" id="deck-operator">中国联通</span>
+              <span class="deck-op-meta" id="deck-plmn">PLMN 46001 · 已注册</span>
+            </span>
+          </div>
+          <div class="deck-status">
+            <span class="chip rat" id="deck-rat">5G SA</span>
+            <span class="status ok" id="deck-status"><i class="dot ok"></i>已注册</span>
+            <span class="chip mono" id="deck-mode">QMI</span>
+          </div>
+        </div>
+
+        <div class="deck-main">
+          <div class="deck-rsrp">
+            <div class="label">RSRP</div>
+            <div class="rsrp-line"><b id="deck-rsrp">-85</b><span>dBm</span></div>
+            <div class="rsrp-quality">
+              <span class="bars lg" id="deck-bars" aria-label="信号 4/5"><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="quality ok" id="deck-quality">良好</span>
+            </div>
+          </div>
+          <div class="deck-metric">
+            <div class="label">信号质量</div>
+            <div class="metric"><span>SINR</span><b id="deck-sinr">22<small>dB</small></b></div>
+            <div class="metric"><span>RSRQ</span><b id="deck-rsrq">-11<small>dB</small></b></div>
+            <div class="metric"><span>RSSI</span><b id="deck-rssi">-57<small>dBm</small></b></div>
+          </div>
+          <div class="deck-rates">
+            <div class="label">实时速率</div>
+            <div class="rate"><span class="arrow" aria-hidden="true">↓</span><b id="deck-dl">86.4</b><small>Mbps</small></div>
+            <div class="rate"><span class="arrow" aria-hidden="true">↑</span><b id="deck-ul">12.1</b><small>Mbps</small></div>
+            <div class="tiny muted" style="margin-top:6px">CQI <span id="deck-cqi" class="mono">13 / 12</span> · AMBR <span id="deck-ambr" class="mono">500 / 100</span> Mbps</div>
+          </div>
+          <div class="deck-spark">
+            <div class="spark-head"><span>RSRP · 近 10 分钟</span><span class="mono" id="deck-spark-range">-88 ~ -82</span></div>
+            <svg class="spark" id="overview-spark" viewBox="0 0 320 64" preserveAspectRatio="none" role="img" aria-label="近 10 分钟 RSRP 曲线"></svg>
+          </div>
+        </div>
+
+        <div class="deck-foot">
+          <div class="chip-row" id="deck-chips">
+            <span class="chip mono">n78</span><span class="chip mono">100 MHz</span><span class="chip mono">PCI 161</span><span class="chip mono">ARFCN 627264</span><span class="chip mono">SCS 30 kHz</span>
+          </div>
+          <div class="actions">
+            <a class="btn btn-ghost" href="#/signal">查看信号详情</a>
+            <button class="btn" type="button" id="deck-disconnect">断开</button>
+            <button class="btn btn-primary" type="button" id="deck-dial">重新拨号</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">本月下行</div><div class="kpi-value" id="kpi-rx">128.4<small>GB</small></div><div class="kpi-meta" id="kpi-rx-meta">统计周期 11-01 起</div></div>
+        <div class="kpi"><div class="kpi-label">本月上行</div><div class="kpi-value" id="kpi-tx">18.7<small>GB</small></div><div class="kpi-meta" id="kpi-tx-meta">约 14.6% 的下行流量</div></div>
+        <div class="kpi"><div class="kpi-label">在线时长</div><div class="kpi-value" id="kpi-uptime">3 天 14 小时</div><div class="kpi-meta" id="kpi-uptime-meta">最近一次重拨 11-27 02:14</div></div>
+        <div class="kpi"><div class="kpi-label">信号 CQI</div><div class="kpi-value" id="kpi-quality">13</div><div class="kpi-meta" id="kpi-quality-meta">SINR 22 dB · 4/5 格</div><div class="kpi-bar"><i id="kpi-quality-bar" style="width:80%"></i></div></div>
+      </div>
+
+      <div class="grid">
+        <div class="col-6 card">
+          <div class="card-head">
+            <div><div class="card-title">服务小区与载波聚合</div><div class="card-sub">当前注册的主小区与辅载波</div></div>
+            <div class="card-actions"><a class="btn btn-ghost btn-sm" href="#/signal">查看全部</a></div>
+          </div>
+          <div class="card-body">
+            <dl class="kv">
+              <div class="kv-row"><dt>RAT / Band</dt><dd><span id="ov-cell-rat">5G SA</span> · <span class="mono" id="ov-cell-band">n78</span></dd></div>
+              <div class="kv-row"><dt>ARFCN / PCI</dt><dd class="mono"><span id="ov-cell-arfcn">627264</span> / <span id="ov-cell-pci">161</span></dd></div>
+              <div class="kv-row"><dt>下行带宽</dt><dd class="mono"><span id="ov-cell-dlbw">100</span> MHz</dd></div>
+              <div class="kv-row"><dt>上行带宽</dt><dd class="mono"><span id="ov-cell-ulbw">100</span> MHz</dd></div>
+              <div class="kv-row"><dt>SCS / TAC</dt><dd class="mono"><span id="ov-cell-scs">30 kHz</span> / <span id="ov-cell-tac">A1B2</span></dd></div>
+              <div class="kv-row"><dt>Cell ID</dt><dd class="mono" id="ov-cell-id">0x0A1B2C3D</dd></div>
+            </dl>
+            <div class="chip-row" id="ca-list" style="margin-top:10px"></div>
+          </div>
+        </div>
+
+        <div class="col-3 card">
+          <div class="card-head"><div><div class="card-title">流量</div><div class="card-sub" id="traffic-period">本月累计</div></div></div>
+          <div class="card-body">
+            <div class="kpi-value" style="font-size:25px" id="traffic-total">147.1<small>GB</small></div>
+            <div class="tiny muted" style="margin-top:4px">下行 <span class="mono" id="traffic-rx">128.4 GB</span> · 上行 <span class="mono" id="traffic-tx">18.7 GB</span></div>
+            <div class="tiny muted" style="margin-top:10px">下行占比 <span class="mono">87%</span></div>
+            <div class="kpi-bar" style="margin-top:5px"><i id="traffic-bar" style="width:87%"></i></div>
+            <div class="tiny muted" style="margin-top:8px">重置计划：<span id="traffic-reset">每月 1 日 00:00</span></div>
+            <div class="tiny dim" style="margin-top:4px">数据来自模组统计，非运营商账单</div>
+          </div>
+        </div>
+
+        <div class="col-3 card">
+          <div class="card-head"><div><div class="card-title">SIM</div><div class="card-sub">卡槽与短信存储</div></div><div class="card-actions"><a class="btn btn-ghost btn-sm" href="#/sim">管理</a></div></div>
+          <div class="card-body">
+            <div class="row-between" style="margin-bottom:8px"><span class="status ok" id="sim-card-status"><i class="dot ok"></i>就绪</span><span class="chip" id="sim-card-slot">槽位 1 / 2</span></div>
+            <dl class="kv" style="grid-template-columns:1fr">
+              <div class="kv-row"><dt>运营商</dt><dd id="sim-card-op">中国联通</dd></div>
+              <div class="kv-row"><dt>PLMN</dt><dd class="mono" id="sim-card-plmn">46001</dd></div>
+              <div class="kv-row"><dt>SMS 存储</dt><dd><span id="sim-card-sms">12 / 50</span><div class="meter" style="margin-top:5px"><i id="sim-card-sms-bar" style="width:24%"></i></div></dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="col-12 card">
+          <div class="card-head"><div><div class="card-title">设备</div><div class="card-sub">模组硬件与 USB 链路</div></div><div class="card-actions"><a class="btn btn-ghost btn-sm" href="#/system">系统</a></div></div>
+          <div class="card-body">
+            <dl class="kv">
+              <div class="kv-row"><dt>型号</dt><dd id="dev-model">Fibocom FM150-AE</dd></div>
+              <div class="kv-row"><dt>厂商</dt><dd id="dev-vendor">Fibocom</dd></div>
+              <div class="kv-row"><dt>固件</dt><dd class="mono" id="dev-fw">89602.1000.00.03.07.17</dd></div>
+              <div class="kv-row"><dt>AT 端口</dt><dd class="mono" id="dev-at">/dev/ttyUSB2</dd></div>
+              <div class="kv-row"><dt>USB</dt><dd id="dev-usb">USB 3.0 · 5000 Mbps</dd></div>
+              <div class="kv-row"><dt>温度</dt><dd class="mono" id="dev-temp">38 °C</dd></div>
+              <div class="kv-row"><dt>电压</dt><dd class="mono" id="dev-voltage">3.80 V</dd></div>
+              <div class="kv-row"><dt>IMEI</dt><dd class="mono" id="dev-imei">860•••••••••012</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 连接 ================= -->
+    <section class="view" id="view-connection" data-view="connection" role="tabpanel" aria-label="连接" hidden>
+      <div class="banner" id="conn-banner" hidden></div>
+      <div class="stack">
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">拨号状态</div><div class="card-sub">当前连接的实时状态</div></div><div class="card-actions"><span class="status ok" id="conn-status"><i class="dot ok"></i>已连接</span></div></div>
+          <div class="card-body">
+            <dl class="kv">
+              <div class="kv-row"><dt>IPv4</dt><dd class="mono" id="conn-ipv4">10.42.0.23</dd></div>
+              <div class="kv-row"><dt>接口</dt><dd class="mono" id="conn-iface">wwan0_1</dd></div>
+              <div class="kv-row"><dt>拨号方式</dt><dd id="conn-mode">QMI</dd></div>
+              <div class="kv-row"><dt>APN</dt><dd class="mono" id="conn-apn">3gnet</dd></div>
+              <div class="kv-row"><dt>在线时长</dt><dd id="conn-uptime">3 天 14 小时</dd></div>
+              <div class="kv-row"><dt>默认路由</dt><dd id="conn-route">是 · metric 10</dd></div>
+            </dl>
+            <div class="row" style="margin-top:12px">
+              <button class="btn btn-primary" type="button" id="conn-dial">重新拨号</button>
+              <button class="btn btn-danger" type="button" id="conn-hang">断开连接</button>
+              <span class="tiny muted">断开后自动拨号可能重新连接；可在下方关闭自动拨号。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">接入配置</div><div class="card-sub">APN、认证与 PDP；修改后需要重拨</div></div></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field"><span class="field-label">自动拨号</span><label class="switch"><input type="checkbox" id="f-autodial" checked><span class="track"><span class="thumb"></span></span><span>开机/插卡后自动连接</span></label></div>
+              <div class="field"><span class="field-label">APN</span><input class="input mono" id="f-apn" value="3gnet" autocomplete="off"><span class="help">运营商接入点；留空使用网络下发</span></div>
+              <div class="field"><span class="field-label">认证方式</span><div class="select-wrap"><select class="select" id="f-auth"><option>无</option><option selected>PAP</option><option>CHAP</option><option>PAP/CHAP</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field"><span class="field-label">用户名</span><input class="input" id="f-username" value="" placeholder="可选" autocomplete="off"></div>
+              <div class="field"><span class="field-label">密码</span><input class="input" id="f-password" type="password" value="" placeholder="可选" autocomplete="off"></div>
+              <div class="field"><span class="field-label">PDP 类型</span><div class="select-wrap"><select class="select" id="f-pdp"><option>IPv4</option><option>IPv6</option><option selected>IPv4v6</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field"><span class="field-label">PDP 索引</span><input class="input mono" id="f-pdp-index" value="1" inputmode="numeric"></div>
+              <div class="field"><span class="field-label">SIM PIN</span><input class="input mono" id="f-pin" type="password" placeholder="未设置" autocomplete="off"><span class="help">仅用于拨号解锁；v1 不提供 PIN/PUK 管理</span></div>
+              <div class="field"><span class="field-label">强制 APN</span><label class="switch"><input type="checkbox" id="f-force-apn"><span class="track"><span class="thumb"></span></span><span>覆盖网络下发的 APN</span></label></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">网络偏好</div><div class="card-sub">RAT 与 USB 拨号模式；部分变更需要重启模组</div></div></div>
+          <div class="card-body">
+            <div class="field"><span class="field-label">首选网络</span><div class="chip-row" id="prefer-chips">
+              <button class="chip" type="button" data-prefer="nr5g-sa" aria-pressed="true">5G SA + NSA</button>
+              <button class="chip" type="button" data-prefer="nr5g-nsa" aria-pressed="false">5G NSA</button>
+              <button class="chip" type="button" data-prefer="lte" aria-pressed="true">LTE</button>
+              <button class="chip" type="button" data-prefer="wcdma" aria-pressed="false">WCDMA</button>
+              <button class="chip" type="button" data-prefer="auto" aria-pressed="false">自动</button>
+            </div><span class="help">实际可用组合由模组与运营商决定。</span></div>
+            <div class="field" style="margin-top:14px"><span class="field-label">USB 拨号模式</span><div class="chip-row" id="usb-mode-chips">
+              <button class="chip" type="button" data-usb-mode="qmi" aria-pressed="true">QMI</button>
+              <button class="chip" type="button" data-usb-mode="ecm" aria-pressed="false">ECM</button>
+              <button class="chip" type="button" data-usb-mode="mbim" aria-pressed="false">MBIM</button>
+              <button class="chip" type="button" data-usb-mode="rndis" aria-pressed="false">RNDIS</button>
+              <button class="chip" type="button" data-usb-mode="ncm" aria-pressed="false">NCM</button>
+            </div><span class="help">切换后需重启模组；错误模式可能导致模组无法拨号。</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><div class="card-title">路由与 DNS</div><div class="card-sub">影响默认路由、DNS 与 IPv6 前缀</div></div></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field"><span class="field-label">路由 metric</span><input class="input mono" id="f-metric" value="10" inputmode="numeric"><span class="help">越小优先级越高；备援模组建议 50</span></div>
+              <div class="field"><span class="field-label">DNS 服务器</span>
+                <div class="chip-row" id="dns-chips"><span class="chip mono">223.5.5.5 <button class="icon-btn" type="button" style="width:18px;height:18px" aria-label="移除 223.5.5.5" data-remove-dns="223.5.5.5"><svg class="i i-sm"><use href="#i-x"/></svg></button></span><span class="chip mono">119.29.29.29 <button class="icon-btn" type="button" style="width:18px;height:18px" aria-label="移除 119.29.29.29" data-remove-dns="119.29.29.29"><svg class="i i-sm"><use href="#i-x"/></svg></span></div>
+                <div class="row" style="margin-top:6px"><input class="input mono" id="f-dns" placeholder="添加 IPv4/IPv6 DNS" style="flex:1"><button class="btn btn-sm" type="button" id="dns-add"><svg class="i i-sm"><use href="#i-plus"/></svg>添加</button></div>
+              </div>
+              <div class="field"><span class="field-label">选项</span>
+                <div class="stack" style="gap:8px">
+                  <label class="switch"><input type="checkbox" id="f-peerdns" checked><span class="track"><span class="thumb"></span></span><span>使用对端下发的 DNS</span></label>
+                  <label class="switch"><input type="checkbox" id="f-ipv6" checked><span class="track"><span class="thumb"></span></span><span>启用 IPv6 前缀</span></label>
+                  <label class="switch"><input type="checkbox" id="f-bridge"><span class="track"><span class="thumb"></span></span><span>桥接模式（高级，需设备支持）</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-body" style="padding-top:6px;padding-bottom:6px">
+            <details>
+              <summary><svg class="i i-sm"><use href="#i-chevron-right"/></svg>高级拨号参数</summary>
+              <div class="form-grid" style="padding:4px 0 10px">
+                <div class="field"><span class="field-label">拨号前延时（秒）</span><input class="input mono" id="f-pre-delay" value="0"></div>
+                <div class="field"><span class="field-label">初始化后延时（秒）</span><input class="input mono" id="f-post-delay" value="2"></div>
+                <div class="field span-2"><span class="field-label">拨号前 AT 命令</span><textarea class="textarea mono" id="f-pre-at" rows="2" placeholder="每行一条，失败时按策略继续或中止"></textarea></div>
+                <div class="field span-2"><span class="field-label">初始化后 AT 命令</span><textarea class="textarea mono" id="f-post-at" rows="2" placeholder="例如 APN 预设、频段配置"></textarea></div>
+                <div class="field"><span class="field-label">NAT</span><label class="switch"><input type="checkbox" id="f-nat" checked><span class="track"><span class="thumb"></span></span><span>启用 NAT</span></label></div>
+                <div class="field"><span class="field-label">不添加 DNS</span><label class="switch"><input type="checkbox" id="f-no-dns"><span class="track"><span class="thumb"></span></span><span>不向接口注入 DNS</span></label></div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <span class="dirty" id="conn-dirty">没有未保存的修改</span>
+          <span class="spacer"></span>
+          <button class="btn" type="button" id="conn-revert">还原</button>
+          <button class="btn btn-primary" type="button" id="conn-save" disabled>保存并应用</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 信号 ================= -->
+    <section class="view" id="view-signal" data-view="signal" role="tabpanel" aria-label="信号" hidden>
+      <div class="anchors" role="navigation" aria-label="信号页内导航">
+        <a class="anchor" href="#/signal" data-anchor="sig-live" aria-current="true">实时信号</a>
+        <a class="anchor" href="#/signal" data-anchor="sig-cell">服务小区</a>
+        <a class="anchor" href="#/signal" data-anchor="sig-neighbors">邻区</a>
+        <a class="anchor" href="#/signal" data-anchor="sig-lock">锁定</a>
+      </div>
+
+      <div class="banner" id="signal-banner" hidden></div>
+
+      <div class="card" id="sig-live">
+        <div class="card-head">
+          <div><div class="card-title">实时信号</div><div class="card-sub">原始测量值优先；5 格只是摘要</div></div>
+          <div class="card-actions"><span class="tiny muted" id="sig-updated">更新于 3s 前</span></div>
+        </div>
+        <div class="card-body">
+          <div class="deck-main" style="margin-top:0">
+            <div class="deck-rsrp">
+              <div class="label">RSRP</div>
+              <div class="rsrp-line"><b id="sig-rsrp">-85</b><span>dBm</span></div>
+              <div class="rsrp-quality"><span class="bars lg" id="sig-bars" aria-label="信号 4/5"><i></i><i></i><i></i><i></i><i></i></span><span class="quality ok" id="sig-quality">良好</span></div>
+            </div>
+            <div class="deck-metric">
+              <div class="label">质量指标</div>
+              <div class="metric"><span>SINR</span><b id="sig-sinr">22<small>dB</small></b></div>
+              <div class="metric"><span>RSRQ</span><b id="sig-rsrq">-11<small>dB</small></b></div>
+              <div class="metric"><span>RSSI</span><b id="sig-rssi">-57<small>dBm</small></b></div>
+            </div>
+            <div class="deck-metric">
+              <div class="label">链路</div>
+              <div class="metric"><span>RAT</span><b id="sig-rat" style="font-size:14px">5G SA</b></div>
+              <div class="metric"><span>Band</span><b id="sig-band" style="font-size:14px">n78</b></div>
+              <div class="metric"><span>PCI</span><b id="sig-pci" style="font-size:14px">161</b></div>
+            </div>
+            <div class="deck-spark">
+              <div class="spark-head"><span>RSRP · 近 10 分钟</span><span class="mono" id="sig-spark-range">-88 ~ -82</span></div>
+              <svg class="spark" id="signal-spark" viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="近 10 分钟 RSRP 曲线"></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:12px">
+        <div class="col-8 card" id="sig-cell">
+          <div class="card-head"><div><div class="card-title">服务小区</div><div class="card-sub">主小区与载波聚合</div></div><div class="card-actions"><span class="chip mono" id="sig-cell-band">n78 · 100 MHz</span></div></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="cards">
+                <thead><tr><th>RAT</th><th>Band</th><th>ARFCN</th><th class="num">PCI</th><th class="num">带宽</th><th>SCS</th><th>TAC</th><th>Cell ID</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td data-label="RAT">5G SA</td><td data-label="Band" class="mono">n78</td><td data-label="ARFCN" class="mono">627264</td><td data-label="PCI" class="mono num">161</td><td data-label="带宽" class="mono num">100 MHz</td><td data-label="SCS" class="mono">30 kHz</td><td data-label="TAC" class="mono">A1B2</td><td data-label="Cell ID" class="mono">0x0A1B2C3D</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="chip-row" id="ca-list-full" style="margin-top:12px"></div>
+          </div>
+        </div>
+
+        <div class="col-4 card">
+          <div class="card-head"><div><div class="card-title">质量档位</div><div class="card-sub">参考 Teltonika 口径</div></div></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>档位</th><th class="num">RSRP</th><th class="num">SINR</th></tr></thead>
+                <tbody>
+                  <tr><td><span class="status ok"><i class="dot ok"></i>优秀</span></td><td class="num mono">≥ -80</td><td class="num mono">≥ 20</td></tr>
+                  <tr><td><span class="status ok"><i class="dot ok"></i>良好</span></td><td class="num mono">-80 ~ -90</td><td class="num mono">13 ~ 20</td></tr>
+                  <tr><td><span class="status warn"><i class="dot warn"></i>一般</span></td><td class="num mono">-90 ~ -100</td><td class="num mono">0 ~ 13</td></tr>
+                  <tr><td><span class="status warn"><i class="dot warn"></i>较弱</span></td><td class="num mono">-100 ~ -110</td><td class="num mono">—</td></tr>
+                  <tr><td><span class="status err"><i class="dot err"></i>差</span></td><td class="num mono">&lt; -110</td><td class="num mono">&lt; 0</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="tiny dim" style="margin:10px 0 0">档位为参考值，不同厂商/网络可能不同；排障时以原始值和运营商侧数据为准。</p>
+          </div>
+        </div>
+
+        <div class="col-12 card" id="sig-neighbors">
+          <div class="card-head">
+            <div><div class="card-title">邻区测量</div><div class="card-sub" id="neighbor-updated">扫描于 10:24:01 · 6 个邻区</div></div>
+            <div class="card-actions"><button class="btn btn-sm" type="button" id="scan-neighbors"><svg class="i i-sm"><use href="#i-scan"/></svg>扫描邻区</button></div>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="cards">
+                <thead><tr><th>RAT</th><th class="num">PCI</th><th class="num">ARFCN</th><th>Band</th><th class="num">RSRP</th><th class="num">RSRQ</th><th>类型</th><th></th></tr></thead>
+                <tbody id="neighbor-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 card" id="sig-lock">
+          <div class="card-head"><div><div class="card-title">频段锁定</div><div class="card-sub">选择要保留的频段；应用后模组重新搜网</div></div><div class="card-actions"><span class="chip mono" id="lockband-summary">未锁定</span></div></div>
+          <div class="card-body">
+            <div class="banner warn" style="margin-bottom:12px"><svg class="i"><use href="#i-alert"/></svg><span><strong>可能无法注册。</strong> 错误组合会让模组长时间无服务；请确认你知道如何解除锁定。</span></div>
+            <div class="form-section-title">NR</div>
+            <div class="chip-row" data-band-group="nr">
+              <button class="chip mono" type="button" data-band="n1" aria-pressed="false">n1</button>
+              <button class="chip mono" type="button" data-band="n28" aria-pressed="false">n28</button>
+              <button class="chip mono" type="button" data-band="n41" aria-pressed="false">n41</button>
+              <button class="chip mono" type="button" data-band="n78" aria-pressed="true">n78</button>
+            </div>
+            <div class="form-section-title" style="margin-top:14px">LTE</div>
+            <div class="chip-row" data-band-group="lte">
+              <button class="chip mono" type="button" data-band="B1" aria-pressed="true">B1</button>
+              <button class="chip mono" type="button" data-band="B3" aria-pressed="true">B3</button>
+              <button class="chip mono" type="button" data-band="B8" aria-pressed="false">B8</button>
+              <button class="chip mono" type="button" data-band="B39" aria-pressed="false">B39</button>
+            </div>
+            <div class="row" style="margin-top:14px"><button class="btn btn-primary" type="button" id="lockband-apply">应用锁定</button><button class="btn" type="button" id="lockband-clear">解除锁定</button></div>
+          </div>
+        </div>
+
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">小区锁定</div><div class="card-sub">锁定指定 PCI/ARFCN；用于固定测试小区</div></div><div class="card-actions"><span class="status" id="cell-lock-status"><i class="dot"></i>未锁定</span></div></div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field"><span class="field-label">RAT</span><div class="select-wrap"><select class="select" id="cell-rat"><option selected>NR</option><option>LTE</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field"><span class="field-label">PCI</span><input class="input mono" id="cell-pci" value="161" inputmode="numeric"></div>
+              <div class="field"><span class="field-label">ARFCN</span><input class="input mono" id="cell-arfcn" value="627264" inputmode="numeric"></div>
+              <div class="field"><span class="field-label">Band</span><input class="input mono" id="cell-band" value="n78"></div>
+              <div class="field"><span class="field-label">SCS</span><div class="select-wrap"><select class="select" id="cell-scs"><option selected>30 kHz</option><option>15 kHz</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field"><span class="field-label">开机自动锁定</span><label class="switch"><input type="checkbox" id="cell-boot"><span class="track"><span class="thumb"></span></span><span>重启后保持</span></label></div>
+            </div>
+            <div class="row" style="margin-top:12px"><button class="btn btn-primary" type="button" id="cell-lock-apply">锁定此小区</button><button class="btn" type="button" id="cell-unlock" disabled>解除锁定</button></div>
+            <p class="tiny dim" style="margin:10px 0 0">小区锁定依赖厂商 AT 支持；不支持的模组会在此处禁用。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SIM ================= -->
+    <section class="view" id="view-sim" data-view="sim" role="tabpanel" aria-label="SIM" hidden>
+      <div class="grid">
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">SIM 状态</div><div class="card-sub">卡槽、运营商与切换</div></div><div class="card-actions"><span class="status ok" id="sim-hero-status"><i class="dot ok"></i>就绪</span></div></div>
+          <div class="card-body">
+            <div class="row-between" style="margin-bottom:12px">
+              <div><div class="deck-op-name" id="sim-hero-operator">中国联通</div><div class="tiny muted mono" id="sim-hero-plmn">PLMN 46001 · ICCID 8986••••••••••••0123</div></div>
+              <span class="chip" id="sim-slot-label">槽位 1 / 2</span>
+            </div>
+            <div class="field"><span class="field-label">切换卡槽</span><div class="row" id="sim-slot-buttons"><button class="chip" type="button" data-slot="1" aria-pressed="true">槽位 1</button><button class="chip" type="button" data-slot="2" aria-pressed="false">槽位 2</button></div><span class="help">切换后模组会重新拨号，当前连接中断。</span></div>
+            <div class="banner" style="margin-top:14px;margin-bottom:0"><svg class="i"><use href="#i-info"/></svg><span>PIN 只用于拨号解锁；v1 不提供启用/关闭/修改 PIN 与 PUK 解锁。</span></div>
+          </div>
+        </div>
+
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">身份信息</div><div class="card-sub">默认掩码，点击显示</div></div><div class="card-actions"><button class="btn btn-sm" type="button" id="reveal-identity">显示</button></div></div>
+          <div class="card-body">
+            <dl class="kv" style="grid-template-columns:1fr">
+              <div class="kv-row"><dt>IMSI</dt><dd class="mono" id="sim-imsi">460••••••••1234</dd></div>
+              <div class="kv-row"><dt>ICCID</dt><dd class="mono" id="sim-iccid">8986••••••••••••0123</dd></div>
+              <div class="kv-row"><dt>运营商</dt><dd id="sim-isp">中国联通</dd></div>
+              <div class="kv-row"><dt>PLMN</dt><dd class="mono" id="sim-plmn">46001</dd></div>
+              <div class="kv-row"><dt>号码</dt><dd class="mono" id="sim-number">+86 186 •••• 8899</dd></div>
+            </dl>
+            <p class="tiny dim" style="margin:10px 0 0">IMSI/ICCID 属敏感信息；适配层不写日志，界面默认不展开。</p>
+          </div>
+        </div>
+
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">短信存储</div><div class="card-sub">SIM 与模组侧的短信容量</div></div></div>
+          <div class="card-body">
+            <div class="row-between"><span class="muted">已用 / 总量</span><span class="mono" id="sim-storage-count">12 / 50</span></div>
+            <div class="meter" style="margin-top:8px"><i id="sim-storage-bar" style="width:24%"></i></div>
+            <div class="form-grid" style="margin-top:12px">
+              <div class="field"><span class="field-label">优先存储</span><div class="select-wrap"><select class="select" id="sms-storage-select"><option selected>ME（模组）</option><option>SM（SIM）</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field" style="justify-content:flex-end"><button class="btn" type="button" id="sms-storage-apply">应用存储设置</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">能力</div><div class="card-sub">当前模组/固件支持的功能</div></div></div>
+          <div class="card-body">
+            <div class="chip-row">
+              <span class="chip"><svg class="i i-sm"><use href="#i-check"/></svg>短信</span>
+              <span class="chip"><svg class="i i-sm"><use href="#i-check"/></svg>双卡槽切换</span>
+              <span class="chip"><svg class="i i-sm"><use href="#i-check"/></svg>流量统计</span>
+              <span class="chip"><svg class="i i-sm"><use href="#i-check"/></svg>温度</span>
+              <span class="chip"><svg class="i i-sm"><use href="#i-x"/></svg>PIN 管理</span>
+              <span class="chip"><svg class="i i-sm"><use href="#i-x"/></svg>PUK 解锁</span>
+            </div>
+            <p class="tiny dim" style="margin:10px 0 0">能力来自 <span class="mono">get_disabled_features</span> 与适配层探测；不支持的项在对应页面禁用而不是消失。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 短信 ================= -->
+    <section class="view" id="view-sms" data-view="sms" role="tabpanel" aria-label="短信" hidden>
+      <div class="sms-layout" id="sms-layout">
+        <div class="card sms-list">
+          <div class="sms-list-head">
+            <input class="input" id="sms-search" type="search" placeholder="搜索联系人或内容" aria-label="搜索短信">
+            <button class="btn btn-sm btn-primary" type="button" id="sms-compose"><svg class="i i-sm"><use href="#i-plus"/></svg>新短信</button>
+          </div>
+          <div class="sms-items" id="sms-items"></div>
+        </div>
+
+        <div class="card sms-thread" id="sms-thread">
+          <div class="sms-thread-head">
+            <button class="icon-btn back" type="button" id="sms-back" aria-label="返回会话列表"><svg class="i"><use href="#i-back"/></svg></button>
+            <span class="sms-avatar" id="sms-thread-avatar">联</span>
+            <div style="min-width:0;flex:1"><div class="strong" id="sms-thread-name">中国联通</div><div class="tiny muted mono" id="sms-thread-number">10010</div></div>
+            <button class="icon-btn" type="button" id="sms-mark-read" aria-label="标记已读" title="标记已读"><svg class="i"><use href="#i-check"/></svg></button>
+            <button class="icon-btn" type="button" id="sms-delete-thread" aria-label="删除会话" title="删除会话"><svg class="i"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="sms-thread-body" id="sms-thread-body"></div>
+          <div class="sms-compose">
+            <input class="input" id="sms-quick-input" placeholder="输入短信内容" aria-label="短信内容">
+            <button class="btn btn-primary" type="button" id="sms-quick-send"><svg class="i i-sm"><use href="#i-send"/></svg>发送</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:12px">
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">SIM 短信存储</div><div class="card-sub">原始短信与清理</div></div><div class="card-actions"><span class="mono small" id="sms-storage-label">12 / 50</span></div></div>
+          <div class="card-body">
+            <div class="meter"><i id="sms-storage-meter" style="width:24%"></i></div>
+            <p class="tiny muted" style="margin:10px 0">数据库模式会先把短信同步到 <span class="mono">/etc/qmodem/sms.sqlite3</span>；清理 SIM 不会删除已同步的会话。</p>
+            <button class="btn btn-danger" type="button" id="sms-clear-sim"><svg class="i i-sm"><use href="#i-trash"/></svg>清理 SIM 短信</button>
+          </div>
+        </div>
+
+        <div class="col-6 card">
+          <div class="card-head"><div><div class="card-title">短信转发</div><div class="card-sub">把收到的短信推送到外部服务</div></div><div class="card-actions"><label class="switch"><input type="checkbox" id="forward-enable" checked><span class="track"><span class="thumb"></span></span><span>启用</span></label></div></div>
+          <div class="card-body">
+            <div class="forward-grid">
+              <div class="field"><span class="field-label">目标</span><div class="select-wrap"><select class="select" id="forward-target"><option selected>Telegram Bot</option><option>Webhook</option><option>ServerChan</option><option>PushDeer</option><option>飞书</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+              <div class="field"><span class="field-label">目标摘要</span><input class="input mono" id="forward-detail" value="chat_id ••••8899" readonly></div>
+            </div>
+            <div class="row" style="margin-top:12px"><button class="btn" type="button" id="forward-test">发送测试</button><span class="tiny muted" id="forward-test-result"></span></div>
+            <details style="margin-top:10px"><summary><svg class="i i-sm"><use href="#i-chevron-right"/></svg>高级：API 配置 JSON</summary><textarea class="textarea mono" id="forward-json" rows="4">{"bot_token":"••••","chat_id":"••••8899"}</textarea></details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 系统 ================= -->
+    <section class="view" id="view-system" data-view="system" role="tabpanel" aria-label="系统" hidden>
+      <div class="anchors" role="navigation" aria-label="系统页内导航">
+        <a class="anchor" href="#/system" data-anchor="sys-device" aria-current="true">设备</a>
+        <a class="anchor" href="#/system" data-anchor="sys-tools">工具</a>
+        <a class="anchor" href="#/system" data-anchor="sys-log">日志</a>
+        <a class="anchor" href="#/system" data-anchor="sys-manage">管理</a>
+      </div>
+
+      <div class="card" id="sys-device">
+        <div class="card-head"><div><div class="card-title">设备信息</div><div class="card-sub">模组、固件与链路</div></div><div class="card-actions"><span class="status ok" id="sys-connect-status"><i class="dot ok"></i>已连接</span></div></div>
+        <div class="card-body">
+          <dl class="kv">
+            <div class="kv-row"><dt>型号</dt><dd id="sys-model">Fibocom FM150-AE</dd></div>
+            <div class="kv-row"><dt>厂商</dt><dd id="sys-vendor">Fibocom</dd></div>
+            <div class="kv-row"><dt>固件</dt><dd class="mono" id="sys-fw">89602.1000.00.03.07.17</dd></div>
+            <div class="kv-row"><dt>AT 端口</dt><dd class="mono" id="sys-at-port">/dev/ttyUSB2</dd></div>
+            <div class="kv-row"><dt>USB 模式</dt><dd id="sys-usb-mode">QMI</dd></div>
+            <div class="kv-row"><dt>USB 链路</dt><dd id="sys-usb-link">USB 3.0 · 5000 Mbps</dd></div>
+            <div class="kv-row"><dt>温度</dt><dd class="mono" id="sys-temp">38 °C</dd></div>
+            <div class="kv-row"><dt>电压</dt><dd class="mono" id="sys-voltage">3.80 V</dd></div>
+            <div class="kv-row"><dt>在线时长</dt><dd id="sys-uptime">3 天 14 小时</dd></div>
+            <div class="kv-row"><dt>IMEI</dt><dd class="mono" id="sys-imei">860•••••••••012</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:12px">
+        <div class="col-7 card" id="sys-tools">
+          <div class="card-head"><div><div class="card-title">AT 控制台</div><div class="card-sub">直接向模组发送 AT 命令</div></div><div class="card-actions"><span class="chip mono" id="at-port-label">/dev/ttyUSB2</span></div></div>
+          <div class="card-body">
+            <div class="banner warn" style="margin-bottom:10px"><svg class="i"><use href="#i-alert"/></svg><span><strong>高级工具。</strong> 错误命令可能导致断网或模组异常；不确定时先用快捷命令。</span></div>
+            <div class="form-grid" style="grid-template-columns:1fr">
+              <div class="field"><span class="field-label">端口</span><div class="select-wrap"><select class="select" id="at-port-select"><option selected>/dev/ttyUSB2</option><option>/dev/ttyUSB3</option><option>/dev/ttyUSB0</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div></div>
+            </div>
+            <div class="chip-row" style="margin-top:10px" id="at-quick">
+              <button class="chip mono" type="button" data-at="ATI">ATI</button>
+              <button class="chip mono" type="button" data-at="AT+CSQ">AT+CSQ</button>
+              <button class="chip mono" type="button" data-at="AT+COPS?">AT+COPS?</button>
+              <button class="chip mono" type="button" data-at="AT+CGATT?">AT+CGATT?</button>
+            </div>
+            <div class="row" style="margin-top:10px"><input class="input mono" id="at-input" placeholder="AT+CSQ" style="flex:1" aria-label="AT 命令"><button class="btn btn-primary" type="button" id="at-send">发送</button></div>
+            <div class="console" style="margin-top:10px"><pre id="at-output" aria-live="polite">ATI
+Fibocom FM150-AE
+Revision: 89602.1000.00.03.07.17
+OK
+
+AT+CSQ
++CSQ: 22,99
+OK</pre></div>
+            <div class="row" style="margin-top:8px"><button class="btn btn-sm" type="button" id="at-clear">清空输出</button><button class="btn btn-sm" type="button" id="at-history">查看历史</button></div>
+          </div>
+        </div>
+
+        <div class="col-5 stack">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">IMEI</div><div class="card-sub">高危：写错可能使模组异常</div></div></div>
+            <div class="card-body">
+              <div class="mono" id="imei-current">860•••••••••012</div>
+              <button class="btn btn-danger" type="button" id="imei-change" style="margin-top:10px">修改 IMEI</button>
+              <p class="tiny dim" style="margin:8px 0 0">需输入当前 IMEI 后四位确认；请遵守当地法规与运营商要求。</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">USB 模式</div><div class="card-sub">切换后需重启模组</div></div><div class="card-actions"><span class="chip mono" id="usb-mode-current">QMI</span></div></div>
+            <div class="card-body"><div class="chip-row" id="sys-usb-chips"><button class="chip" type="button" data-usb-mode="qmi" aria-pressed="true">QMI</button><button class="chip" type="button" data-usb-mode="ecm" aria-pressed="false">ECM</button><button class="chip" type="button" data-usb-mode="mbim" aria-pressed="false">MBIM</button><button class="chip" type="button" data-usb-mode="rndis" aria-pressed="false">RNDIS</button><button class="chip" type="button" data-usb-mode="ncm" aria-pressed="false">NCM</button></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">重启与统计</div><div class="card-sub">断网时间取决于模组与网络</div></div></div>
+            <div class="card-body">
+              <div class="row"><button class="btn" type="button" id="reboot-soft">软重启</button><button class="btn btn-danger" type="button" id="reboot-hard">硬重启</button></div>
+              <div class="row" style="margin-top:10px"><button class="btn btn-sm" type="button" id="stats-save">保存统计</button><button class="btn btn-sm" type="button" id="stats-clear">清零统计</button></div>
+              <p class="tiny dim" style="margin:8px 0 0">统计重置计划：<span id="stats-reset">每月 1 日 00:00</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 card" id="sys-log">
+          <div class="card-head"><div><div class="card-title">拨号日志</div><div class="card-sub" id="log-updated">最后更新 10:24:01</div></div><div class="card-actions"><label class="switch"><input type="checkbox" id="log-auto"><span class="track"><span class="thumb"></span></span><span>自动刷新</span></label><button class="btn btn-sm" type="button" id="log-download"><svg class="i i-sm"><use href="#i-download"/></svg>下载</button><button class="btn btn-sm btn-danger" type="button" id="log-clear"><svg class="i i-sm"><use href="#i-trash"/></svg>清空</button></div></div>
+          <div class="card-body"><div class="log-view"><pre id="log-output" aria-live="off"></pre></div></div>
+        </div>
+
+        <div class="col-12 card" id="sys-manage">
+          <div class="card-head"><div><div class="card-title">模组管理</div><div class="card-sub">扫描、添加、移除与探针设置</div></div><div class="card-actions"><button class="btn btn-sm" type="button" data-scan="usb"><svg class="i i-sm"><use href="#i-scan"/></svg>扫描 USB</button><button class="btn btn-sm" type="button" data-scan="pcie">扫描 PCIe</button><button class="btn btn-sm" type="button" data-scan="all">扫描全部</button></div></div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="cards">
+                <thead><tr><th>别名</th><th>路径</th><th>型号</th><th>状态</th><th>AT 端口</th><th></th></tr></thead>
+                <tbody id="modem-table-body"></tbody>
+              </table>
+            </div>
+            <details style="margin-top:10px">
+              <summary><svg class="i i-sm"><use href="#i-chevron-right"/></svg>探针与槽位设置（高级）</summary>
+              <div class="form-grid" style="padding:4px 0 10px">
+                <div class="field"><span class="field-label">启动延时（秒）</span><input class="input mono" value="5"></div>
+                <div class="field"><span class="field-label">扫描超时（秒）</span><input class="input mono" value="30"></div>
+                <div class="field"><span class="field-label">AT 超时（毫秒）</span><input class="input mono" value="6000"></div>
+                <div class="field"><span class="field-label">探测并发</span><input class="input mono" value="4"></div>
+                <div class="field"><span class="field-label">开机扫描 USB</span><label class="switch"><input type="checkbox" checked><span class="track"><span class="thumb"></span></span><span>启用</span></label></div>
+                <div class="field"><span class="field-label">开机扫描 PCIe</span><label class="switch"><input type="checkbox" checked><span class="track"><span class="thumb"></span></span><span>启用</span></label></div>
+              </div>
+              <p class="tiny dim" style="margin:0">修改探针参数会影响所有模组；不确定时保持默认。</p>
+            </details>
+            <div class="row" style="margin-top:10px"><span class="tiny muted" id="scan-status">就绪</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div id="modal-root"></div>
+<div class="toast-root" id="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+<div class="demo-panel" id="demo-panel" hidden>
+  <h4>原型控制 · 演示状态</h4>
+  <button class="popover-item" data-demo="normal"><svg class="i"><use href="#i-check"/></svg>正常<small>已连接</small></button>
+  <button class="popover-item" data-demo="loading"><svg class="i"><use href="#i-refresh"/></svg>加载中<small>骨架</small></button>
+  <button class="popover-item" data-demo="no-modem"><svg class="i"><use href="#i-signal"/></svg>未检测到模组</button>
+  <button class="popover-item" data-demo="no-sim"><svg class="i"><use href="#i-sim"/></svg>无 SIM</button>
+  <button class="popover-item" data-demo="stale"><svg class="i"><use href="#i-alert"/></svg>数据过期</button>
+  <button class="popover-item" data-demo="api-error"><svg class="i"><use href="#i-x"/></svg>适配 API 不可用</button>
+  <div class="sep"></div>
+  <button class="popover-item" id="demo-reset"><svg class="i"><use href="#i-refresh"/></svg>重置演示数据</button>
+</div>
+
+<script>
+/* ==========================================================================
+   原型数据与交互（纯演示，不连接路由器）
+   ========================================================================== */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const TABS = ['overview', 'connection', 'signal', 'sim', 'sms', 'system'];
+
+function makeSeries(base, count = 60, amp = 3.2, seed = 7) {
+  const out = [];
+  let s = seed;
+  for (let i = 0; i < count; i++) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const noise = (s / 4294967296 - .5) * amp;
+    const wave = Math.sin(i / 7.2) * (amp * .55) + Math.sin(i / 19.5) * (amp * .35);
+    out.push(Math.round((base + wave + noise) * 10) / 10);
+  }
+  return out;
+}
+
+let DEMO = {
+  modems: [
+    {
+      id: '1_1_4', alias: '主模组', short: 'FM150-AE',
+      model: 'Fibocom FM150-AE', vendor: 'Fibocom', fw: '89602.1000.00.03.07.17',
+      at: '/dev/ttyUSB2', usbMode: 'QMI', usb: 'USB 3.0 · 5000 Mbps',
+      temp: 38, voltage: '3.80 V', imei: '860123456789012',
+      imsi: '460011234567890', iccid: '89860123456789012345', number: '+86 186 0000 8899',
+      operator: '中国联通', plmn: '46001', opMark: 'CU',
+      rat: '5G SA', band: 'n78', bw: '100 MHz', dlbw: 100, ulbw: 100,
+      arfcn: 627264, pci: 161, scs: '30 kHz', tac: 'A1B2', cellId: '0x0A1B2C3D',
+      rsrp: -85, rsrq: -11, sinr: 22, rssi: -57,
+      cqi: '13 / 12', ambr: '500 / 100', ipv4: '10.42.0.23', iface: 'wwan0_1',
+      apn: '3gnet', pdp: 'IPv4v6', auth: 'PAP', dns: ['223.5.5.5', '119.29.29.29'], metric: 10,
+      uptime: '3 天 14 小时', rates: { dl: 86.4, ul: 12.1 },
+      traffic: { rx: 128.4, tx: 18.7, reset: '每月 1 日 00:00' },
+      sim: { status: 'ready', slot: 1, slots: 2, smsUsed: 12, smsTotal: 50 },
+      prefer: ['nr5g-sa', 'lte'], lockband: ['n78', 'B1', 'B3'], lockedCell: null,
+      neighbors: [
+        { rat: 'NR', pci: 203, arfcn: 627264, band: 'n78', rsrp: -92, rsrq: -13, type: '同频' },
+        { rat: 'NR', pci: 88, arfcn: 627264, band: 'n78', rsrp: -97, rsrq: -15, type: '同频' },
+        { rat: 'LTE', pci: 302, arfcn: 1650, band: 'B3', rsrp: -101, rsrq: -16, type: '异系统' },
+        { rat: 'LTE', pci: 77, arfcn: 300, band: 'B1', rsrp: -104, rsrq: -18, type: '异系统' },
+        { rat: 'NR', pci: 45, arfcn: 151600, band: 'n28', rsrp: -108, rsrq: -19, type: '异频' },
+        { rat: 'LTE', pci: 120, arfcn: 3625, band: 'B8', rsrp: -110, rsrq: -20, type: '异系统' }
+      ],
+      ca: [
+        { role: 'PCC', rat: 'NR', band: 'n78', bw: '100 MHz', pci: 161, arfcn: 627264 },
+        { role: 'SCC', rat: 'NR', band: 'n1', bw: '20 MHz', pci: 302, arfcn: 428000 }
+      ],
+      series: makeSeries(-85, 60, 3.2, 7)
+    },
+    {
+      id: '2_1', alias: '备援模组', short: 'RM520N',
+      model: 'Quectel RM520N-GL', vendor: 'Quectel', fw: 'RM520NGLAAR03A03M4G',
+      at: '/dev/ttyUSB3', usbMode: 'QMI', usb: 'USB 2.0 · 480 Mbps',
+      temp: 35, voltage: '3.75 V', imei: '861234567890123',
+      imsi: '460021234567890', iccid: '89860212345678901234', number: '+86 138 0000 1122',
+      operator: '中国移动', plmn: '46002', opMark: 'CM',
+      rat: 'LTE', band: 'B3', bw: '20 MHz', dlbw: 20, ulbw: 20,
+      arfcn: 1650, pci: 302, scs: '15 kHz', tac: 'B3C4', cellId: '0x0B2C3D4E',
+      rsrp: -96, rsrq: -13, sinr: 9, rssi: -64,
+      cqi: '9 / 8', ambr: '150 / 50', ipv4: '10.42.0.24', iface: 'wwan1_1',
+      apn: 'cmnet', pdp: 'IPv4', auth: '无', dns: ['211.136.17.107'], metric: 50,
+      uptime: '1 天 2 小时', rates: { dl: 18.2, ul: 4.6 },
+      traffic: { rx: 22.5, tx: 3.1, reset: '每月 1 日 00:00' },
+      sim: { status: 'ready', slot: 2, slots: 2, smsUsed: 3, smsTotal: 50 },
+      prefer: ['lte'], lockband: ['B3'], lockedCell: null,
+      neighbors: [
+        { rat: 'LTE', pci: 311, arfcn: 1650, band: 'B3', rsrp: -99, rsrq: -14, type: '同频' },
+        { rat: 'LTE', pci: 175, arfcn: 1650, band: 'B3', rsrp: -103, rsrq: -16, type: '同频' },
+        { rat: 'LTE', pci: 77, arfcn: 300, band: 'B1', rsrp: -106, rsrq: -18, type: '异频' },
+        { rat: 'NR', pci: 203, arfcn: 627264, band: 'n78', rsrp: -109, rsrq: -19, type: '异系统' }
+      ],
+      ca: [
+        { role: 'PCC', rat: 'LTE', band: 'B3', bw: '20 MHz', pci: 302, arfcn: 1650 }
+      ],
+      series: makeSeries(-96, 60, 2.4, 11)
+    }
+  ],
+  threads: [
+    {
+      id: 1, contact: '10010', name: '中国联通', avatar: '联', unread: 2,
+      messages: [
+        { dir: 'in', text: '【中国联通】您本月套餐内流量已使用 128.4GB，剩余 71.6GB。', time: '10:24' },
+        { dir: 'in', text: '回复 TD 退订本类短信。', time: '10:24' },
+        { dir: 'out', text: '收到，谢谢。', time: '10:26', status: '已发送' }
+      ]
+    },
+    {
+      id: 2, contact: '+86 138 0013 8000', name: '张工', avatar: '张', unread: 1,
+      messages: [
+        { dir: 'in', text: '现场 n78 的 SINR 还是 22 左右，要不要再调一下天线？', time: '09:12' },
+        { dir: 'out', text: '先保持，下午复测。', time: '09:18', status: '已发送' }
+      ]
+    },
+    {
+      id: 3, contact: '1069 0000 1234', name: '验证码', avatar: '验', unread: 0,
+      messages: [
+        { dir: 'in', text: '【QuartzWrt】验证码 482913，5 分钟内有效。请勿向他人泄露。', time: '昨天' }
+      ]
+    },
+    {
+      id: 4, contact: '+86 139 0000 6677', name: '李工', avatar: '李', unread: 0,
+      messages: [
+        { dir: 'out', text: '测试短信，收到请回复。', time: '昨天', status: '已发送' },
+        { dir: 'in', text: '收到。', time: '昨天' }
+      ]
+    }
+  ],
+  log: [
+    '2026-11-30 10:20:01 [1_1_4] qmodem_network: start dial profile=3gnet pdp=ipv4v6',
+    '2026-11-30 10:20:02 [1_1_4] qmi_dial: /dev/cdc-wdm0 ready, IMEI masked',
+    '2026-11-30 10:20:02 [1_1_4] qmi_dial: request wds start, apn=3gnet auth=pap',
+    '2026-11-30 10:20:03 [1_1_4] qmi_dial: IPv4 10.42.0.23 / IPv6 2408:••••::23',
+    '2026-11-30 10:20:03 [1_1_4] qmodem_network: default route metric=10',
+    '2026-11-30 10:20:04 [1_1_4] qmodem-settings: AT+CPMS="ME","ME","ME" ok',
+    '2026-11-30 10:20:04 [1_1_4] qmodem-settings: SMS URC registered',
+    '2026-11-30 10:20:05 [1_1_4] qmodem_network: dial complete, running=true',
+    '2026-11-30 10:24:01 [1_1_4] qmodem.sms: sync complete, 12 messages',
+    '2026-11-30 10:24:01 [1_1_4] qmodem.sms: unread=3',
+    '2026-11-30 10:28:00 [1_1_4] qmodem_network: health check rtt=42ms loss=0%',
+    '2026-11-30 10:32:00 [1_1_4] qmodem_network: health check rtt=39ms loss=0%'
+  ]
+};
+const INITIAL = JSON.parse(JSON.stringify(DEMO));
+
+const state = {
+  tab: 'overview',
+  modemId: '1_1_4',
+  dark: false,
+  demo: 'normal',
+  age: 3,
+  connected: true,
+  threadId: 1,
+  threadOpen: false,
+  identityRevealed: false,
+  dirty: false,
+  smsQuery: '',
+  hideViews: false,
+  scanBusy: false,
+  atHistory: [],
+  lastFocus: null
+};
+
+let popoverEl = null;
+let popoverDocHandler = null;
+let toastSeq = 0;
+let reconnectTimer = null;
+
+/* ---------- helpers ---------- */
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmt(value, digits = 1) {
+  if (value == null || Number.isNaN(Number(value))) return '—';
+  const n = Number(value);
+  return n.toFixed(digits).replace(/\.0$/, '');
+}
+function modem() { return DEMO.modems.find(m => m.id === state.modemId) || DEMO.modems[0]; }
+function isNoSim() { return state.demo === 'no-sim' || !modem() || modem().sim.status !== 'ready'; }
+function qualityOf(rsrp) {
+  if (rsrp == null) return { key: 'err', text: '无信号', bars: 0 };
+  if (rsrp >= -80) return { key: 'ok', text: '优秀', bars: 5 };
+  if (rsrp >= -90) return { key: 'ok', text: '良好', bars: 4 };
+  if (rsrp >= -100) return { key: 'warn', text: '一般', bars: 3 };
+  if (rsrp >= -110) return { key: 'warn', text: '较弱', bars: 2 };
+  return { key: 'err', text: '差', bars: 1 };
+}
+function setBars(el, count, label) {
+  if (!el) return;
+  el.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < count ? 'on' : ''}"></i>`).join('');
+  el.setAttribute('aria-label', label || `信号 ${count}/5`);
+}
+function mask(value, head = 3, tail = 4) {
+  if (!value) return '—';
+  const s = String(value);
+  if (s.length <= head + tail) return s;
+  return s.slice(0, head) + '•'.repeat(Math.max(4, s.length - head - tail)) + s.slice(-tail);
+}
+function ageText() {
+  if (state.age <= 0) return '刚刚更新';
+  return `更新于 ${state.age}s 前`;
+}
+function ageClass(base = '') {
+  if (state.age > 60) return base + ' err';
+  if (state.age > 30) return base + ' warn';
+  return base;
+}
+function sparkSVG(el, series) {
+  if (!el) return;
+  const w = 320, h = Number(el.getAttribute('viewBox').split(' ')[3]) || 64;
+  if (!series || series.length < 2) {
+    el.innerHTML = `<line x1="0" y1="${h - .5}" x2="${w}" y2="${h - .5}" class="grid-line"/><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="axis">暂无曲线数据</text>`;
+    el.setAttribute('aria-label', '暂无曲线数据');
+    return;
+  }
+  const pad = 4;
+  const min = Math.min(...series), max = Math.max(...series);
+  const lo = min - 1, hi = Math.max(max + 1, lo + 1);
+  const points = series.map((v, i) => {
+    const x = pad + (i / (series.length - 1)) * (w - pad * 2);
+    const y = h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2);
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  });
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ');
+  const end = points[points.length - 1];
+  el.innerHTML = `<line x1="0" y1="${h - .5}" x2="${w}" y2="${h - .5}" class="grid-line"/><path class="line" d="${d}"/><circle class="end" cx="${end[0]}" cy="${end[1]}" r="2.6"/>`;
+  el.setAttribute('aria-label', `近 10 分钟 RSRP 曲线，范围 ${Math.round(min)} 到 ${Math.round(max)} dBm`);
+}
+
+/* ---------- theme / routing ---------- */
+function applyTheme() {
+  document.documentElement.dataset.darkmode = state.dark ? 'true' : 'false';
+  try { localStorage.setItem('quartzmodem.mock.dark', state.dark ? '1' : '0'); } catch (e) {}
+  $$('#theme-toggle use, #theme-toggle-top use').forEach(use => {
+    use.setAttribute('href', state.dark ? '#i-sun' : '#i-moon');
+  });
+}
+function toggleTheme() {
+  state.dark = !state.dark;
+  applyTheme();
+}
+function parseHash() {
+  const m = location.hash.match(/^#\/([a-z-]+)/);
+  return m && TABS.includes(m[1]) ? m[1] : 'overview';
+}
+function onHashChange() {
+  state.tab = parseHash();
+  state.threadOpen = false;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+function goTab(tab) {
+  if (!TABS.includes(tab)) return;
+  state.tab = tab;
+  if (location.hash !== `#/${tab}`) location.hash = `#/${tab}`;
+  else renderAll();
+}
+
+/* ---------- render: shell ---------- */
+function renderShell() {
+  $$('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === state.tab ? 'true' : 'false'));
+  $$('.view').forEach(v => {
+    const active = v.dataset.view === state.tab;
+    v.hidden = state.hideViews || !active;
+  });
+  const m = modem();
+  const q = qualityOf(m ? m.rsrp : null);
+  $('#modem-switch-label').textContent = m ? `${m.alias} · ${m.short}` : '未检测到模组';
+  const dot = $('#modem-switch-dot');
+  dot.className = 'dot ' + (!m ? 'err' : isNoSim() ? 'warn' : state.connected ? 'ok' : 'warn');
+  const topDot = $('#top-status-dot');
+  topDot.className = 'dot ' + (!m ? 'err' : isNoSim() ? 'warn' : state.connected ? 'ok' : 'warn');
+  $('#top-status-text').textContent = !m ? '未检测到模组' : isNoSim() ? 'SIM 未就绪' : state.connected ? '已连接' : '已断开';
+  const unread = DEMO.threads.reduce((sum, t) => sum + (t.unread || 0), 0);
+  const badge = $('#nav-sms-badge');
+  badge.textContent = String(unread);
+  badge.hidden = unread === 0;
+  $('#page-title') && ($('#page-title').textContent = '5G 模组');
+}
+
+/* ---------- render: ribbon ---------- */
+function renderRibbon() {
+  const m = modem();
+  if (!m) {
+    $('#ribbon-operator').textContent = '未检测到模组';
+    $('#ribbon-rat').textContent = '—';
+    $('#ribbon-band').textContent = '—';
+    $('#ribbon-rsrp').textContent = '—';
+    $('#ribbon-dl').textContent = '—';
+    $('#ribbon-ul').textContent = '—';
+    $('#ribbon-dot').className = 'dot err';
+    $('#ribbon-status').className = 'status err';
+    $('#ribbon-status').textContent = '无设备';
+    setBars($('#ribbon-bars'), 0, '无信号');
+    return;
+  }
+  const q = qualityOf(m.rsrp);
+  const noSim = isNoSim();
+  $('#ribbon-operator').textContent = m.operator;
+  $('#ribbon-rat').textContent = m.rat;
+  $('#ribbon-band').textContent = m.band;
+  $('#ribbon-rsrp').textContent = `${m.rsrp} dBm`;
+  $('#ribbon-dl').textContent = state.connected && !noSim ? fmt(m.rates.dl) : '—';
+  $('#ribbon-ul').textContent = state.connected && !noSim ? fmt(m.rates.ul) : '—';
+  setBars($('#ribbon-bars'), noSim ? 0 : state.connected ? q.bars : 0, `信号 ${noSim || !state.connected ? 0 : q.bars}/5，${q.text}`);
+  const dot = $('#ribbon-dot');
+  dot.className = 'dot ' + (noSim ? 'warn' : state.connected ? (q.key === 'ok' ? 'ok' : q.key) : 'warn');
+  const status = $('#ribbon-status');
+  status.className = 'status ' + (noSim ? 'warn' : state.connected ? (q.key === 'ok' ? 'ok' : q.key) : 'warn');
+  status.innerHTML = `<i class="dot ${noSim ? 'warn' : state.connected ? (q.key === 'ok' ? 'ok' : q.key) : 'warn'}"></i>${noSim ? 'SIM 未就绪' : state.connected ? '已注册' : '已断开'}`;
+  const updated = $('#ribbon-updated');
+  updated.textContent = ageText();
+  updated.className = ageClass('updated');
+}
+
+/* ---------- render: overview ---------- */
+function renderHealth() {
+  const row = $('#health-row');
+  if (!DEMO.modems.length || state.demo === 'no-modem') { row.hidden = true; return; }
+  row.hidden = false;
+  row.innerHTML = DEMO.modems.map(m => {
+    const q = qualityOf(m.rsrp);
+    const active = m.id === state.modemId;
+    return `<button class="health-card" type="button" data-modem="${esc(m.id)}" aria-pressed="${active}">
+      <i class="dot ${m.sim.status === 'ready' ? 'ok' : 'warn'}"></i>
+      <span class="hc-main"><span class="hc-name">${esc(m.alias)} · ${esc(m.short)}</span><span class="hc-meta">USB ${esc(m.usb.replace('USB ', '').split(' · ')[0])} · <span class="mono">${esc(m.band)}</span> · SMS ${m.sim.smsUsed}/${m.sim.smsTotal}</span></span>
+      <span class="hc-signal"><b>${m.rsrp}</b><span>${qualityOf(m.rsrp).bars}/5 格</span></span>
+    </button>`;
+  }).join('');
+}
+
+function renderOverview() {
+  const m = modem();
+  if (!m) return;
+  const q = qualityOf(m.rsrp);
+  const noSim = isNoSim();
+  const dotClass = noSim ? 'warn' : state.connected ? (q.key === 'ok' ? 'ok' : q.key) : 'warn';
+  const statusText = noSim ? 'SIM 未就绪' : state.connected ? '已注册' : '已断开';
+  $('#deck-op-mark').textContent = m.opMark;
+  $('#deck-operator').textContent = m.operator;
+  $('#deck-plmn').textContent = `PLMN ${m.plmn} · ${statusText}`;
+  $('#deck-rat').textContent = m.rat;
+  $('#deck-mode').textContent = m.usbMode;
+  const deckStatus = $('#deck-status');
+  deckStatus.className = 'status ' + dotClass;
+  deckStatus.innerHTML = `<i class="dot ${dotClass}"></i>${statusText}`;
+  $('#deck-rsrp').textContent = m.rsrp;
+  setBars($('#deck-bars'), noSim || !state.connected ? 0 : q.bars, `信号 ${noSim || !state.connected ? 0 : q.bars}/5，${q.text}`);
+  const qEl = $('#deck-quality');
+  qEl.className = 'quality ' + q.key;
+  qEl.textContent = q.text;
+  $('#deck-sinr').innerHTML = `${m.sinr}<small>dB</small>`;
+  $('#deck-rsrq').innerHTML = `${m.rsrq}<small>dB</small>`;
+  $('#deck-rssi').innerHTML = `${m.rssi}<small>dBm</small>`;
+  $('#deck-cqi').textContent = m.cqi;
+  $('#deck-ambr').textContent = m.ambr;
+  $('#deck-dl').textContent = state.connected && !noSim ? fmt(m.rates.dl) : '—';
+  $('#deck-ul').textContent = state.connected && !noSim ? fmt(m.rates.ul) : '—';
+  $('#deck-spark-range').textContent = `${Math.round(Math.min(...m.series))} ~ ${Math.round(Math.max(...m.series))}`;
+  sparkSVG($('#overview-spark'), m.series);
+  $('#deck-chips').innerHTML = [
+    m.band, m.bw, `PCI ${m.pci}`, `ARFCN ${m.arfcn}`, `SCS ${m.scs}`
+  ].map(x => `<span class="chip mono">${esc(x)}</span>`).join('');
+  const dial = $('#deck-dial');
+  dial.textContent = state.connected ? '重新拨号' : '连接';
+  dial.disabled = noSim;
+  $('#deck-disconnect').hidden = !state.connected;
+  $('#deck-disconnect').disabled = noSim;
+
+  $('#kpi-rx').innerHTML = `${fmt(m.traffic.rx)}<small>GB</small>`;
+  $('#kpi-tx').innerHTML = `${fmt(m.traffic.tx)}<small>GB</small>`;
+  $('#kpi-uptime').textContent = state.connected ? m.uptime : '—';
+  $('#kpi-uptime-meta').textContent = state.connected ? '最近一次重拨 11-27 02:14' : '当前未连接';
+  const qualityKpi = $('#kpi-quality');
+  qualityKpi.textContent = noSim ? '—' : m.cqi.split(' / ')[0];
+  qualityKpi.style.color = 'var(--qz-text)';
+  $('#kpi-quality-meta').textContent = noSim ? '插卡后恢复' : `SINR ${m.sinr} dB · ${q.bars}/5 格`;
+  $('#kpi-quality-bar').style.width = `${noSim ? 0 : q.bars * 20}%`;
+
+  $('#ov-cell-rat').textContent = m.rat;
+  $('#ov-cell-band').textContent = m.band;
+  $('#ov-cell-arfcn').textContent = m.arfcn;
+  $('#ov-cell-pci').textContent = m.pci;
+  $('#ov-cell-dlbw').textContent = m.dlbw;
+  $('#ov-cell-ulbw').textContent = m.ulbw;
+  $('#ov-cell-scs').textContent = m.scs;
+  $('#ov-cell-tac').textContent = m.tac;
+  $('#ov-cell-id').textContent = m.cellId;
+  $('#ca-list').innerHTML = m.ca.length
+    ? m.ca.map(c => `<span class="chip mono">${esc(c.role)} ${esc(c.band)} · ${esc(c.bw)} · PCI ${esc(c.pci)}</span>`).join('')
+    : '<span class="tiny muted">当前无载波聚合</span>';
+
+  $('#traffic-total').innerHTML = `${fmt(m.traffic.rx + m.traffic.tx)}<small>GB</small>`;
+  $('#traffic-rx').textContent = `${fmt(m.traffic.rx)} GB`;
+  $('#traffic-tx').textContent = `${fmt(m.traffic.tx)} GB`;
+  $('#traffic-reset').textContent = m.traffic.reset;
+  $('#traffic-bar').style.width = '87%';
+
+  const simStatus = $('#sim-card-status');
+  simStatus.className = 'status ' + (noSim ? 'warn' : 'ok');
+  simStatus.innerHTML = `<i class="dot ${noSim ? 'warn' : 'ok'}"></i>${noSim ? '未就绪' : '就绪'}`;
+  $('#sim-card-slot').textContent = noSim ? '—' : `槽位 ${m.sim.slot} / ${m.sim.slots}`;
+  $('#sim-card-op').textContent = noSim ? '—' : m.operator;
+  $('#sim-card-plmn').textContent = noSim ? '—' : m.plmn;
+  $('#sim-card-sms').textContent = noSim ? '—' : `${m.sim.smsUsed} / ${m.sim.smsTotal}`;
+  $('#sim-card-sms-bar').style.width = `${noSim ? 0 : Math.round(m.sim.smsUsed / m.sim.smsTotal * 100)}%`;
+
+  $('#dev-model').textContent = m.model;
+  $('#dev-vendor').textContent = m.vendor;
+  $('#dev-fw').textContent = m.fw;
+  $('#dev-at').textContent = m.at;
+  $('#dev-usb').textContent = m.usb;
+  $('#dev-temp').textContent = `${m.temp} °C`;
+  $('#dev-voltage').textContent = m.voltage;
+  $('#dev-imei').textContent = mask(m.imei, 3, 3);
+  $('#dev-imei').setAttribute('title', 'IMEI 默认掩码');
+}
+
+/* ---------- render: connection ---------- */
+function renderConnection(force = false) {
+  const m = modem();
+  if (!m) return;
+  const noSim = isNoSim();
+  const status = $('#conn-status');
+  const dotClass = noSim ? 'warn' : state.connected ? 'ok' : 'warn';
+  status.className = 'status ' + dotClass;
+  status.innerHTML = `<i class="dot ${dotClass}"></i>${noSim ? 'SIM 未就绪' : state.connected ? '已连接' : '已断开'}`;
+  $('#conn-ipv4').textContent = state.connected && !noSim ? m.ipv4 : '—';
+  $('#conn-iface').textContent = m.iface;
+  $('#conn-mode').textContent = m.usbMode;
+  $('#conn-apn').textContent = m.apn;
+  $('#conn-uptime').textContent = state.connected ? m.uptime : '—';
+  $('#conn-route').textContent = state.connected ? `是 · metric ${m.metric}` : '否';
+  $('#conn-dial').textContent = state.connected ? '重新拨号' : '连接';
+  $('#conn-dial').disabled = noSim;
+  $('#conn-hang').disabled = !state.connected || noSim;
+  const banner = $('#conn-banner');
+  if (noSim) {
+    banner.hidden = false;
+    banner.className = 'banner warn';
+    banner.innerHTML = '<svg class="i"><use href="#i-alert"/></svg><span><strong>SIM 未就绪。</strong> 插卡或检查 PIN 后才能拨号；当前表单只读。</span>';
+  } else {
+    banner.hidden = true;
+  }
+  if (force || !state.dirty) {
+    $('#f-autodial').checked = true;
+    $('#f-apn').value = m.apn;
+    $('#f-auth').value = m.auth;
+    $('#f-username').value = '';
+    $('#f-password').value = '';
+    $('#f-pdp').value = m.pdp;
+    $('#f-pdp-index').value = '1';
+    $('#f-metric').value = String(m.metric);
+    $('#f-force-apn').checked = false;
+    $('#f-peerdns').checked = true;
+    $('#f-ipv6').checked = true;
+    $('#f-bridge').checked = false;
+    $('#f-pre-delay').value = '0';
+    $('#f-post-delay').value = '2';
+    $('#f-pre-at').value = '';
+    $('#f-post-at').value = '';
+    $('#f-nat').checked = true;
+    $('#f-no-dns').checked = false;
+  }
+  $$('#prefer-chips [data-prefer]').forEach(b => b.setAttribute('aria-pressed', m.prefer.includes(b.dataset.prefer) ? 'true' : 'false'));
+  $$('#usb-mode-chips [data-usb-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.usbMode === m.usbMode.toLowerCase() ? 'true' : 'false'));
+  renderDnsChips();
+  $('#conn-dirty').textContent = state.dirty ? '有未保存的修改' : '没有未保存的修改';
+  $('#conn-save').disabled = !state.dirty || noSim;
+  $$('#view-connection input, #view-connection select, #view-connection textarea').forEach(el => {
+    el.disabled = noSim;
+  });
+}
+function renderDnsChips() {
+  const m = modem();
+  const box = $('#dns-chips');
+  if (!m) return;
+  box.innerHTML = m.dns.map(dns => `<span class="chip mono">${esc(dns)} <button class="icon-btn" type="button" style="width:18px;height:18px" aria-label="移除 ${esc(dns)}" data-remove-dns="${esc(dns)}"><svg class="i i-sm"><use href="#i-x"/></svg></button></span>`).join('');
+}
+function markDirty() {
+  if (!state.dirty) {
+    state.dirty = true;
+    $('#conn-dirty').textContent = '有未保存的修改';
+    $('#conn-save').disabled = false;
+  }
+}
+
+/* ---------- render: signal ---------- */
+function renderSignal() {
+  const m = modem();
+  if (!m) return;
+  const q = qualityOf(m.rsrp);
+  const noSim = isNoSim();
+  $('#sig-rsrp').textContent = m.rsrp;
+  setBars($('#sig-bars'), noSim || !state.connected ? 0 : q.bars, `信号 ${noSim || !state.connected ? 0 : q.bars}/5，${q.text}`);
+  const quality = $('#sig-quality');
+  quality.className = 'quality ' + q.key;
+  quality.textContent = q.text;
+  $('#sig-sinr').innerHTML = `${m.sinr}<small>dB</small>`;
+  $('#sig-rsrq').innerHTML = `${m.rsrq}<small>dB</small>`;
+  $('#sig-rssi').innerHTML = `${m.rssi}<small>dBm</small>`;
+  $('#sig-rat').textContent = m.rat;
+  $('#sig-band').textContent = m.band;
+  $('#sig-pci').textContent = m.pci;
+  $('#sig-spark-range').textContent = `${Math.round(Math.min(...m.series))} ~ ${Math.round(Math.max(...m.series))}`;
+  sparkSVG($('#signal-spark'), m.series);
+  $('#sig-updated').textContent = ageText();
+  $('#sig-updated').className = ageClass('tiny muted');
+  $('#sig-cell-band').textContent = `${m.band} · ${m.bw}`;
+  $('#ca-list-full').innerHTML = m.ca.length
+    ? `<span class="tiny muted" style="width:100%">载波聚合</span>` + m.ca.map(c => `<span class="chip mono">${esc(c.role)} · ${esc(c.rat)} ${esc(c.band)} · ${esc(c.bw)} · PCI ${esc(c.pci)} · ARFCN ${esc(c.arfcn)}</span>`).join('')
+    : '<span class="tiny muted">当前无载波聚合</span>';
+  const body = $('#neighbor-body');
+  body.innerHTML = (m.neighbors || []).map(n => `<tr>
+    <td data-label="RAT">${esc(n.rat)}</td>
+    <td data-label="PCI" class="num mono">${esc(n.pci)}</td>
+    <td data-label="ARFCN" class="num mono">${esc(n.arfcn)}</td>
+    <td data-label="Band" class="mono">${esc(n.band)}</td>
+    <td data-label="RSRP" class="num mono">${esc(n.rsrp)} dBm</td>
+    <td data-label="RSRQ" class="num mono">${esc(n.rsrq)} dB</td>
+    <td data-label="类型">${esc(n.type)}</td>
+    <td data-label="操作"><div class="table-actions"><button class="btn btn-sm" type="button" data-lock-pci="${esc(n.pci)}" data-lock-arfcn="${esc(n.arfcn)}" data-lock-band="${esc(n.band)}" data-lock-rat="${esc(n.rat)}">锁定</button></div></td>
+  </tr>`).join('');
+  $$('#sig-lock [data-band]').forEach(b => b.setAttribute('aria-pressed', m.lockband.includes(b.dataset.band) ? 'true' : 'false'));
+  $('#lockband-summary').textContent = m.lockband.length ? m.lockband.join(' · ') : '未锁定';
+  const lockStatus = $('#cell-lock-status');
+  if (m.lockedCell) {
+    lockStatus.className = 'status warn';
+    lockStatus.innerHTML = `<i class="dot warn"></i>已锁定 PCI ${esc(m.lockedCell.pci)}`;
+    $('#cell-unlock').disabled = false;
+    $('#cell-rat').value = m.lockedCell.rat || 'NR';
+    $('#cell-pci').value = m.lockedCell.pci;
+    $('#cell-arfcn').value = m.lockedCell.arfcn;
+    $('#cell-band').value = m.lockedCell.band;
+  } else {
+    lockStatus.className = 'status';
+    lockStatus.innerHTML = '<i class="dot"></i>未锁定';
+    $('#cell-unlock').disabled = true;
+  }
+  const banner = $('#signal-banner');
+  if (noSim) {
+    banner.hidden = false;
+    banner.className = 'banner warn';
+    banner.innerHTML = '<svg class="i"><use href="#i-alert"/></svg><span><strong>SIM 未就绪。</strong> 射频指标可能来自上一次注册；插卡后重新读取。</span>';
+  } else {
+    banner.hidden = true;
+  }
+}
+
+/* ---------- render: SIM ---------- */
+function renderSim() {
+  const m = modem();
+  if (!m) return;
+  const noSim = isNoSim();
+  const status = $('#sim-hero-status');
+  status.className = 'status ' + (noSim ? 'warn' : 'ok');
+  status.innerHTML = `<i class="dot ${noSim ? 'warn' : 'ok'}"></i>${noSim ? '未就绪' : '就绪'}`;
+  $('#sim-hero-operator').textContent = noSim ? 'SIM 未就绪' : m.operator;
+  $('#sim-hero-plmn').textContent = noSim ? '请检查卡槽或 PIN' : `PLMN ${m.plmn} · ICCID ${mask(m.iccid, 4, 4)}`;
+  $('#sim-slot-label').textContent = noSim ? '—' : `槽位 ${m.sim.slot} / ${m.sim.slots}`;
+  $$('#sim-slot-buttons [data-slot]').forEach(b => {
+    b.setAttribute('aria-pressed', String(m.sim.slot) === b.dataset.slot ? 'true' : 'false');
+    b.disabled = noSim;
+  });
+  $('#sim-imsi').textContent = noSim ? '—' : state.identityRevealed ? m.imsi : mask(m.imsi, 3, 4);
+  $('#sim-iccid').textContent = noSim ? '—' : state.identityRevealed ? m.iccid : mask(m.iccid, 4, 4);
+  $('#sim-isp').textContent = noSim ? '—' : m.operator;
+  $('#sim-plmn').textContent = noSim ? '—' : m.plmn;
+  $('#sim-number').textContent = noSim ? '—' : (state.identityRevealed ? m.number : m.number.replace(/\d{4}(?= \d{4}$)/, '••••'));
+  $('#reveal-identity').textContent = state.identityRevealed ? '隐藏' : '显示';
+  const used = noSim ? 0 : m.sim.smsUsed;
+  $('#sim-storage-count').textContent = noSim ? '—' : `${used} / ${m.sim.smsTotal}`;
+  $('#sim-storage-bar').style.width = `${noSim ? 0 : Math.round(used / m.sim.smsTotal * 100)}%`;
+}
+
+/* ---------- render: SMS ---------- */
+function renderSms() {
+  const list = $('#sms-items');
+  const m = modem();
+  if (!m) {
+    list.innerHTML = '<div class="empty" style="border:0;background:transparent"><h3>未检测到模组</h3><p>短信需要模组与 SIM。</p></div>';
+    return;
+  }
+  $('#sms-storage-label').textContent = `${m.sim.smsUsed} / ${m.sim.smsTotal}`;
+  $('#sms-storage-meter').style.width = `${Math.round(m.sim.smsUsed / m.sim.smsTotal * 100)}%`;
+  const query = state.smsQuery.trim().toLowerCase();
+  const threads = DEMO.threads.filter(t => {
+    if (!query) return true;
+    return t.name.toLowerCase().includes(query) || t.contact.toLowerCase().includes(query) ||
+      t.messages.some(msg => msg.text.toLowerCase().includes(query));
+  });
+  list.innerHTML = threads.length ? threads.map(t => {
+    const last = t.messages[t.messages.length - 1];
+    return `<button class="sms-item" type="button" data-thread="${t.id}" aria-current="${t.id === state.threadId}">
+      <span class="sms-avatar">${esc(t.avatar)}</span>
+      <span class="sms-item-main">
+        <span class="sms-item-top"><span class="sms-item-name">${esc(t.name)}</span><span class="sms-item-time">${esc(last ? last.time : '')}</span></span>
+        <span class="sms-item-snippet">${esc(last ? last.text : '暂无消息')}</span>
+      </span>
+      ${t.unread ? `<span class="sms-unread">${t.unread}</span>` : ''}
+    </button>`;
+  }).join('') : `<div class="empty" style="border:0;background:transparent"><div class="empty-icon"><svg class="i i-lg"><use href="#i-sms"/></svg></div><h3>${query ? '没有匹配的短信' : '暂无短信'}</h3><p>${query ? '换个关键词，或清空搜索。' : '收到或发送短信后会显示在这里。'}</p></div>`;
+  let thread = DEMO.threads.find(t => t.id === state.threadId) || DEMO.threads[0];
+  if (!thread) {
+    $('#sms-thread-name').textContent = '没有会话';
+    $('#sms-thread-number').textContent = '';
+    $('#sms-thread-body').innerHTML = '<div class="empty" style="border:0;background:transparent"><h3>暂无短信</h3><p>点击“新短信”开始。</p></div>';
+    return;
+  }
+  if (thread.id !== state.threadId) state.threadId = thread.id;
+  $('#sms-thread-name').textContent = thread.name;
+  $('#sms-thread-number').textContent = thread.contact;
+  $('#sms-thread-avatar').textContent = thread.avatar;
+  const body = $('#sms-thread-body');
+  body.innerHTML = '<div class="sms-day">今天</div>' + thread.messages.map((msg, idx) => {
+    const failed = msg.status === '发送失败';
+    return `<div class="bubble ${msg.dir}${failed ? ' failed' : ''}">${esc(msg.text)}
+      <div class="bubble-meta">${esc(msg.time)}${msg.status ? ` · ${esc(msg.status)}` : ''}${failed ? ` · <button class="btn btn-sm btn-danger" type="button" data-retry="${idx}">重试</button>` : ''}</div>
+    </div>`;
+  }).join('');
+  body.scrollTop = body.scrollHeight;
+  $('#sms-layout').classList.toggle('thread-open', state.threadOpen);
+}
+
+/* ---------- render: system ---------- */
+function renderSystem() {
+  const m = modem();
+  if (!m) return;
+  $('#sys-model').textContent = m.model;
+  $('#sys-vendor').textContent = m.vendor;
+  $('#sys-fw').textContent = m.fw;
+  $('#sys-at-port').textContent = m.at;
+  $('#sys-usb-mode').textContent = m.usbMode;
+  $('#sys-usb-link').textContent = m.usb;
+  $('#sys-temp').textContent = `${m.temp} °C`;
+  $('#sys-voltage').textContent = m.voltage;
+  $('#sys-uptime').textContent = m.uptime;
+  $('#sys-imei').textContent = mask(m.imei, 3, 3);
+  $('#imei-current').textContent = mask(m.imei, 3, 3);
+  $('#usb-mode-current').textContent = m.usbMode;
+  $('#at-port-label').textContent = m.at;
+  $('#at-port-select').value = m.at;
+  $('#stats-reset').textContent = m.traffic.reset;
+  $$('#sys-usb-chips [data-usb-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.usbMode === m.usbMode.toLowerCase() ? 'true' : 'false'));
+  $('#log-output').textContent = DEMO.log.join('\n');
+  const body = $('#modem-table-body');
+  body.innerHTML = DEMO.modems.map(x => `<tr>
+    <td data-label="别名">${esc(x.alias)}</td>
+    <td data-label="路径" class="mono">${esc(x.id)}</td>
+    <td data-label="型号">${esc(x.model)}</td>
+    <td data-label="状态"><span class="status ${x.id === state.modemId ? 'ok' : ''}"><i class="dot ${x.id === state.modemId ? 'ok' : ''}"></i>${x.id === state.modemId ? '当前' : '可用'}</span></td>
+    <td data-label="AT 端口" class="mono">${esc(x.at)}</td>
+    <td data-label="操作"><div class="table-actions"><button class="btn btn-sm" type="button" data-modem-edit="${esc(x.id)}">编辑</button><button class="btn btn-sm btn-danger" type="button" data-modem-remove="${esc(x.id)}">移除</button></div></td>
+  </tr>`).join('');
+}
+
+/* ---------- render: demo state ---------- */
+function renderStatePanel() {
+  const panel = $('#state-panel');
+  const demo = state.demo;
+  if (demo === 'normal') { panel.hidden = true; panel.innerHTML = ''; return; }
+  panel.hidden = false;
+  if (demo === 'loading') {
+    panel.innerHTML = `<div class="grid" aria-busy="true" aria-label="正在加载">
+      <div class="col-12 card" style="padding:16px"><div class="skeleton sk-title"></div><div class="skeleton sk-deck"></div></div>
+      <div class="col-3 card" style="padding:16px"><div class="skeleton sk-kpi"></div></div>
+      <div class="col-3 card" style="padding:16px"><div class="skeleton sk-kpi"></div></div>
+      <div class="col-3 card" style="padding:16px"><div class="skeleton sk-kpi"></div></div>
+      <div class="col-3 card" style="padding:16px"><div class="skeleton sk-kpi"></div></div>
+      <div class="col-6 card" style="padding:16px"><div class="skeleton sk-card"></div></div>
+      <div class="col-6 card" style="padding:16px"><div class="skeleton sk-card"></div></div>
+    </div>`;
+    return;
+  }
+  if (demo === 'no-modem') {
+    panel.innerHTML = `<div class="empty">
+      <div class="empty-icon"><svg class="i i-lg"><use href="#i-signal"/></svg></div>
+      <h3>未检测到模组</h3>
+      <p>检查 USB/PCIe 连接、供电与上网卡是否插好；也可以运行一次扫描。</p>
+      <div class="row"><button class="btn btn-primary" type="button" data-action="scan">扫描模组</button><button class="btn" type="button" data-action="open-manage">打开系统 / 管理</button></div>
+    </div>`;
+    return;
+  }
+  if (demo === 'api-error') {
+    panel.innerHTML = `<div class="empty">
+      <div class="empty-icon" style="color:var(--qz-err-text);border-color:color-mix(in srgb,var(--qz-err) 40%,var(--qz-border))"><svg class="i i-lg"><use href="#i-x"/></svg></div>
+      <h3>适配 API 不可用</h3>
+      <p>LuCI 无法连接 <span class="mono">quartz-modem</span> 适配层。请确认 <span class="mono">quartz-modem-api</span> 已安装并正常运行，或查看系统日志。</p>
+      <div class="row"><button class="btn btn-primary" type="button" data-action="retry">重试</button><button class="btn" type="button" data-action="open-log">查看日志</button></div>
+    </div>`;
+    return;
+  }
+  if (demo === 'no-sim') {
+    panel.innerHTML = `<div class="banner warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>SIM 未就绪。</strong> 当前显示的是模组射频状态；插卡或解锁 PIN 后才能拨号与收发短信。</span><button class="btn btn-sm" type="button" data-action="open-sim">查看 SIM</button></div>`;
+    return;
+  }
+  if (demo === 'stale') {
+    panel.innerHTML = `<div class="banner warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>数据已过期。</strong> 最后更新在 42 秒前；请刷新后再做判断。</span><button class="btn btn-sm" type="button" data-action="refresh">立即刷新</button></div>`;
+  }
+}
+
+/* ---------- render all ---------- */
+function applyDemoState() {
+  state.hideViews = ['loading', 'no-modem', 'api-error'].includes(state.demo);
+  if (state.demo === 'stale') state.age = Math.max(state.age, 42);
+  if (state.demo === 'normal') state.age = 0;
+  renderStatePanel();
+}
+function renderAll() {
+  state.modemId = DEMO.modems.some(m => m.id === state.modemId) ? state.modemId : (DEMO.modems[0] && DEMO.modems[0].id);
+  applyDemoState();
+  renderShell();
+  renderHealth();
+  renderOverview();
+  renderConnection();
+  renderSignal();
+  renderSim();
+  renderSms();
+  renderSystem();
+  renderRibbon();
+}
+
+/* ---------- polling ---------- */
+function tick() {
+  if (document.hidden) return;
+  state.age += 1;
+  renderRibbon();
+  if (state.tab === 'signal') {
+    $('#sig-updated').textContent = ageText();
+    $('#sig-updated').className = ageClass('tiny muted');
+  }
+}
+function pollData() {
+  if (document.hidden || state.demo !== 'normal') return;
+  const m = modem();
+  if (!m) return;
+  state.age = 0;
+  if (state.connected) {
+    const wobble = Math.sin(Date.now() / 9000) * 1.6;
+    m.rates.dl = Math.max(0, Math.round((m.rates.dl + wobble) * 10) / 10);
+    m.rates.ul = Math.max(0, Math.round((m.rates.ul + wobble * .18) * 10) / 10);
+    m.series.push(m.rsrp + Math.round((Math.random() - .5) * 3));
+    if (m.series.length > 60) m.series.shift();
+  }
+  if (state.tab === 'overview') renderOverview();
+  if (state.tab === 'signal') renderSignal();
+  renderRibbon();
+}
+
+/* ---------- toast / modal / popover ---------- */
+function toast(message, type = 'ok') {
+  const root = $('#toast-root');
+  const id = ++toastSeq;
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<svg class="i i-sm"><use href="#${type === 'err' ? 'i-alert' : 'i-check'}"/></svg><span>${esc(message)}</span>`;
+  root.appendChild(el);
+  setTimeout(() => { el.remove(); }, 3200);
+  return id;
+}
+function closeModal() {
+  const root = $('#modal-root');
+  if (!root.innerHTML) return;
+  root.innerHTML = '';
+  if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
+  state.lastFocus = null;
+}
+function openModal(opts) {
+  closePopover();
+  state.lastFocus = document.activeElement;
+  const root = $('#modal-root');
+  const wide = opts.wide ? ' style="width:min(620px,100%)"' : '';
+  const confirm = opts.confirmText === null ? '' : `<button class="btn ${opts.danger ? 'btn-danger-solid' : 'btn-primary'}" type="button" data-modal-confirm ${opts.requireText ? 'disabled' : ''}>${esc(opts.confirmText || '确定')}</button>`;
+  const cancel = `<button class="btn" type="button" data-modal-cancel>${esc(opts.cancelText || '取消')}</button>`;
+  root.innerHTML = `<div class="modal-backdrop" data-modal-backdrop>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"${wide}>
+      <div class="modal-head">
+        <div><div class="modal-title" id="modal-title">${esc(opts.title || '确认')}</div>${opts.sub ? `<div class="modal-sub">${esc(opts.sub)}</div>` : ''}</div>
+        <button class="icon-btn" type="button" data-modal-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">${opts.body || ''}${opts.requireText ? `<div class="field modal-field"><label for="modal-confirm-input">${esc(opts.requireHint || '')}</label><input class="input mono" id="modal-confirm-input" autocomplete="off" placeholder="${esc(opts.requirePlaceholder || '')}"><span class="err" id="modal-confirm-error" hidden>输入不匹配，请重试。</span></div>` : ''}</div>
+      <div class="modal-foot"><span class="spacer"></span>${cancel}${confirm}</div>
+    </div>
+  </div>`;
+  const backdrop = $('[data-modal-backdrop]', root);
+  const confirmBtn = $('[data-modal-confirm]', root);
+  const input = $('#modal-confirm-input');
+  if (input) {
+    input.addEventListener('input', () => {
+      const ok = input.value.trim() === opts.requireText;
+      if (confirmBtn) confirmBtn.disabled = !ok;
+      $('#modal-confirm-error').hidden = true;
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && confirmBtn && !confirmBtn.disabled) confirmBtn.click();
+    });
+    setTimeout(() => input.focus(), 30);
+  } else {
+    setTimeout(() => {
+      const first = root.querySelector('.modal-foot .btn-primary, .modal-foot .btn-danger, .modal-foot .btn');
+      if (first) first.focus();
+    }, 30);
+  }
+  root.querySelectorAll('[data-modal-close], [data-modal-cancel]').forEach(b => b.addEventListener('click', closeModal));
+  if (backdrop) backdrop.addEventListener('mousedown', e => { if (e.target === backdrop) closeModal(); });
+  if (confirmBtn) confirmBtn.addEventListener('click', () => {
+    if (opts.requireText && input && input.value.trim() !== opts.requireText) {
+      $('#modal-confirm-error').hidden = false;
+      input.focus();
+      return;
+    }
+    if (opts.onConfirm) {
+      const keepOpen = opts.onConfirm();
+      if (keepOpen === false) return;
+    }
+    closeModal();
+  });
+  if (!root.dataset.keydownWired) {
+    root.addEventListener('keydown', trapFocus);
+    root.dataset.keydownWired = '1';
+  }
+}
+function trapFocus(e) {
+  if (e.key !== 'Tab') return;
+  const modal = $('#modal-root .modal');
+  if (!modal) return;
+  const nodes = Array.from(modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]'));
+  if (!nodes.length) return;
+  const first = nodes[0], last = nodes[nodes.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+function closePopover() {
+  if (popoverDocHandler) {
+    document.removeEventListener('mousedown', popoverDocHandler);
+    popoverDocHandler = null;
+  }
+  if (popoverEl) { popoverEl.remove(); popoverEl = null; }
+  $('#modem-switch').setAttribute('aria-expanded', 'false');
+  $('#more').setAttribute('aria-expanded', 'false');
+}
+function openPopover(anchor, html) {
+  closePopover();
+  const rect = anchor.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'popover';
+  el.style.position = 'fixed';
+  el.style.top = `${Math.min(window.innerHeight - 20, rect.bottom + 6)}px`;
+  el.style.left = `${Math.max(8, Math.min(window.innerWidth - 248, rect.right - 240))}px`;
+  el.style.minWidth = '240px';
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  popoverEl = el;
+  anchor.setAttribute('aria-expanded', 'true');
+  popoverDocHandler = ev => {
+    if (!el.contains(ev.target) && !anchor.contains(ev.target)) closePopover();
+  };
+  document.addEventListener('mousedown', popoverDocHandler);
+}
+
+/* ---------- actions ---------- */
+function selectModem(id) {
+  if (!DEMO.modems.some(m => m.id === id)) return;
+  closePopover();
+  state.modemId = id;
+  state.dirty = false;
+  state.threadOpen = false;
+  renderAll();
+  toast(`已切换到 ${modem().alias}`, 'ok');
+}
+function simulateReconnect(message = '正在重新拨号…') {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  state.connected = false;
+  state.dirty = false;
+  renderAll();
+  toast(message, 'ok');
+  reconnectTimer = setTimeout(() => {
+    state.connected = true;
+    state.age = 0;
+    renderAll();
+    toast('已重新连接', 'ok');
+  }, 1800);
+}
+function disconnect() {
+  state.connected = false;
+  state.age = 0;
+  renderAll();
+  toast('已断开连接', 'ok');
+}
+function openDial() {
+  if (isNoSim()) { toast('SIM 未就绪，无法拨号', 'err'); return; }
+  if (state.connected) simulateReconnect('正在重新拨号…');
+  else simulateReconnect('正在连接…');
+}
+function refreshAll() {
+  if (state.demo === 'stale') state.demo = 'normal';
+  state.age = 0;
+  renderAll();
+  toast('已刷新', 'ok');
+}
+function openDisconnect() {
+  if (!state.connected) { toast('当前未连接', 'ok'); return; }
+  openModal({
+    title: '断开当前连接？',
+    body: '<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span>断开后网络会中断；若“自动拨号”仍开启，模组可能很快重新连接。</span></div><p class="small muted">需要彻底停止拨号时，请先在“连接”页关闭自动拨号。</p>',
+    confirmText: '断开连接', danger: true,
+    onConfirm: disconnect
+  });
+}
+function saveConnection() {
+  if (!state.dirty) { toast('没有未保存的修改', 'ok'); return; }
+  openModal({
+    title: '保存并应用连接配置？',
+    sub: 'APN / PDP / 路由参数变更',
+    body: '<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>会重新拨号。</strong> 应用后模组将重新注册，网络约中断 10–30 秒。</span></div><p class="small muted">适配层会先校验字段，再原子写入 UCI 并触发重拨；失败时保留原配置。</p>',
+    confirmText: '保存并重拨',
+    onConfirm: () => { state.dirty = false; simulateReconnect('配置已保存，正在重拨…'); }
+  });
+}
+function applyBandLock() {
+  const m = modem();
+  const selected = $$('#sig-lock [data-band]').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.band);
+  if (!selected.length) { toast('至少选择一个频段，或使用“解除锁定”', 'err'); return; }
+  openModal({
+    title: '应用频段锁定？',
+    body: `<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>可能无法注册。</strong> 将只保留 ${selected.map(esc).join('、')}；模组会重新搜网。若长时间无服务，请回来解除锁定。</span></div><p class="small muted">锁定依赖厂商 AT 支持；不保证所有网络组合可用。</p>`,
+    confirmText: '应用并重新搜网',
+    onConfirm: () => { m.lockband = selected; m.lockedCell = null; renderAll(); toast('频段锁定已提交', 'ok'); }
+  });
+}
+function clearBandLock() {
+  openModal({
+    title: '解除频段锁定？',
+    body: '<p class="small muted">模组将恢复自动选网，并重新注册。</p>',
+    confirmText: '解除锁定',
+    onConfirm: () => { modem().lockband = []; renderAll(); toast('已解除频段锁定', 'ok'); }
+  });
+}
+function lockCell(pci, arfcn, band, rat) {
+  openModal({
+    title: `锁定小区 PCI ${pci}？`,
+    body: `<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>可能无服务。</strong> 锁定后模组只尝试 ${esc(rat)} ${esc(band)} / ARFCN ${esc(arfcn)} / PCI ${esc(pci)}；离开该小区覆盖会断网。</span></div>`,
+    confirmText: '锁定此小区', danger: true,
+    onConfirm: () => {
+      modem().lockedCell = { pci, arfcn, band, rat };
+      renderAll();
+      toast('小区锁定已提交', 'ok');
+    }
+  });
+}
+function applyCellLock() {
+  const pci = $('#cell-pci').value.trim();
+  const arfcn = $('#cell-arfcn').value.trim();
+  const band = $('#cell-band').value.trim();
+  const rat = $('#cell-rat').value;
+  if (!/^\d+$/.test(pci) || !/^\d+$/.test(arfcn) || !band) { toast('请填写有效的 PCI / ARFCN / Band', 'err'); return; }
+  lockCell(pci, arfcn, band, rat);
+}
+function unlockCell() {
+  openModal({
+    title: '解除小区锁定？',
+    body: '<p class="small muted">模组将恢复自动选小区，并重新注册。</p>',
+    confirmText: '解除锁定',
+    onConfirm: () => { modem().lockedCell = null; renderAll(); toast('已解除小区锁定', 'ok'); }
+  });
+}
+function switchSlot(slot) {
+  const m = modem();
+  if (String(m.sim.slot) === String(slot)) { toast(`当前已在槽位 ${slot}`, 'ok'); return; }
+  openModal({
+    title: `切换到槽位 ${slot}？`,
+    body: '<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>当前连接会中断。</strong> 模组会切换 SIM 并重新拨号；如果目标槽位没有卡，将无法上网。</span></div>',
+    confirmText: '切换并重拨',
+    onConfirm: () => { m.sim.slot = Number(slot); simulateReconnect('已切换卡槽，正在重拨…'); }
+  });
+}
+function changeUsbMode(mode) {
+  const m = modem();
+  if (m.usbMode.toLowerCase() === mode) { toast(`当前已是 ${mode.toUpperCase()}`, 'ok'); return; }
+  openModal({
+    title: `切换到 ${mode.toUpperCase()} 模式？`,
+    body: `<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>需要重启模组。</strong> 切换 USB 复合模式后，当前拨号会中断；错误模式可能导致模组无法上网。</span></div><p class="small muted">重启后请回到“连接”页确认拨号方式与接口。</p>`,
+    confirmText: '切换并重启',
+    onConfirm: () => {
+      m.usbMode = mode.toUpperCase();
+      renderAll();
+      toast('USB 模式已切换，等待重启', 'ok');
+    }
+  });
+}
+function sendSms(text, recipient, threadId) {
+  const value = String(text || '').trim();
+  if (!value) { toast('短信内容为空', 'err'); return; }
+  let thread = DEMO.threads.find(t => t.id === Number(threadId));
+  if (!thread && recipient) {
+    thread = { id: Date.now(), contact: recipient, name: recipient, avatar: recipient.slice(-2), unread: 0, messages: [] };
+    DEMO.threads.unshift(thread);
+  }
+  if (!thread) { toast('请选择会话', 'err'); return; }
+  thread.messages.push({ dir: 'out', text: value, time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), status: '已发送' });
+  thread.unread = 0;
+  state.threadId = thread.id;
+  renderSms();
+  renderShell();
+  toast('短信已发送（演示）', 'ok');
+}
+function composeSms() {
+  openModal({
+    title: '新短信',
+    sub: 'UCS-2 编码；超过 70 字自动分段',
+    body: `<div class="field"><label for="compose-to">收件人</label><div class="row" style="gap:6px"><div class="select-wrap" style="width:96px"><select class="select" id="compose-cc"><option selected>+86</option><option>+852</option><option>+886</option></select><svg class="i i-sm"><use href="#i-chevron-down"/></svg></div><input class="input mono" id="compose-to" placeholder="手机号" style="flex:1"></div></div>
+      <div class="field modal-field"><label for="compose-text">内容</label><textarea class="textarea" id="compose-text" rows="5" placeholder="输入短信内容"></textarea><span class="help" id="compose-count">0 字 · 0 条</span></div>`,
+    confirmText: '发送',
+    onConfirm: () => {
+      const cc = $('#compose-cc') ? $('#compose-cc').value : '';
+      let to = ($('#compose-to') || {}).value || '';
+      const text = ($('#compose-text') || {}).value || '';
+      if (to && !to.trim().startsWith('+')) to = `${cc} ${to.trim()}`;
+      if (!to.trim() || !text.trim()) { toast('收件人和内容不能为空', 'err'); return false; }
+      sendSms(text, to.trim(), null);
+    }
+  });
+  setTimeout(() => { const to = $('#compose-to'); if (to) to.focus(); }, 50);
+  const text = $('#compose-text');
+  if (text) {
+    text.addEventListener('input', () => {
+      const len = text.value.length;
+      const seg = Math.max(1, Math.ceil(len / 70));
+      $('#compose-count').textContent = `${len} 字 · ${seg} 条`;
+    });
+  }
+}
+function toggleBand(btn) {
+  const pressed = btn.getAttribute('aria-pressed') === 'true';
+  btn.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+}
+function scanNeighbors() {
+  if (state.scanBusy) return;
+  state.scanBusy = true;
+  const btn = $('#scan-neighbors');
+  btn.disabled = true;
+  btn.innerHTML = '<svg class="i i-sm"><use href="#i-refresh"/></svg>扫描中…';
+  $('#neighbor-updated').textContent = '正在扫描邻区…';
+  setTimeout(() => {
+    state.scanBusy = false;
+    btn.disabled = false;
+    btn.innerHTML = '<svg class="i i-sm"><use href="#i-scan"/></svg>扫描邻区';
+    $('#neighbor-updated').textContent = `扫描于 ${new Date().toLocaleTimeString('zh-CN', { hour12: false })} · ${modem().neighbors.length} 个邻区`;
+    toast('扫描完成，发现 ' + modem().neighbors.length + ' 个邻区', 'ok');
+  }, 1800);
+}
+function scanModems(kind) {
+  $('#scan-status').textContent = `正在扫描 ${kind === 'all' ? 'USB 与 PCIe' : kind.toUpperCase()}…`;
+  toast('正在扫描模组…', 'ok');
+  setTimeout(() => {
+    $('#scan-status').textContent = `扫描完成 · ${DEMO.modems.length} 个模组`;
+    toast(`扫描完成，发现 ${DEMO.modems.length} 个模组`, 'ok');
+  }, 1500);
+}
+function sendAt(command) {
+  const cmd = String(command || '').trim();
+  if (!cmd) { toast('请输入 AT 命令', 'err'); return; }
+  const out = $('#at-output');
+  const map = {
+    'ATI': 'Fibocom FM150-AE\nRevision: 89602.1000.00.03.07.17\nOK',
+    'AT+CSQ': '+CSQ: 22,99\nOK',
+    'AT+COPS?': '+COPS: 0,0,"CHN-UNICOM",11\nOK',
+    'AT+CGATT?': '+CGATT: 1\nOK'
+  };
+  const response = map[cmd.toUpperCase()] || 'ERROR';
+  state.atHistory.push(cmd);
+  if (state.atHistory.length > 20) state.atHistory.shift();
+  out.textContent += `\n\n> ${cmd}\n${response}`;
+  out.scrollTop = out.scrollHeight;
+  if (response === 'ERROR') toast('命令返回 ERROR（演示）', 'err');
+}
+function changeImei() {
+  const m = modem();
+  const tail = m.imei.slice(-4);
+  openModal({
+    title: '修改 IMEI',
+    sub: '高危操作 · 仅测试设备',
+    body: `<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>合规与设备风险。</strong> 错误 IMEI 可能使模组无法注册；请遵守当地法规与运营商要求。</span></div>
+      <div class="field"><label for="new-imei">新 IMEI（15 位数字）</label><input class="input mono" id="new-imei" inputmode="numeric" maxlength="15" placeholder="请输入 15 位 IMEI"></div>
+      <p class="tiny muted" style="margin-top:8px">当前 IMEI 后四位：<span class="mono">${esc(tail)}</span></p>`,
+    requireText: tail,
+    requireHint: '输入当前 IMEI 后四位以确认',
+    requirePlaceholder: '后四位',
+    confirmText: '写入 IMEI', danger: true,
+    onConfirm: () => {
+      const input = $('#new-imei');
+      const value = input ? input.value.trim() : '';
+      if (!/^\d{15}$/.test(value)) { toast('IMEI 必须是 15 位数字', 'err'); return false; }
+      m.imei = value;
+      renderAll();
+      toast('IMEI 已写入（演示）', 'ok');
+    }
+  });
+  setTimeout(() => { const el = $('#new-imei'); if (el) el.focus(); }, 50);
+}
+function reboot(kind) {
+  const hard = kind === 'hard';
+  openModal({
+    title: hard ? '硬重启模组？' : '软重启模组？',
+    body: `<div class="modal-warn"><svg class="i"><use href="#i-alert"/></svg><span><strong>网络会中断。</strong> ${hard ? '硬重启通过 GPIO/电源控制，约 1–2 分钟恢复；' : '软重启通过 AT 命令，约 30–60 秒恢复；'}正在使用网络的设备会短暂断开。</span></div>`,
+    requireText: hard ? 'REBOOT' : null,
+    requireHint: hard ? '输入 REBOOT 以确认硬重启' : '',
+    requirePlaceholder: hard ? 'REBOOT' : '',
+    confirmText: hard ? '硬重启' : '软重启', danger: hard,
+    onConfirm: () => {
+      state.connected = false;
+      renderAll();
+      toast(hard ? '硬重启已下发，等待恢复…' : '软重启已下发，等待恢复…', 'ok');
+      setTimeout(() => { state.connected = true; state.age = 0; renderAll(); toast('模组已恢复', 'ok'); }, hard ? 5000 : 2200);
+    }
+  });
+}
+function removeModem(id) {
+  const m = DEMO.modems.find(x => x.id === id);
+  if (!m) return;
+  if (DEMO.modems.length <= 1) { toast('至少保留一个模组', 'err'); return; }
+  openModal({
+    title: `移除 ${m.alias}？`,
+    body: `<p class="small muted">将从 <span class="mono">/etc/config/qmodem</span> 删除模组节 <span class="mono">${esc(m.id)}</span>；不会拔卡或断电。需要时可重新扫描添加。</p>`,
+    confirmText: '移除模组', danger: true,
+    onConfirm: () => {
+      DEMO.modems = DEMO.modems.filter(x => x.id !== id);
+      if (state.modemId === id) state.modemId = DEMO.modems[0].id;
+      renderAll();
+      toast('已移除模组（演示）', 'ok');
+    }
+  });
+}
+
+/* ---------- event wiring ---------- */
+function wireEvents() {
+  window.addEventListener('hashchange', onHashChange);
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const search = $('#nav-filter');
+      if (search && search.offsetParent !== null) { e.preventDefault(); search.focus(); }
+    }
+    if (e.key === 'Escape') { closePopover(); $('#modal-root').innerHTML && closeModal(); }
+  });
+  document.addEventListener('click', e => {
+    if (document.documentElement.classList.contains('nav-open') &&
+        !e.target.closest('.qz-sidebar') && !e.target.closest('#nav-toggle')) {
+      document.documentElement.classList.remove('nav-open');
+      $('#nav-toggle').setAttribute('aria-expanded', 'false');
+    }
+    const target = e.target.closest('button, a, [data-modem], [data-thread], [data-lock-pci], [data-slot], [data-demo], [data-scan], [data-at], [data-band], [data-prefer], [data-usb-mode], [data-remove-dns], [data-action], [data-anchor], [data-demo-link], [data-retry], [data-modem-edit], [data-modem-remove]');
+    if (!target) {
+      if (!e.target.closest('.popover') && !e.target.closest('#modem-switch') && !e.target.closest('#more')) closePopover();
+      return;
+    }
+    if (target.dataset.modem) { selectModem(target.dataset.modem); return; }
+    if (target.dataset.thread) { state.threadId = Number(target.dataset.thread); state.threadOpen = true; const t = DEMO.threads.find(x => x.id === state.threadId); if (t) t.unread = 0; renderSms(); renderShell(); return; }
+    if (target.dataset.lockPci) { lockCell(target.dataset.lockPci, target.dataset.lockArfcn, target.dataset.lockBand, target.dataset.lockRat); return; }
+    if (target.dataset.slot) { switchSlot(target.dataset.slot); return; }
+    if (target.dataset.demo) { state.demo = target.dataset.demo; if (target.dataset.demo === 'normal') { state.connected = true; state.age = 0; } if (target.dataset.demo === 'stale') state.age = 42; closePopover(); $('#demo-panel').hidden = true; $('#demo-fab').setAttribute('aria-expanded', 'false'); renderAll(); toast('演示状态：' + target.textContent.trim(), 'ok'); return; }
+    if (target.dataset.scan) { scanModems(target.dataset.scan); return; }
+    if (target.dataset.at) { $('#at-input').value = target.dataset.at; sendAt(target.dataset.at); return; }
+    if (target.dataset.band) { toggleBand(target); return; }
+    if (target.dataset.prefer) { target.setAttribute('aria-pressed', target.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); markDirty(); return; }
+    if (target.dataset.usbMode) { changeUsbMode(target.dataset.usbMode); return; }
+    if (target.dataset.removeDns) { const m = modem(); m.dns = m.dns.filter(x => x !== target.dataset.removeDns); renderDnsChips(); markDirty(); return; }
+    if (target.dataset.action) { handleAction(target.dataset.action); return; }
+    if (target.dataset.anchor) { e.preventDefault(); const el = document.getElementById(target.dataset.anchor); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' }); $$('.anchor').forEach(a => a.setAttribute('aria-current', a === target ? 'true' : 'false')); return; }
+    if (target.dataset.demoLink) { e.preventDefault(); toast('原型只演示 5G 模组；其他页面沿用 LuCI。', 'ok'); return; }
+    if (target.dataset.retry) { const t = DEMO.threads.find(x => x.id === state.threadId); const idx = Number(target.dataset.retry); if (t && t.messages[idx]) { t.messages[idx].status = '已发送'; renderSms(); toast('重试成功（演示）', 'ok'); } return; }
+    if (target.dataset.modemEdit) { toast('编辑模组：原型未展开该表单', 'ok'); return; }
+    if (target.dataset.modemRemove) { removeModem(target.dataset.modemRemove); return; }
+    // static buttons
+    switch (target.id) {
+      case 'theme-toggle': case 'theme-toggle-top': toggleTheme(); break;
+      case 'nav-toggle': {
+        const open = document.documentElement.classList.toggle('nav-open');
+        target.setAttribute('aria-expanded', open ? 'true' : 'false');
+        break;
+      }
+      case 'modem-switch': {
+        if (popoverEl) { closePopover(); break; }
+        openPopover(target, DEMO.modems.map(m => `<button class="popover-item" type="button" data-modem="${esc(m.id)}"><i class="dot ${m.sim.status === 'ready' ? 'ok' : 'warn'}"></i><span>${esc(m.alias)}<br><small style="color:var(--qz-text-3)">${esc(m.model)} · ${esc(m.operator)}</small></span><small class="mono">${m.rsrp} dBm</small></button>`).join('') || '<div class="popover-item muted">未检测到模组</div>');
+        break;
+      }
+      case 'more': {
+        if (popoverEl) { closePopover(); break; }
+        openPopover(target, `<button class="popover-item" type="button" data-action="disconnect"><svg class="i"><use href="#i-x"/></svg>断开连接</button>
+          <button class="popover-item" type="button" data-action="reboot-soft"><svg class="i"><use href="#i-refresh"/></svg>软重启模组</button>
+          <button class="popover-item" type="button" data-action="reboot-hard"><svg class="i"><use href="#i-alert"/></svg>硬重启模组</button>
+          <div class="popover-sep"></div>
+          <button class="popover-item" type="button" data-action="open-log"><svg class="i"><use href="#i-terminal"/></svg>查看拨号日志</button>`);
+        break;
+      }
+      case 'refresh': refreshAll(); break;
+      case 'deck-dial': case 'conn-dial': openDial(); break;
+      case 'deck-disconnect': case 'conn-hang': openDisconnect(); break;
+      case 'conn-save': saveConnection(); break;
+      case 'conn-revert': state.dirty = false; renderConnection(true); toast('已还原', 'ok'); break;
+      case 'dns-add': {
+        const v = $('#f-dns').value.trim();
+        if (!v) { toast('请输入 DNS 地址', 'err'); break; }
+        if (modem().dns.includes(v)) { toast('该 DNS 已存在', 'err'); break; }
+        modem().dns.push(v); $('#f-dns').value = ''; renderDnsChips(); markDirty(); break;
+      }
+      case 'scan-neighbors': scanNeighbors(); break;
+      case 'lockband-apply': applyBandLock(); break;
+      case 'lockband-clear': clearBandLock(); break;
+      case 'cell-lock-apply': applyCellLock(); break;
+      case 'cell-unlock': unlockCell(); break;
+      case 'reveal-identity': state.identityRevealed = !state.identityRevealed; renderSim(); break;
+      case 'sms-storage-apply': toast('存储设置已应用（演示）', 'ok'); break;
+      case 'sms-compose': composeSms(); break;
+      case 'sms-back': state.threadOpen = false; renderSms(); break;
+      case 'sms-mark-read': { const t = DEMO.threads.find(x => x.id === state.threadId); if (t) t.unread = 0; renderSms(); renderShell(); toast('已标记已读', 'ok'); break; }
+      case 'sms-delete-thread': {
+        const t = DEMO.threads.find(x => x.id === state.threadId);
+        if (!t) break;
+        openModal({ title: `删除与 ${t.name} 的会话？`, body: '<p class="small muted">会删除本地数据库中的该会话；SIM 上的原始短信不受影响。</p>', confirmText: '删除会话', danger: true, onConfirm: () => { DEMO.threads = DEMO.threads.filter(x => x.id !== t.id); state.threadId = DEMO.threads[0] ? DEMO.threads[0].id : null; renderSms(); renderShell(); toast('会话已删除', 'ok'); } });
+        break;
+      }
+      case 'sms-quick-send': { const input = $('#sms-quick-input'); sendSms(input.value, null, state.threadId); input.value = ''; break; }
+      case 'sms-clear-sim': openModal({ title: '清理 SIM 短信？', body: '<p class="small muted">只删除 SIM/模组存储中的原始短信；已同步到数据库的会话保留。</p>', confirmText: '清理', danger: true, onConfirm: () => { modem().sim.smsUsed = 0; renderAll(); toast('SIM 短信已清理（演示）', 'ok'); } }); break;
+      case 'forward-test': {
+        const btn = target; btn.disabled = true; btn.textContent = '测试中…';
+        setTimeout(() => { btn.disabled = false; btn.textContent = '发送测试'; $('#forward-test-result').textContent = '测试成功 · 10:32:01'; toast('转发测试成功（演示）', 'ok'); }, 1200);
+        break;
+      }
+      case 'at-send': sendAt($('#at-input').value); break;
+      case 'at-clear': $('#at-output').textContent = ''; toast('已清空 AT 输出', 'ok'); break;
+      case 'at-history': openModal({ title: 'AT 命令历史', body: state.atHistory.length ? `<div class="console"><pre>${state.atHistory.map(c => '> ' + esc(c)).join('\n')}</pre></div>` : '<p class="small muted">本次会话还没有发送过命令。</p>', confirmText: null, cancelText: '关闭' }); break;
+      case 'imei-change': changeImei(); break;
+      case 'reboot-soft': reboot('soft'); break;
+      case 'reboot-hard': reboot('hard'); break;
+      case 'stats-save': toast('流量统计已保存（演示）', 'ok'); break;
+      case 'stats-clear': openModal({ title: '清零流量统计？', body: '<p class="small muted">统计值会归零，不会影响运营商账单。建议先“保存统计”。</p>', confirmText: '清零', danger: true, onConfirm: () => { modem().traffic.rx = 0; modem().traffic.tx = 0; renderOverview(); toast('统计已清零（演示）', 'ok'); } }); break;
+      case 'log-download': {
+        const blob = new Blob([DEMO.log.join('\n') + '\n'], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'qmodem-dial-log-demo.txt';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        toast('日志已下载（演示数据）', 'ok');
+        break;
+      }
+      case 'log-clear': openModal({ title: '清空拨号日志？', body: '<p class="small muted">清空后无法恢复；建议先下载。</p>', confirmText: '清空', danger: true, onConfirm: () => { DEMO.log = []; renderSystem(); toast('日志已清空（演示）', 'ok'); } }); break;
+      case 'demo-fab': {
+        const panel = $('#demo-panel');
+        panel.hidden = !panel.hidden;
+        target.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+        break;
+      }
+      case 'demo-reset': DEMO = JSON.parse(JSON.stringify(INITIAL)); state.modemId = '1_1_4'; state.demo = 'normal'; state.connected = true; state.dirty = false; state.age = 0; state.threadId = 1; state.identityRevealed = false; closePopover(); $('#demo-panel').hidden = true; $('#demo-fab').setAttribute('aria-expanded', 'false'); renderAll(); toast('演示数据已重置', 'ok'); break;
+      case 'sms-quick-input': break;
+      case 'preview-mobile': openMobilePreview(); break;
+    }
+  });
+  // form dirty tracking
+  $('#view-connection').addEventListener('input', e => {
+    if (e.target.matches('input, select, textarea')) markDirty();
+  });
+  $('#view-connection').addEventListener('change', e => {
+    if (e.target.matches('input, select, textarea')) markDirty();
+  });
+  $('#sms-search').addEventListener('input', e => { state.smsQuery = e.target.value; renderSms(); });
+  $('#nav-filter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('.qz-nav-item').forEach(item => {
+      item.style.display = !q || item.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+  $('#sms-quick-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#sms-quick-send').click(); } });
+  $('#at-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendAt(e.target.value); } });
+  $('#log-auto').addEventListener('change', e => toast(e.target.checked ? '自动刷新已开启' : '自动刷新已关闭', 'ok'));
+  $('#forward-enable').addEventListener('change', e => toast(e.target.checked ? '短信转发已开启' : '短信转发已关闭', 'ok'));
+  $('#at-port-select').addEventListener('change', e => { $('#at-port-label').textContent = e.target.value; toast('AT 端口已切换（演示）', 'ok'); });
+  window.addEventListener('resize', closePopover);
+}
+function handleAction(action) {
+  switch (action) {
+    case 'disconnect': openDisconnect(); break;
+    case 'reboot-soft': reboot('soft'); break;
+    case 'reboot-hard': reboot('hard'); break;
+    case 'open-log':
+      if (state.demo === 'api-error') {
+        openModal({ title: '拨号日志', sub: '演示数据', body: `<div class="log-view"><pre>${DEMO.log.map(esc).join('\n')}</pre></div>`, confirmText: null, cancelText: '关闭' });
+        return;
+      }
+      goTab('system'); setTimeout(() => { const el = $('#sys-log'); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' }); }, 100); break;
+    case 'refresh': refreshAll(); break;
+    case 'scan': scanModems('all'); break;
+    case 'open-manage': state.demo = 'normal'; state.hideViews = false; goTab('system'); setTimeout(() => { const el = $('#sys-manage'); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 76, behavior: 'smooth' }); }, 100); break;
+    case 'open-sim': goTab('sim'); break;
+    case 'retry': state.demo = 'normal'; state.age = 0; renderAll(); toast('已重新连接适配 API（演示）', 'ok'); break;
+  }
+}
+function openMobilePreview() {
+  openModal({
+    title: '移动端预览',
+    sub: '390 × 840 · 使用真实媒体查询',
+    wide: true,
+    body: '<iframe src="?embed=1#/overview" title="移动端 5G 模组预览"></iframe>',
+    confirmText: null,
+    cancelText: '关闭'
+  });
+}
+
+/* ---------- init ---------- */
+(function init() {
+  try {
+    const saved = localStorage.getItem('quartzmodem.mock.dark');
+    state.dark = saved != null ? saved === '1' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch (e) { state.dark = false; }
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    document.body.classList.add('embed');
+  }
+  if (!location.hash) history.replaceState(null, '', '#/overview');
+  state.tab = parseHash();
+  applyTheme();
+  wireEvents();
+  renderAll();
+  setInterval(tick, 1000);
+  setInterval(pollData, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.demo === 'normal') state.age = 0; });
+})();
+</script>
+</body>
+</html>
