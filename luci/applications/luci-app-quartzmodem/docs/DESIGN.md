@@ -731,7 +731,8 @@ QuartzWrt-Packages/
   - `lockband_set` 实测 FM150 返回 AT+GTACT ERROR；适配层现在明确报错，不再误报成功。
   - `sms_sync/send/mark_read/delete` 实测（10010 测试短信）；修复空 `conversation_contact` 导致 qmodem.sms send 失败。
   - 临时测试菜单 + adapter 在真实 LuCI 壳内加载概览/SIM/系统；验收后临时文件/菜单/ACL 已清理；备份在 `/root/qz-wp18-backup/`。
-- 尚未做：多模组健康卡、短信转发、连接/信号/短信页真实逐页走查、M5 feed/预装迁移。
+- 尚未做：多模组健康卡、短信转发、M5 正式 feed 多架构构建/发布。
+- **安装/回滚（2026-12-01）**：quartz feed pin `9963ed3` 编译 0.2.0 通过；NL68K 移除 qmodem-next 后安装新包，页面/网络正常；恢复 qmodem-next 文件备份验证回滚，再装回 0.2.0。适配层正式 NL68K apk 仍需 rockchip/armv8 树构建。
 
 **每阶段共同验收**
 - Playwright：0 console error、0 横向溢出、焦点可见、所有交互可达。

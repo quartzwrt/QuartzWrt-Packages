@@ -94,6 +94,13 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
   - `sms_sync`、`sms_send`（10010 测试短信）、`sms_mark_read`、`sms_delete` 实测；修复空 `conversation_contact` 导致 qmodem.sms send 失败的问题。
   - 真实 LuCI 壳内加载概览/SIM/系统页；临时测试菜单/ACL/adapter 已清理；qmodem 配置备份在 `/root/qz-wp18-backup/`。
 
+## 正式安装与回滚（NL68K，2026-12-01）
+
+- quartz feed 更新到 `9963ed3` 后，从 feed 编译出 `luci-app-quartzmodem-0.2.0-r1.apk`、`quartz-modem-api-0.2.0-r1.apk`、i18n 包，`make package/index` 通过。
+- NL68K 上移除 `luci-app-qmodem-next` 后安装三个 0.2.0 包（适配层为本次手工打包的 `aarch64_generic` apk，因为本地树是 H5000M/cortex-a53）；`admin/modem/qmodem` 页面 6 页签、FM150-AE 数据正常，`dial_status=running`、wwan 可达。
+- 回滚测试：`apk del` 新包 + 恢复 qmodem-next 文件备份 `/root/qz-wp18-backup/qmodem-next-files.tar.gz`，QModem 页面恢复；随后重新安装 0.2.0 作为当前最终状态。
+- **注意**：NL68K 的适配层正式 apk 仍应在 rockchip/armv8 树构建；本次 generic apk 只用于安装/回滚验证。qmodem-next 的 apk 数据库记录未恢复（手工文件回滚），正式迁移应由 Builder/feed 完成。
+
 ## 曲线数据窗口（为什么之前像“长尾蝌蚪”）
 
 M1 首轮真机截图里 RSRP 曲线像长尾蝌蚪：页面刚打开时 daemon 的环形缓冲只有 1–2 个点，旧组件把“实际点数”均匀铺满整张图，2 个点就被插值成一条横贯 10 分钟宽度的直线，右端有一个小折角。这不是射频走势。
