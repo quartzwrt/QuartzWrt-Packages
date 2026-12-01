@@ -667,7 +667,7 @@ QuartzWrt-Packages/
 **M1 已实现（2026-11-30/12-01）**：
 - 适配层 `utils/quartz-modem-api/`：Go rpcd exec 插件（`info/snapshot/signal`），单测覆盖 Quectel 与 FM150-AE 真实形状；**NL68K 真机只读验证**（FM150-AE / 中国联通 / 5G SA / n78 / RSRP -76 / IPv4 10.x.x.x / SIM 1/2 / USB 5000Mbps）；IPv4 由 netifd `network.interface.8_1` 回退补齐。
 - 前端 `luci/applications/luci-app-quartzmodem/`：Vue 3 + Vite 产物（M1 时 36.7KiB gzip / 3.4KiB gzip）、壳层 RPC host、menu/ACL、概览/信号只读页、连接/SIM/系统只读摘要、短信 M3 占位；生产预览 `dev/preview.html` 使用真实主题 token。
-- 单包编译通过（H5000M `aarch64_cortex-a53` 树）：`quartz-modem-api-0.1.0-r1.apk`、`luci-app-quartzmodem-0.1.0-r1.apk`（M2 53K / M3 57K）、`luci-i18n-quartzmodem-zh-cn-0.1.0.apk`。
+- 单包编译通过（H5000M `aarch64_cortex-a53` 树）：`quartz-modem-api-0.2.0-r1.apk`、`luci-app-quartzmodem-0.2.0-r1.apk`、`luci-i18n-quartzmodem-zh-cn-0.2.0.apk`。
 - **甲板视觉修订（2026-12-01）**：丢弃三列指标横排 + 窄曲线，改为左右两区（左主结论/右曲线）；曲线固定 60 槽右对齐、8% 面积、EMA+Catmull-Rom、HTML 端点、Y 轴三档；概览/信号同构。证据 `dev/shots/deck-v2-*.png`。
 - **信号表/运营商图标（2026-12-01 第二轮）**：纯黑竖条改为 dashboard 同款 5 段横向表（tone 着色）；运营商块按 PLMN 显示中国移动/联通/电信 logo（与 dashboard 同源 SVG）；截图已重截。
 - **真机页面验收（2026-12-01）**：NL68K 以临时测试菜单 `admin/modem/quartzmodem-test` + 临时 adapter 二进制验收通过（FM150-AE / 中国联通 / 5G SA / RSRP -75 / 实时速率 / n78 / SIM 1/2 / 流量 / 设备），qmodem-next 未动；验收后临时文件与 adapter 已清理。证据 `dev/shots/real-nl68k/`。
