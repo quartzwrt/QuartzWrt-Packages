@@ -166,7 +166,9 @@ a.qzd-status-attention { cursor: pointer; }
 	gap: 10px; margin: 2px 0 10px; padding-top: 2px;
 }
 .qzd-path::before {
-	content: ""; position: absolute; left: 7%; right: 7%; top: 17px;
+	content: ""; position: absolute; left: 15px; top: 17px;
+	/* 终点 = 第 4 列图标中心：25% 列宽 - 15px 半径 - 0.75×10px 栅格 gap */
+	right: calc(25% - 22.5px);
 	height: 1px; background: var(--qz-border-strong);
 }
 .qzd-path-node { position: relative; display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 30px; }

@@ -1,6 +1,6 @@
 # luci-app-dashboard 设计规范（讨论稿）
 
-**版本**: v2.3（**重构版已落地并在 NL68K 真机验收**）
+**版本**: v2.4（**重构版已落地并在 NL68K 真机验收**）
 **日期**: 2026-12-02
 **状态**: 六项决策用户拍板（§10）；契约冻结 [`AGGREGATE-API.md`](AGGREGATE-API.md)；**固件内验收通过**（QEMU 真启动，证据 `dev/shots/vm/`）；**W3.8 R1 用户实测反馈轮**（只读页操作条抑制 + 中文命名去撞名，证据 `dev/shots/vm-r1/`）。
 历史：v0.2 扩展模型与联动 → v0.3 设计预览页 → v0.4 布局配对 → v1.0 定案 → v1.1 W3.2–W3.4 → v1.2 固件集成验收（W3.5/W3.6）+ 打包坑位 → v1.3 W3.8 R1 反馈轮 → **v2.0 2026-12-02 重构版落地（同排等高 / 服务开放映射 / QModem→QuartzModem）**。
@@ -459,3 +459,4 @@ W3.1–W3.5、W3.7 全程可在 WP-4 缺位下推进（mock 先行）。
 *v2.1 2026-12-02 —— **用户反馈：标题主机名改回 MiSans**：`.qzd-hostname` 的 `font-family` 由 `--qz-font-serif` 改为 `--qz-font-sans`（MiSans VF），字号/字重不变；设计稿 `dev/preview-redesign-v4.html` 同步。**构建缓存修复**：`dev/build.sh` 的壳层 `BUILD` 改为 `app.js + app.css` 双内容哈希（此前只哈希 app.js，只改 CSS 时 `?v=` 不变、浏览器继续用旧样式）；真机热部署验证 `computed font-family` = MiSans VF、`app.css?v=97a5e891`。
 *v2.2 2026-12-02 —— **页脚宽度修复**：页面页脚原用 `<footer class="qzd-pagefoot">`，被主题的全局 `footer` 样式收窄成居中面板（1920 下与全宽卡片不一致）；改用 `<div class="qzd-pagefoot">` 绕开主题选择器，页脚宽度与卡片行一致（1920 真机 1600px 对齐）。壳层 BUILD `0c1ac8de`。
 *v2.3 2026-12-02 —— **路径图标透底修复**：上行链路四枚路径图标（互联网/WAN/本机/LAN）原背景 `var(--qz-bg-panel)` 在 `panel_opacity=0.5` + 壁纸下与卡片同透明度；壁纸深色区域（第三枚「本机」）会透出背景、路径连接线也可能透出。`.qzd-picon` 背景改为**实心面板色** `rgb(var(--qz-bg-panel-rgb))`，四枚一致并遮住连接线；真机 1920 computed bg = `rgb(255,255,255)`（暗色为 `rgb(44,44,46)`）。BUILD `ff262807`。
+*v2.4 2026-12-02 —— **上行链路连接线端点修复（用户：连接线都没连上）**：原 `.qzd-path::before` 为 `left:7%; right:7%`，与首/末图标中心（首列 15px、末列 75%+15px）不对齐——首图标脱线、末图标右侧多出一截线头。改为 `left:15px; right:calc(25% - 22.5px)`（= 25% 列宽 − 15px 半径 − 0.75×10px gap），线段严格连接四枚图标中心。真机 1920 实测 lineStart=321=首图标中心、lineEnd=1098=末图标中心。BUILD `3bf001fa`。
