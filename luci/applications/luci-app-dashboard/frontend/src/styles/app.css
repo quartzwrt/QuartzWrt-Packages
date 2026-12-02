@@ -173,7 +173,8 @@ a.qzd-status-attention { cursor: pointer; }
 .qzd-picon {
 	position: absolute; top: 0; left: 0; z-index: 1;
 	display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-	background: var(--qz-bg-panel); border: 1px solid var(--qz-border-strong); color: var(--qz-text-2);
+	/* 实心面板色：卡片本身可能是半透明 + 壁纸，路径图标必须遮住后面的连接线 */
+	background: rgb(var(--qz-bg-panel-rgb)); border: 1px solid var(--qz-border-strong); color: var(--qz-text-2);
 }
 .qzd-picon svg { width: 15px; height: 15px; }
 .qzd-path-active .qzd-picon { border-color: var(--qz-accent); color: var(--qz-accent); }
