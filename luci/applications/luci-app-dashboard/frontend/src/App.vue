@@ -78,7 +78,7 @@ const linkActive = (card) => (card.linkVisible ? card.linkVisible(payload.value)
 					<component :is="c.component" :payload="payload" :host="host" />
 				</CardShell>
 			</div>
-			<footer class="qzd-pagefoot">
+			<div class="qzd-pagefoot">
 				<span>{{ payload.host.release }}</span>
 				<span class="qzd-sep">·</span>
 				<span>Linux <span class="qz-mono">{{ payload.host.kernel }}</span></span>
@@ -87,7 +87,7 @@ const linkActive = (card) => (card.linkVisible ? card.linkVisible(payload.value)
 					· {{ t('Collected') }} {{ agoText }}
 					<template v-if="payload.collect_ms != null"> · {{ payload.collect_ms }}ms</template>
 				</span>
-			</footer>
+			</div>
 		</template>
 
 		<template v-else>

@@ -1,6 +1,6 @@
 # luci-app-dashboard 设计规范（讨论稿）
 
-**版本**: v2.1（**重构版已落地并在 NL68K 真机验收**）
+**版本**: v2.2（**重构版已落地并在 NL68K 真机验收**）
 **日期**: 2026-12-02
 **状态**: 六项决策用户拍板（§10）；契约冻结 [`AGGREGATE-API.md`](AGGREGATE-API.md)；**固件内验收通过**（QEMU 真启动，证据 `dev/shots/vm/`）；**W3.8 R1 用户实测反馈轮**（只读页操作条抑制 + 中文命名去撞名，证据 `dev/shots/vm-r1/`）。
 历史：v0.2 扩展模型与联动 → v0.3 设计预览页 → v0.4 布局配对 → v1.0 定案 → v1.1 W3.2–W3.4 → v1.2 固件集成验收（W3.5/W3.6）+ 打包坑位 → v1.3 W3.8 R1 反馈轮 → **v2.0 2026-12-02 重构版落地（同排等高 / 服务开放映射 / QModem→QuartzModem）**。
@@ -457,3 +457,4 @@ W3.1–W3.5、W3.7 全程可在 WP-4 缺位下推进（mock 先行）。
   7. **验证**：NL68K `test-wp18` 真机（zh/en、浅/深、1440/390，实际无 Docker/Battery/Bandix 数据）——5 卡渲染、设备/服务整行、OpenClash 停止进入「注意」、QuartzModem 链接、状态条锚点、采集器停止→骨架→自动恢复均通过；构建 **41.5KB gzip JS / 5.4KB CSS**（预算 50/12）。真机为**热部署**：备份 `/root/qz-dash-backup-20261202/` + `restore.sh`；**未提交、未发 feed/镜像**。
   8. **遗留**：App/其他端 QModem 文案；daemon FM150 `sim.slot` 仍为 0-based（QuartzModem 适配层为 1-based）；主题 wallpaper 404 / 基座 uci/get 错误为测试镜像既有；`dev/preview.html` 静态预览仍为 v1（`?app=1` 走新产物），设计对照以 `dev/preview-redesign-v4.html` 为准。
 *v2.1 2026-12-02 —— **用户反馈：标题主机名改回 MiSans**：`.qzd-hostname` 的 `font-family` 由 `--qz-font-serif` 改为 `--qz-font-sans`（MiSans VF），字号/字重不变；设计稿 `dev/preview-redesign-v4.html` 同步。**构建缓存修复**：`dev/build.sh` 的壳层 `BUILD` 改为 `app.js + app.css` 双内容哈希（此前只哈希 app.js，只改 CSS 时 `?v=` 不变、浏览器继续用旧样式）；真机热部署验证 `computed font-family` = MiSans VF、`app.css?v=97a5e891`。
+*v2.2 2026-12-02 —— **页脚宽度修复**：页面页脚原用 `<footer class="qzd-pagefoot">`，被主题的全局 `footer` 样式收窄成居中面板（1920 下与全宽卡片不一致）；改用 `<div class="qzd-pagefoot">` 绕开主题选择器，页脚宽度与卡片行一致（1920 真机 1600px 对齐）。壳层 BUILD `0c1ac8de`。
