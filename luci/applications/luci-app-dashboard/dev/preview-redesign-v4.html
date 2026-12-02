@@ -1,0 +1,2001 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-theme="light" data-scene="normal" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>QuartzWrt 仪表盘 · 重构草稿 v4</title>
+<!--
+  QuartzWrt Dashboard 重构草稿 v4（dev/，不进安装包）
+
+  方向：「一屏三问」——现在能用吗 / 流量走得怎么样 / 有什么需要处理。
+  依据：docs/DESIGN.md、docs/AGGREGATE-API.md；
+        Grafana「Dashboard best practices」（讲一个故事、降低认知负载、阈值语义化）；
+        Dashboard Design Patterns（Bach et al., IEEE VIS 2023：screenfit / detail-on-demand /
+        分层布局 / 语义色 / 元信息）。
+  数据：dev/mock/status.json（示意数据，与冻结契约同源）；交互仅用于评审，不代表最终实现。
+  预览控制：右下角可切换浅色/深色、正常/部分可用/空数据/采集器停止与长文本压力测试。
+-->
+<style>
+/* ==========================================================================
+ * 1. Token（单一来源：luci-theme-quartz cascade.css，--qz-*）
+ * ========================================================================== */
+:root {
+	--qz-bg-base: #ececf0;
+	--qz-bg-panel: #ffffff;
+	--qz-bg-well: #f2f2f7;
+	--qz-bg-raised: #ffffff;
+	--qz-border: rgba(0, 0, 0, .08);
+	--qz-border-strong: rgba(0, 0, 0, .14);
+	--qz-text: rgba(0, 0, 0, .85);
+	--qz-text-2: rgba(0, 0, 0, .55);
+	--qz-text-3: rgba(0, 0, 0, .30);
+	--qz-accent: #007aff;
+	--qz-accent-text: #0066cc;
+	--qz-ok: #34c759;
+	--qz-warn: #ff9500;
+	--qz-warn-text: #a34f00;
+	--qz-err: #ff3b30;
+	--qz-err-text: #d70015;
+	--qz-focus: rgba(0, 122, 255, .30);
+	--qz-hover: rgba(0, 0, 0, .04);
+	--qz-active: rgba(0, 0, 0, .08);
+	--qz-radius: 12px;
+	--qz-radius-sm: 8px;
+	--qz-blur: 20px;
+	--qz-font-sans: "MiSans VF", "MiSans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	--qz-font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
+	--qz-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+	--qz-sidebar-w: 248px;
+	--qz-topbar-h: 48px;
+	--qz-chrome: rgba(242, 242, 247, .80);
+}
+
+:root[data-theme="dark"] {
+	--qz-bg-base: #1c1c1e;
+	--qz-bg-panel: #2c2c2e;
+	--qz-bg-well: #1c1c1e;
+	--qz-bg-raised: #3a3a3c;
+	--qz-border: rgba(255, 255, 255, .08);
+	--qz-border-strong: rgba(255, 255, 255, .12);
+	--qz-text: rgba(255, 255, 255, .95);
+	--qz-text-2: rgba(255, 255, 255, .70);
+	--qz-text-3: rgba(255, 255, 255, .40);
+	--qz-accent: #0a84ff;
+	--qz-accent-text: #64b5ff;
+	--qz-ok: #30d158;
+	--qz-warn: #ff9f0a;
+	--qz-warn-text: #ffb340;
+	--qz-err: #ff453a;
+	--qz-err-text: #ff8a80;
+	--qz-focus: rgba(10, 132, 255, .30);
+	--qz-hover: rgba(255, 255, 255, .05);
+	--qz-active: rgba(255, 255, 255, .10);
+	--qz-chrome: rgba(28, 28, 30, .80);
+}
+
+/* ==========================================================================
+ * 2. 基础
+ * ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { color-scheme: light; scroll-behavior: smooth; }
+html[data-theme="dark"] { color-scheme: dark; }
+body {
+	font-family: var(--qz-font-sans);
+	font-size: 14px;
+	line-height: 1.45;
+	color: var(--qz-text);
+	background: var(--qz-bg-base);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+a { color: var(--qz-accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+svg { display: block; }
+:focus-visible { outline: 2px solid var(--qz-focus); outline-offset: 2px; border-radius: 3px; }
+.mono { font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--qz-text-2); }
+.dimmer { color: var(--qz-text-2); }
+.warn-text { color: var(--qz-warn-text); }
+.err-text { color: var(--qz-err-text); }
+.sr {
+	position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+	overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.skip {
+	position: fixed; left: 12px; top: -48px; z-index: 100;
+	padding: 8px 12px; background: var(--qz-bg-panel); border: 1px solid var(--qz-border-strong);
+	border-radius: var(--qz-radius-sm); font-size: 13px;
+}
+.skip:focus { top: 12px; }
+
+/* 状态圆点：颜色只作辅助，始终与文字同现 */
+.dot {
+	display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+	background: var(--qz-text-3); flex: 0 0 auto;
+}
+.dot.ok { background: var(--qz-ok); }
+.dot.warn { background: var(--qz-warn); }
+.dot.err { background: var(--qz-err); }
+.chip {
+	display: inline-flex; align-items: center; gap: 5px; height: 21px;
+	padding: 0 8px; border: 1px solid var(--qz-border); border-radius: 999px;
+	font-size: 12px; color: var(--qz-text-2); white-space: nowrap;
+}
+.chip .dot { width: 6px; height: 6px; }
+
+/* ==========================================================================
+ * 3. 外壳（主题 chrome 的示意，不是重设计对象）
+ * ========================================================================== */
+.app {
+	display: grid;
+	grid-template-columns: var(--qz-sidebar-w) minmax(0, 1fr);
+	min-height: 100vh;
+}
+.sidebar {
+	position: sticky; top: 0; z-index: 30;
+	height: 100vh; overflow: auto;
+	padding: 10px 10px 22px;
+	background: var(--qz-bg-panel);
+	border-right: 1px solid var(--qz-border);
+}
+.brand {
+	display: flex; align-items: center; gap: 9px;
+	padding: 5px 9px 15px; font-size: 14px; font-weight: 600;
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.brand > span:last-child {
+	min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.brand-mark {
+	display: grid; place-items: center; flex: 0 0 auto;
+	width: 22px; height: 22px; border-radius: 7px;
+	background: var(--qz-accent); color: #fff;
+	font-family: var(--qz-font-serif); font-size: 14px; font-weight: 600;
+}
+.nav-group { margin-top: 13px; }
+.nav-label {
+	padding: 0 10px 4px; font-size: 12px; letter-spacing: .04em;
+	color: var(--qz-text-2);
+}
+.nav-item {
+	display: flex; align-items: center; gap: 8px;
+	height: 29px; padding: 0 10px; border-radius: 7px;
+	font-size: 13px; color: var(--qz-text-2);
+}
+.nav-item:hover { background: var(--qz-hover); text-decoration: none; }
+.nav-item.active { background: var(--qz-hover); color: var(--qz-text); font-weight: 500; }
+.nav-item.active::before {
+	content: ""; width: 3px; height: 13px; border-radius: 2px;
+	background: var(--qz-accent);
+}
+.nav-item:not(.active)::before { content: ""; width: 3px; height: 13px; }
+
+.main-wrap { display: flex; flex-direction: column; min-width: 0; }
+.topbar {
+	position: sticky; top: 0; z-index: 20;
+	display: flex; align-items: center; gap: 12px;
+	height: var(--qz-topbar-h); padding: 0 24px;
+	background: var(--qz-chrome);
+	-webkit-backdrop-filter: blur(var(--qz-blur));
+	backdrop-filter: blur(var(--qz-blur));
+	border-bottom: 1px solid var(--qz-border);
+}
+.nav-toggle {
+	display: none; align-items: center; justify-content: center;
+	width: 32px; height: 32px; border-radius: 7px;
+	color: var(--qz-text-2);
+}
+.nav-toggle:hover { background: var(--qz-hover); }
+.crumb { font-size: 13px; color: var(--qz-text-2); white-space: nowrap; }
+.crumb b { color: var(--qz-text); font-weight: 500; }
+.crumb .sep { margin: 0 7px; color: var(--qz-text-2); }
+.topbar-right {
+	display: flex; align-items: center; gap: 14px; margin-left: auto;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.topbar-chip { display: inline-flex; align-items: center; gap: 6px; }
+.content { min-width: 0; padding: 22px 28px 28px; }
+
+.nav-scrim { display: none; }
+
+/* ==========================================================================
+ * 4. 页眉：品牌时刻（衬线主机名），不再承载 WAN 摘要
+ * ========================================================================== */
+.masthead {
+	display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap;
+	padding: 2px 0 16px;
+}
+.masthead > div { min-width: 0; max-width: 100%; }
+.hostname-row { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+.hostname {
+	font-family: var(--qz-font-sans); font-size: 27px; font-weight: 500;
+	line-height: 1.15; letter-spacing: -.01em;
+	min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.host-meta {
+	display: flex; flex-wrap: wrap; gap: 4px 9px;
+	margin-top: 5px; font-size: 12.5px; color: var(--qz-text-2);
+}
+.host-meta .sep { color: var(--qz-text-2); }
+.mast-summary {
+	display: flex; align-items: flex-end; gap: 28px;
+	margin-left: auto; padding-bottom: 2px;
+}
+.mast-k { margin-bottom: 2px; font-size: 12px; color: var(--qz-text-2); }
+.mast-v {
+	display: flex; align-items: center; gap: 6px;
+	font-family: var(--qz-font-mono); font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.masthead-fallback { display: none; }
+
+/* ==========================================================================
+ * 5. 状态条：一屏三问的第一问「现在能用吗」
+ * ========================================================================== */
+.statusbar {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin-bottom: 14px; overflow: hidden;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
+}
+.status-cell {
+	display: flex; flex-direction: column; gap: 2px;
+	min-width: 0; padding: 11px 16px 12px;
+	border-left: 1px solid var(--qz-border);
+	color: inherit;
+}
+.status-cell:first-child { border-left: 0; }
+a.status-cell:hover { background: var(--qz-hover); text-decoration: none; }
+.status-k {
+	display: flex; align-items: center; gap: 6px;
+	font-size: 12px; color: var(--qz-text-2); letter-spacing: .02em;
+}
+.status-k svg { width: 13px; height: 13px; color: var(--qz-text-2); }
+.status-v {
+	display: flex; align-items: baseline; gap: 7px;
+	font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.status-v .main { font-weight: 600; }
+.status-v .mono { font-size: 12px; color: var(--qz-text-2); }
+.status-sub {
+	font-size: 12px; color: var(--qz-text-2);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.status-cell .arrow { margin-left: auto; color: var(--qz-accent-text); font-family: var(--qz-font-mono); }
+
+/* ==========================================================================
+ * 6. 栅格与面板
+ * ========================================================================== */
+.grid {
+	display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 14px; align-items: stretch;
+}
+.panel {
+	display: flex; flex-direction: column;
+	min-width: 0; padding: 15px 17px 16px;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
+	scroll-margin-top: calc(var(--qz-topbar-h) + 16px);
+}
+.p-uplink { grid-column: span 8; }
+.p-system { grid-column: span 4; }
+.p-cellular { grid-column: span 12; }
+.p-devices { grid-column: span 8; }
+.p-services { grid-column: span 4; }
+.p-docker { grid-column: span 8; }
+.p-battery { grid-column: span 4; }
+
+.panel-head {
+	display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+	margin-bottom: 12px; min-width: 0;
+}
+.panel-title {
+	font-size: 13px; font-weight: 600; color: var(--qz-text-2);
+	letter-spacing: .02em; white-space: nowrap;
+}
+.panel-head .more {
+	display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+	min-height: 24px;
+	font-size: 12.5px; color: var(--qz-text-2); white-space: nowrap;
+}
+.panel-head .more:hover { color: var(--qz-text); text-decoration: none; }
+.panel-head .more .arr { color: var(--qz-accent-text); font-family: var(--qz-font-mono); }
+.panel-note { font-size: 12px; color: var(--qz-text-2); }
+
+/* ==========================================================================
+ * 7. 上行链路：路径 + 实时吞吐
+ * ========================================================================== */
+.path {
+	position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px; margin: 2px 0 10px; padding-top: 2px;
+}
+.path::before {
+	content: ""; position: absolute; left: 7%; right: 7%; top: 17px;
+	height: 1px; background: var(--qz-border-strong);
+}
+.path-node {
+	position: relative; display: flex; flex-direction: column; gap: 1px;
+	min-width: 0; padding-top: 30px;
+}
+.picon {
+	position: absolute; top: 0; left: 0; z-index: 1;
+	display: grid; place-items: center;
+	width: 30px; height: 30px; border-radius: 50%;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border-strong);
+	color: var(--qz-text-2);
+}
+.picon svg { width: 15px; height: 15px; }
+.path-node.active .picon { border-color: var(--qz-accent); color: var(--qz-accent); }
+.path-name { font-size: 12px; color: var(--qz-text-2); }
+.path-val {
+	font-size: 13px; font-weight: 600;
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.path-sub {
+	font-size: 12px; color: var(--qz-text-2);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.branch {
+	display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+	padding: 7px 10px; margin-bottom: 8px;
+	background: var(--qz-bg-well); border-radius: var(--qz-radius-sm);
+	font-size: 12px; line-height: 1.5; color: var(--qz-text-2);
+}
+.branch svg { width: 14px; height: 14px; color: var(--qz-text-2); }
+.branch-k { color: var(--qz-text-2); }
+.branch-v { color: var(--qz-text); font-weight: 500; }
+.branch-rate { margin-left: auto; font-size: 12px; }
+.branch-link { display: inline-flex; align-items: center; min-height: 24px; font-size: 12px; }
+
+.addrline {
+	display: none;
+}
+.ip {
+	display: inline-flex; align-items: center; min-height: 24px;
+	padding: 0; border-bottom: 1px dotted var(--qz-border-strong);
+	font-family: var(--qz-font-mono); font-size: 12px; color: var(--qz-text);
+	white-space: nowrap;
+}
+.ip:hover { color: var(--qz-accent-text); }
+.ip[aria-expanded="true"] { border-bottom-color: var(--qz-accent); }
+
+.rates { display: flex; align-items: flex-end; gap: 30px; margin-bottom: 4px; }
+.rate .k {
+	display: flex; align-items: center; gap: 5px;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.rate .k i {
+	display: inline-block; width: 8px; height: 2px; border-radius: 1px;
+	background: var(--qz-accent);
+}
+.rate.up .k i { background: var(--qz-text-3); }
+.rate .v {
+	font-family: var(--qz-font-mono); font-size: 24px; line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+}
+.rate.down .v { color: var(--qz-accent-text); }
+.rate .v small { margin-left: 3px; font-size: 12px; font-weight: 400; color: var(--qz-text-2); }
+.rates .peak {
+	margin-left: auto; padding-bottom: 4px;
+	font-size: 12px; color: var(--qz-text-2); text-align: right;
+}
+.rates .peak b { font-family: var(--qz-font-mono); font-weight: 500; color: var(--qz-text); }
+.chart { width: 100%; flex: 1 1 auto; min-height: 96px; height: auto; }
+.chart-foot {
+	display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+	font-size: 12px; color: var(--qz-text-2);
+}
+
+/* ==========================================================================
+ * 8. 系统：紧凑仪表（阈值语义，不做彩色背景块）
+ * ========================================================================== */
+.meter { margin-bottom: 11px; }
+.meter:last-child { margin-bottom: 0; }
+.meter-top { display: flex; align-items: baseline; gap: 8px; }
+.meter-k { font-size: 12px; color: var(--qz-text-2); }
+.meter-v {
+	margin-left: auto; font-family: var(--qz-font-mono); font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.meter-v .pct { margin-left: 5px; font-size: 12px; color: var(--qz-text-2); }
+.track {
+	height: 4px; margin-top: 5px; overflow: hidden; border-radius: 2px;
+	background: var(--qz-active);
+}
+.track > i {
+	display: block; height: 100%; border-radius: 2px;
+	background: var(--qz-accent);
+}
+.track > i.is-warn { background: var(--qz-warn); }
+.track > i.is-err { background: var(--qz-err); }
+.meter-sub {
+	margin-top: 4px; font-size: 12px; color: var(--qz-text-2);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.meter-sub .mono { color: var(--qz-text); }
+.sys-foot {
+	display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+	margin-top: 13px; padding-top: 10px; border-top: 1px solid var(--qz-border);
+	font-size: 12px; color: var(--qz-text-2);
+}
+.sys-foot .mono { color: var(--qz-text); }
+.sys-foot .sep { color: var(--qz-text-2); }
+.p-uplink .chart-foot { margin-top: auto; }
+.p-system .sys-foot { margin-top: auto; }
+.p-devices .table-foot { margin-top: auto; }
+.p-services .svc-foot { margin-top: auto; }
+.p-docker .table-foot { margin-top: auto; }
+.p-battery .batt-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+.vitals {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+	margin-top: 3px; padding-top: 10px; border-top: 1px solid var(--qz-border);
+}
+.vitals .k { font-size: 12px; color: var(--qz-text-2); white-space: nowrap; }
+.vitals .v {
+	margin-top: 1px; font-family: var(--qz-font-mono); font-size: 12.5px;
+	font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ==========================================================================
+ * 9. 蜂窝：状态头 + 4 栏 + 详情折叠
+ * ========================================================================== */
+.op-logo {
+	display: inline-flex; align-items: center; height: 17px; width: auto;
+	color: var(--qz-text);
+}
+.op-logo svg { height: 100%; width: auto; }
+.op-plmn { font-family: var(--qz-font-mono); font-size: 12px; color: var(--qz-text-2); }
+.cell-grid {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px 24px;
+}
+.cell-block { min-width: 0; }
+.cell-block + .cell-block {
+	padding-left: 18px; border-left: 1px solid var(--qz-border);
+}
+.cell-label { font-size: 12px; color: var(--qz-text-2); margin-bottom: 5px; }
+.cell-note { font-size: 12px; color: var(--qz-text-2); }
+.sig-quality {
+	display: flex; align-items: center; gap: 7px;
+	font-size: 12px; font-weight: 600;
+}
+.meter-bars { display: inline-flex; gap: 3px; margin-left: auto; }
+.meter-bars i {
+	width: 13px; height: 6px; border-radius: 2px;
+	background: var(--qz-text-3); opacity: .22;
+}
+.meter-bars i.on { opacity: 1; background: var(--qz-ok); }
+.meter-bars.warn i.on { background: var(--qz-warn); }
+.meter-bars.err i.on { background: var(--qz-err); }
+.sig-v {
+	display: flex; align-items: baseline; gap: 4px;
+	font-family: var(--qz-font-mono); font-size: 25px; line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+.sig-v small { font-size: 12px; font-weight: 400; color: var(--qz-text-2); }
+.sig-sub { margin-top: 2px; font-size: 12px; color: var(--qz-text-2); }
+.sig-chart { width: 100%; height: 46px; margin-top: 6px; }
+.cell-big {
+	font-family: var(--qz-font-mono); font-size: 19px; font-weight: 500;
+	line-height: 1.25; letter-spacing: .01em;
+}
+.cell-big small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--qz-text-2); letter-spacing: 0; }
+.cell-line {
+	margin-top: 2px; font-size: 12px; color: var(--qz-text-2);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cell-line + .cell-line { margin-top: 1px; }
+.cell-line .mono { color: var(--qz-text); }
+.cell-sep { height: 1px; margin: 8px 0; background: var(--qz-border); }
+.cell-more {
+	margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--qz-border);
+}
+.cell-more summary {
+	display: flex; align-items: center; gap: 6px;
+	min-height: 24px;
+	list-style: none; cursor: pointer;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.cell-more summary::-webkit-details-marker { display: none; }
+.cell-more summary .chev {
+	display: inline-block; width: 6px; height: 6px;
+	border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+	transform: rotate(45deg) translateY(-1px); transition: transform .15s ease;
+}
+.cell-more[open] summary .chev { transform: rotate(-135deg) translateY(-1px); }
+.kv4 {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px 24px; margin-top: 10px;
+}
+.kv4 .k { font-size: 12px; color: var(--qz-text-2); }
+.kv4 .v {
+	margin-top: 1px; font-family: var(--qz-font-mono); font-size: 12.5px;
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+ * 10. 设备与流量：presence 摘要 + traffic 表（同一对象两个镜头）
+ * ========================================================================== */
+.activity {
+	display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+	margin: -2px 0 10px; font-size: 12px; line-height: 1.5; color: var(--qz-text-2);
+}
+.activity .k { color: var(--qz-text-2); }
+.activity .names { color: var(--qz-text); }
+.mini-stats {
+	display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+	margin-bottom: 10px; padding: 8px 10px;
+	background: var(--qz-bg-well); border-radius: var(--qz-radius-sm);
+	font-size: 12px; color: var(--qz-text-2);
+}
+.mini-stats .g { display: flex; align-items: baseline; gap: 5px; }
+.mini-stats b {
+	font-family: var(--qz-font-mono); font-size: 12.5px; font-weight: 500; color: var(--qz-text);
+}
+.mini-stats .sep { width: 1px; align-self: stretch; background: var(--qz-border); }
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
+.table th {
+	padding: 0 8px 6px 0; text-align: left; font-weight: 400;
+	font-size: 12px; color: var(--qz-text-2);
+	border-bottom: 1px solid var(--qz-border);
+}
+.table td {
+	padding: 7px 8px 7px 0; border-bottom: 1px solid var(--qz-border);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.table tr:last-child td { border-bottom: 0; }
+.table .num { text-align: right; font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+.table th.num { text-align: right; }
+.table .dev { min-width: 0; }
+.table .dev b {
+	display: block; font-weight: 500;
+	overflow: hidden; text-overflow: ellipsis;
+}
+.table .dev span {
+	display: block; font-family: var(--qz-font-mono); font-size: 12px;
+	color: var(--qz-text-2);
+}
+.w-dev { width: 28%; }
+.w-rate { width: 15%; }
+.w-total { width: 16%; }
+.w-share { width: 10%; }
+.w-policy { width: 16%; }
+.devices-table th.w-policy,
+.devices-table td.w-policy { padding-left: 8px; }
+.policy {
+	display: inline-flex; align-items: center; gap: 5px;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.policy .dot { width: 6px; height: 6px; }
+.table-foot {
+	display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+	margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--qz-border);
+	font-size: 12px; color: var(--qz-text-2);
+}
+.table-foot .more { display: inline-flex; align-items: center; min-height: 24px; margin-left: auto; }
+
+/* ==========================================================================
+ * 11. 服务与核心
+ * ========================================================================== */
+.svc-list { display: flex; flex-direction: column; }
+.svc-row { padding: 8px 0; border-top: 1px solid var(--qz-border); }
+.svc-row:first-child { padding-top: 0; border-top: 0; }
+.svc-row:last-child { padding-bottom: 2px; }
+.svc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.svc-name { font-size: 13px; font-weight: 500; white-space: nowrap; }
+.svc-arrow {
+	display: inline-flex; align-items: center; justify-content: center;
+	width: 24px; height: 24px; margin-left: auto;
+	color: var(--qz-accent-text); font-family: var(--qz-font-mono);
+	font-size: 12.5px;
+}
+.svc-arrow:hover { text-decoration: none; }
+.svc-sub {
+	display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+	margin-top: 2px; padding-left: 15px;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.svc-sub .mono { color: var(--qz-text); }
+.svc-note { color: var(--qz-warn-text); }
+.svc-foot {
+	display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+	margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--qz-border);
+	font-size: 12px; color: var(--qz-text-2);
+}
+
+/* ==========================================================================
+ * 12. Docker
+ * ========================================================================== */
+.stat-row {
+	display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+	margin-bottom: 10px; padding: 8px 0;
+	border-top: 1px solid var(--qz-border); border-bottom: 1px solid var(--qz-border);
+}
+.stat-row .stat { padding: 0 12px; border-left: 1px solid var(--qz-border); min-width: 0; }
+.stat-row .stat:first-child { padding-left: 0; border-left: 0; }
+.stat-row .k { font-size: 12px; color: var(--qz-text-2); white-space: nowrap; }
+.stat-row .v {
+	margin-top: 1px; font-family: var(--qz-font-mono); font-size: 15px;
+	font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.stat-row .v small { font-size: 12px; color: var(--qz-text-2); }
+.stat-row .v.warn { color: var(--qz-warn-text); }
+.w-c-name { width: 28%; }
+.w-c-image { width: 38%; }
+.w-c-state { width: 34%; }
+.state {
+	display: inline-flex; align-items: center; gap: 6px;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.state b { font-weight: 500; color: var(--qz-text); }
+
+/* ==========================================================================
+ * 13. 电池
+ * ========================================================================== */
+.batt-head { display: flex; align-items: center; gap: 8px; }
+.batt-body { margin-top: 2px; }
+.batt-glyph { display: flex; align-items: center; height: 44px; }
+.batt-shell {
+	flex: 1 1 auto; height: 44px; padding: 4px;
+	background: var(--qz-bg-well);
+	border: 2px solid var(--qz-border-strong); border-radius: 10px;
+}
+.batt-level { height: 100%; border-radius: 6px; background: var(--qz-ok); }
+.batt-tip {
+	flex: 0 0 auto; width: 6px; height: 18px; margin-left: 2px;
+	border-radius: 0 3px 3px 0; background: var(--qz-border-strong);
+}
+.batt-readout { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; }
+.batt-pct {
+	font-family: var(--qz-font-mono); font-size: 30px; line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+.batt-pct-u { font-family: var(--qz-font-mono); font-size: 15px; color: var(--qz-text-2); }
+.batt-note { margin-left: auto; font-size: 12px; color: var(--qz-text-2); }
+.batt-stats {
+	display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px; margin-top: 12px;
+}
+.batt-stat { padding: 7px 9px; background: var(--qz-bg-well); border-radius: var(--qz-radius-sm); }
+.batt-stat .k { font-size: 12px; color: var(--qz-text-2); }
+.batt-stat .v {
+	margin-top: 1px; font-family: var(--qz-font-mono); font-size: 13px;
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+ * 14. 空态 / 降级态 / 骨架（静态，无动画）
+ * ========================================================================== */
+.empty-block { padding: 16px 0 8px; }
+.empty-block .t { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.empty-block p { font-size: 12px; line-height: 1.5; color: var(--qz-text-2); max-width: 62ch; }
+.empty-block .more { display: inline-flex; align-items: center; min-height: 24px; margin-top: 8px; font-size: 12.5px; }
+
+.downstate {
+	display: none; align-items: flex-start; gap: 15px;
+	margin-bottom: 14px; padding: 18px 20px;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
+}
+.down-icon {
+	display: grid; place-items: center; flex: 0 0 auto;
+	width: 34px; height: 34px; border-radius: 9px;
+	background: var(--qz-bg-well); color: var(--qz-warn-text);
+}
+.down-icon svg { width: 18px; height: 18px; }
+.downstate h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.downstate p { font-size: 14px; line-height: 1.5; color: var(--qz-text-2); max-width: 74ch; }
+.downstate code {
+	font-family: var(--qz-font-mono); font-size: 12px;
+	padding: 1px 5px; border: 1px solid var(--qz-border); border-radius: 4px;
+	background: var(--qz-bg-well); color: var(--qz-text);
+}
+.down-meta {
+	display: flex; align-items: center; gap: 6px;
+	margin-top: 8px; font-size: 12px; color: var(--qz-text-2);
+}
+.down-hint { margin-top: 7px; font-size: 14px; line-height: 1.5; }
+
+.skel-grid { display: none; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.skel {
+	min-height: 142px; padding: 15px 17px;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
+}
+.skel .sk-head {
+	width: 38%; height: 12px; border-radius: 6px;
+	background: var(--qz-bg-well); border: 1px solid var(--qz-border); opacity: .6;
+}
+.skel .sk-bar {
+	height: 11px; margin-top: 10px; border-radius: 6px;
+	background: var(--qz-bg-well); border: 1px solid var(--qz-border); opacity: .5;
+}
+.sk-8 { grid-column: span 8; }
+.sk-4 { grid-column: span 4; }
+.sk-12 { grid-column: span 12; }
+
+/* ==========================================================================
+ * 15. 页脚（元信息：数据来源与采集时刻）
+ * ========================================================================== */
+.pagefoot {
+	display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap;
+	margin-top: 18px; padding-top: 12px;
+	border-top: 1px solid var(--qz-border);
+	font-size: 12px; line-height: 1.5; color: var(--qz-text-2);
+}
+.pagefoot .mono { color: var(--qz-text); }
+.pagefoot .right { margin-left: auto; }
+
+/* ==========================================================================
+ * 16. 预览控制条（仅设计稿，不进入实现）
+ * ========================================================================== */
+.demo-bar {
+	display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+	margin-bottom: 16px; padding: 7px 10px;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border); border-radius: var(--qz-radius-sm);
+}
+.demo-tag { font-size: 12px; color: var(--qz-text-2); white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--qz-border); border-radius: 7px; overflow: hidden; }
+.seg button { height: 26px; padding: 0 9px; font-size: 12px; color: var(--qz-text-2); }
+.seg button[aria-pressed="true"] { background: var(--qz-active); color: var(--qz-text); }
+.demo-field {
+	display: flex; align-items: center; gap: 6px;
+	font-size: 14px; color: var(--qz-text-2);
+}
+.demo-field select {
+	height: 28px; padding: 0 6px; font-size: 14px;
+	background: var(--qz-bg-well); color: var(--qz-text);
+	border: 1px solid var(--qz-border); border-radius: 6px;
+}
+.demo-check {
+	display: flex; align-items: center; gap: 5px; min-height: 24px;
+	font-size: 12px; color: var(--qz-text-2);
+}
+.demo-check input { accent-color: var(--qz-accent); }
+
+/* ==========================================================================
+ * 17. 场景切换（预览状态覆盖）
+ * ========================================================================== */
+.devices-partial, .devices-empty, .docker-empty { display: none; }
+.show-partial, .show-empty { display: none; }
+
+/* 注意格：2 / 1 / 0 项；minimal 时不再是指向隐藏卡片的链接 */
+.attn-one, .attn-zero, .attn-dot-ok { display: none; }
+[data-scene="partial"] .attn-two,
+[data-scene="photonicat"] .attn-two,
+[data-scene="empty"] .attn-two,
+[data-scene="minimal"] .attn-two { display: none; }
+[data-scene="partial"] .attn-one,
+[data-scene="photonicat"] .attn-one,
+[data-scene="empty"] .attn-one { display: inline; }
+[data-scene="minimal"] .attn-one { display: none; }
+[data-scene="minimal"] .attn-zero { display: inline; }
+[data-scene="minimal"] .attn-dot-warn { display: none; }
+[data-scene="minimal"] .attn-dot-ok { display: inline-block; }
+[data-scene="minimal"] .status-attention .arrow { display: none; }
+
+/* 服务计数：全量 5 / 缺包 3（按 services 实际键数渲染） */
+.svc-count-3, .svc-count-2 { display: none; }
+[data-scene="partial"] .svc-count-normal,
+[data-scene="photonicat"] .svc-count-normal { display: none; }
+[data-scene="partial"] .svc-count-3 { display: inline; }
+[data-scene="photonicat"] .svc-count-2 { display: inline; }
+
+/* 部分可用：条件卡与对应的状态格一起隐藏（契约语义：available=false 整卡隐藏） */
+[data-scene="partial"] .p-cellular,
+[data-scene="partial"] .p-docker,
+[data-scene="partial"] .p-battery { display: none; }
+[data-scene="partial"] .p-devices { grid-column: span 12; }
+[data-scene="partial"] .p-services { grid-column: span 12; }
+[data-scene="partial"] .devices-normal { display: none; }
+[data-scene="partial"] .devices-partial { display: block; }
+[data-scene="partial"] .branch { display: none; }
+[data-scene="partial"] .status-cellular { display: none; }
+[data-scene="partial"] .statusbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-scene="partial"] .show-normal { display: none; }
+[data-scene="partial"] .show-partial { display: inline; }
+[data-scene="partial"] .svc-docker,
+[data-scene="partial"] .svc-bandix { display: none; }
+[data-scene="partial"] .svc-list {
+	display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px;
+}
+[data-scene="partial"] .svc-row { padding: 0; border-top: 0; }
+[data-scene="partial"] .bandix-more { display: none; }
+
+/* 有电池、无 Docker/Bandix：电池整行，设备回退 clients 表 */
+[data-scene="photonicat"] .p-docker { display: none; }
+[data-scene="photonicat"] .p-battery { grid-column: span 12; }
+[data-scene="photonicat"] .p-devices,
+[data-scene="photonicat"] .p-services { grid-column: span 12; }
+[data-scene="photonicat"] .svc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+[data-scene="photonicat"] .svc-row { padding: 0; border-top: 0; }
+[data-scene="photonicat"] .devices-normal { display: none; }
+[data-scene="photonicat"] .devices-partial { display: block; }
+[data-scene="photonicat"] .bandix-more { display: none; }
+[data-scene="photonicat"] .svc-docker,
+[data-scene="photonicat"] .svc-bandix,
+[data-scene="photonicat"] .svc-tailscale { display: none; }
+[data-scene="photonicat"] .show-normal { display: none; }
+[data-scene="photonicat"] .show-partial { display: inline; }
+[data-scene="photonicat"] .p-battery .batt-body {
+	display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+	gap: 24px; align-items: center;
+}
+[data-scene="photonicat"] .p-battery .batt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Docker 机型、无电池：Docker 整行 */
+[data-scene="dockeronly"] .p-battery { display: none; }
+[data-scene="dockeronly"] .p-docker { grid-column: span 12; }
+
+/* 精简：仅保留上行/系统/设备；服务卡不渲染（daemon 状态在页脚） */
+[data-scene="minimal"] .status-cellular,
+[data-scene="minimal"] .p-cellular,
+[data-scene="minimal"] .p-docker,
+[data-scene="minimal"] .p-battery,
+[data-scene="minimal"] .p-services { display: none; }
+[data-scene="minimal"] .statusbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-scene="minimal"] .p-devices { grid-column: span 12; }
+[data-scene="minimal"] .devices-normal { display: none; }
+[data-scene="minimal"] .devices-partial { display: block; }
+[data-scene="minimal"] .branch { display: none; }
+[data-scene="minimal"] .bandix-more { display: none; }
+[data-scene="minimal"] .show-normal { display: none; }
+[data-scene="minimal"] .show-partial { display: inline; }
+
+/* 空数据：0 设备 / 0 容器（空态是设计的一部分） */
+[data-scene="empty"] .devices-normal { display: none; }
+[data-scene="empty"] .devices-empty { display: block; }
+[data-scene="empty"] .docker-normal { display: none; }
+[data-scene="empty"] .docker-empty { display: block; }
+[data-scene="empty"] .mini-stats { display: none; }
+[data-scene="empty"] .show-normal { display: none; }
+[data-scene="empty"] .show-empty { display: inline; }
+[data-scene="empty"] .p-devices,
+[data-scene="empty"] .p-services { grid-column: span 12; }
+[data-scene="empty"] .devices-foot { display: none; }
+[data-scene="empty"] .p-devices .panel-head .dot { background: var(--qz-text-3); }
+[data-scene="empty"] .svc-list {
+	display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px;
+}
+[data-scene="empty"] .svc-row { padding: 0; border-top: 0; }
+
+/* 采集器未运行：保留 chrome，只替换内容区（状态覆盖要求） */
+[data-scene="down"] .masthead-normal,
+[data-scene="down"] .statusbar,
+[data-scene="down"] .grid,
+[data-scene="down"] .pagefoot { display: none; }
+[data-scene="down"] .masthead-fallback { display: flex; }
+[data-scene="down"] .downstate { display: flex; }
+[data-scene="down"] .skel-grid { display: grid; }
+
+/* ==========================================================================
+ * 18. 响应式
+ * ========================================================================== */
+@media (max-width: 1199px) {
+	.grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+	.p-uplink, .p-cellular, .p-devices { grid-column: span 6; }
+	.p-system, .p-battery, .p-services, .p-docker { grid-column: span 3; }
+	.p-uplink { order: 1; }
+	.p-system { order: 2; }
+	.p-battery { order: 3; }
+	.p-cellular { order: 4; }
+	.p-devices { order: 5; }
+	.p-services { order: 6; }
+	.p-docker { order: 7; }
+	[data-scene="partial"] .p-system,
+	[data-scene="partial"] .p-services,
+	[data-scene="partial"] .p-devices { grid-column: span 6; }
+	[data-scene="empty"] .p-services,
+	[data-scene="empty"] .p-devices,
+	[data-scene="empty"] .p-docker { grid-column: span 6; }
+	[data-scene="minimal"] .p-devices { grid-column: span 6; }
+	[data-scene="photonicat"] .p-battery { grid-column: span 3; }
+	[data-scene="photonicat"] .p-battery .batt-body { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+	[data-scene="photonicat"] .p-devices,
+	[data-scene="photonicat"] .p-services { grid-column: span 6; }
+	[data-scene="dockeronly"] .p-docker { grid-column: span 6; }
+	.cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+	.cell-block + .cell-block { padding-left: 0; border-left: 0; }
+	.cell-block:nth-child(2n) { padding-left: 18px; border-left: 1px solid var(--qz-border); }
+	.docker-table .w-c-image,
+	.docker-table th:nth-child(2),
+	.docker-table td:nth-child(2) { display: none; }
+	.docker-table .w-c-name { width: 55%; }
+	.docker-table .w-c-state { width: 45%; }
+}
+
+/* 状态条在窄内容区（1024 侧栏仍在）改为 2×2，避免副文案被截断 */
+@media (max-width: 1099px) {
+	.statusbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	[data-scene="partial"] .statusbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.status-devices { border-top: 1px solid var(--qz-border); border-left: 0; }
+	.status-attention { border-top: 1px solid var(--qz-border); border-left: 1px solid var(--qz-border); }
+	[data-scene="partial"] .status-devices { border-top: 0; border-left: 1px solid var(--qz-border); }
+	[data-scene="partial"] .status-attention { border-left: 0; }
+	[data-scene="minimal"] .status-devices { border-top: 0; border-left: 1px solid var(--qz-border); }
+	[data-scene="minimal"] .status-attention { border-top: 1px solid var(--qz-border); border-left: 0; }
+}
+
+@media (max-width: 899px) {
+	.app { grid-template-columns: 1fr; }
+	.sidebar {
+		position: fixed; left: 0; top: 0; bottom: 0; z-index: 50;
+		width: 268px; height: 100vh;
+		transform: translateX(-100%);
+		transition: transform .2s ease;
+		box-shadow: 0 2px 12px rgba(0, 0, 0, .16);
+	}
+	.app.nav-open .sidebar { transform: none; }
+	.nav-toggle { display: inline-flex; }
+	.nav-scrim {
+		position: fixed; inset: 0; z-index: 40;
+		background: rgba(0, 0, 0, .28);
+	}
+	.app.nav-open .nav-scrim { display: block; }
+	.content { padding: 24px 24px 28px; }
+	.topbar { padding: 0 24px; }
+	.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.p-uplink, .p-cellular, .p-devices { grid-column: span 2; }
+	.p-system, .p-battery, .p-services, .p-docker { grid-column: span 1; }
+	[data-scene="partial"] .p-system,
+	[data-scene="partial"] .p-services { grid-column: span 2; }
+	[data-scene="partial"] .p-devices { grid-column: span 2; }
+	[data-scene="empty"] .p-services,
+	[data-scene="empty"] .p-devices,
+	[data-scene="empty"] .p-docker { grid-column: span 2; }
+	[data-scene="minimal"] .p-devices { grid-column: span 2; }
+	[data-scene="photonicat"] .p-battery { grid-column: span 1; }
+	[data-scene="photonicat"] .p-devices,
+	[data-scene="photonicat"] .p-services { grid-column: span 2; }
+	[data-scene="dockeronly"] .p-docker { grid-column: span 2; }
+	.mast-summary { width: 100%; margin-left: 0; gap: 18px 26px; }
+	.kv4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.skel-grid { grid-template-columns: 1fr; }
+	.sk-8, .sk-4, .sk-12 { grid-column: auto; }
+	.pagefoot .right { margin-left: 0; }
+}
+
+@media (max-width: 699px) {
+	.grid { grid-template-columns: 1fr; }
+	.p-uplink, .p-cellular, .p-devices,
+	.p-system, .p-battery, .p-services, .p-docker { grid-column: auto; }
+	[data-scene="partial"] .p-system,
+	[data-scene="partial"] .p-services,
+	[data-scene="partial"] .p-devices { grid-column: auto; }
+	[data-scene="empty"] .p-services,
+	[data-scene="empty"] .p-devices,
+	[data-scene="empty"] .p-docker { grid-column: auto; }
+	[data-scene="minimal"] .p-devices { grid-column: auto; }
+	/* 单列：网络优先（蜂窝 → 设备），再系统/电池，服务与容器最后 */
+	.p-uplink { order: 1; }
+	.p-cellular { order: 2; }
+	.p-devices { order: 3; }
+	.p-system { order: 4; }
+	.p-battery { order: 5; }
+	.p-docker { order: 6; }
+	.p-services { order: 7; }
+	.path { grid-template-columns: 1fr; gap: 0; }
+	.path::before { left: 15px; right: auto; top: 8px; bottom: 8px; width: 1px; height: auto; }
+	.path-node { padding: 9px 0 9px 42px; }
+	.path-node .picon { top: 8px; }
+	.stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+	.stat-row .stat:nth-child(4) { padding-left: 0; border-left: 0; }
+	.cell-grid { grid-template-columns: 1fr; }
+	.cell-block:nth-child(2n) { padding-left: 0; border-left: 0; }
+	.devices-table th:nth-child(4), .devices-table td:nth-child(4),
+	.devices-table th:nth-child(5), .devices-table td:nth-child(5) { display: none; }
+	.devices-table .w-dev { width: 34%; }
+	.devices-table .w-rate { width: 24%; }
+	.devices-table .w-policy { width: 18%; }
+	.devices-table .dev span { display: none; }
+	.demo-bar { justify-content: center; }
+	[data-scene="partial"] .svc-list,
+	[data-scene="empty"] .svc-list,
+	[data-scene="photonicat"] .svc-list { grid-template-columns: 1fr; }
+	[data-scene="partial"] .svc-row,
+	[data-scene="empty"] .svc-row,
+	[data-scene="photonicat"] .svc-row { padding: 8px 0; border-top: 1px solid var(--qz-border); }
+	[data-scene="partial"] .svc-row:first-child,
+	[data-scene="empty"] .svc-row:first-child,
+	[data-scene="photonicat"] .svc-row:first-child { padding-top: 0; border-top: 0; }
+	[data-scene="photonicat"] .p-battery,
+	[data-scene="photonicat"] .p-devices,
+	[data-scene="photonicat"] .p-services { grid-column: auto; }
+	[data-scene="dockeronly"] .p-docker { grid-column: auto; }
+}
+
+@media (max-width: 559px) {
+	.content { padding: 16px 16px 28px; }
+	.topbar { padding: 0 16px; }
+	.hostname { font-size: 24px; }
+	.masthead { gap: 12px; }
+	.statusbar { grid-template-columns: 1fr; }
+	.status-cell { border-left: 0; border-top: 1px solid var(--qz-border); }
+	.status-cell:first-child { border-top: 0; }
+	[data-scene="partial"] .statusbar { grid-template-columns: 1fr; }
+	[data-scene="partial"] .status-devices { border-top: 1px solid var(--qz-border); border-left: 0; }
+	[data-scene="partial"] .status-attention { border-left: 0; }
+	[data-scene="minimal"] .status-devices,
+	[data-scene="minimal"] .status-attention { border-left: 0; }
+	[data-scene="minimal"] .status-devices { border-top: 1px solid var(--qz-border); }
+	.stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.stat-row .stat:nth-child(4) { padding-left: 12px; border-left: 1px solid var(--qz-border); }
+	.stat-row .stat:nth-child(odd) { padding-left: 0; border-left: 0; }
+	.kv4 { grid-template-columns: 1fr; }
+	.rates { gap: 20px; }
+	.rate .v { font-size: 22px; }
+	.docker-table thead { display: none; }
+	.docker-table, .docker-table tbody, .docker-table tr, .docker-table td { display: block; width: auto; }
+	.docker-table tr { padding: 8px 0; border-bottom: 1px solid var(--qz-border); }
+	.docker-table tr:last-child { border-bottom: 0; }
+	.docker-table td { padding: 0; border: 0; white-space: normal; overflow: visible; line-height: 1.5; }
+	.docker-table td:first-child { font-weight: 500; }
+	.docker-table td:last-child { margin-top: 2px; }
+	.docker-table .w-c-name, .docker-table .w-c-state { width: auto; }
+	.table-foot { gap: 6px; }
+	.table-foot .more { margin-left: 0; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html { scroll-behavior: auto; }
+	*, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<div class="app" id="app">
+	<!-- ================= 侧栏（主题 chrome 示意） ================= -->
+	<aside class="sidebar" id="sidebar" aria-label="主导航">
+		<div class="brand">
+			<span class="brand-mark" aria-hidden="true">Q</span>
+			<span data-short="QuartzWrt-R4S" data-long="QuartzWrt-Photonicat-MH5000-82M-Lab-Unit-A">QuartzWrt-R4S</span>
+		</div>
+		<nav>
+			<a class="nav-item active" href="#main" aria-current="page">仪表盘</a>
+			<div class="nav-group">
+				<div class="nav-label">状态</div>
+				<a class="nav-item" href="#">概览</a>
+				<a class="nav-item" href="#">路由表</a>
+				<a class="nav-item" href="#">系统日志</a>
+				<a class="nav-item" href="#">实时图表</a>
+			</div>
+			<div class="nav-group">
+				<div class="nav-label">系统</div>
+				<a class="nav-item" href="#">系统</a>
+				<a class="nav-item" href="#">软件包</a>
+				<a class="nav-item" href="#">启动项</a>
+				<a class="nav-item" href="#">计划任务</a>
+				<a class="nav-item" href="#">挂载点</a>
+				<a class="nav-item" href="#">备份 / 升级</a>
+			</div>
+			<div class="nav-group">
+				<div class="nav-label">服务</div>
+				<a class="nav-item" href="#">Docker</a>
+				<a class="nav-item" href="#">OpenClash</a>
+				<a class="nav-item" href="#">Bandix</a>
+				<a class="nav-item" href="#">5G 模组</a>
+			</div>
+			<div class="nav-group">
+				<div class="nav-label">网络</div>
+				<a class="nav-item" href="#">接口</a>
+				<a class="nav-item" href="#">DHCP / DNS</a>
+				<a class="nav-item" href="#">无线</a>
+				<a class="nav-item" href="#">防火墙</a>
+			</div>
+		</nav>
+	</aside>
+	<div class="nav-scrim" id="navScrim"></div>
+
+	<div class="main-wrap">
+		<!-- ================= 顶栏 ================= -->
+		<header class="topbar">
+			<button type="button" class="nav-toggle" id="navToggle" aria-label="打开导航" aria-expanded="false">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+			</button>
+			<div class="crumb">状态 <span class="sep">/</span> <b>仪表盘</b></div>
+			<div class="topbar-right">
+				<span class="topbar-chip">
+					<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+					只读
+				</span>
+				<span class="topbar-chip">root</span>
+			</div>
+		</header>
+
+		<main class="content" id="main">
+			<!-- ================= 预览控制（仅设计稿） ================= -->
+<div class="demo-bar" role="region" aria-label="设计稿预览控制">
+	<span class="demo-tag">重构草稿 v4 · 示意数据</span>
+	<div class="seg" role="group" aria-label="主题">
+		<button type="button" data-theme-btn="light" aria-pressed="true">浅色</button>
+		<button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+	</div>
+	<label class="demo-field">场景
+		<select id="scene">
+			<option value="normal" selected>正常（全量）</option>
+			<option value="photonicat">有电池 · 无 Docker</option>
+			<option value="dockeronly">Docker · 无电池</option>
+			<option value="partial">部分可用（无蜂窝 / Bandix）</option>
+			<option value="minimal">精简（仅基础服务）</option>
+			<option value="empty">空数据</option>
+			<option value="down">采集器停止</option>
+		</select>
+	</label>
+	<label class="demo-check"><input type="checkbox" id="longtext"> 长文本</label>
+</div>
+
+
+
+			<div id="dashboard">
+				<!-- ================= 页眉 ================= -->
+				<div class="masthead masthead-normal">
+					<div>
+						<div class="hostname-row">
+							<h1 class="hostname" data-short="QuartzWrt-R4S" data-long="QuartzWrt-Photonicat-MH5000-82M-Lab-Unit-A">QuartzWrt-R4S</h1>
+							<span class="chip"><i class="dot ok"></i>在线</span>
+						</div>
+						<div class="host-meta">
+							<span>FriendlyElec NanoPi R4S</span>
+							<span class="sep">·</span>
+							<span>QuartzWrt 1.0.0 (ImmortalWrt 25.12)</span>
+							<span class="sep">·</span>
+							<span>Linux 6.6.94</span>
+						</div>
+					</div>
+					<div class="mast-summary">
+						<div>
+							<div class="mast-k">运行时间</div>
+							<div class="mast-v">3 天 14:22</div>
+						</div>
+						<div>
+							<div class="mast-k">数据新鲜度</div>
+							<div class="mast-v"><i class="dot ok"></i>2 秒前</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- 采集器停止时的页眉（主机信息不可用） -->
+				<div class="masthead masthead-fallback">
+					<div>
+						<div class="hostname-row">
+							<h1 class="hostname">QuartzWrt</h1>
+							<span class="chip"><i class="dot warn"></i>等待数据</span>
+						</div>
+						<div class="host-meta"><span>数据快照不可用，无法读取主机信息</span></div>
+					</div>
+					<div class="mast-summary">
+						<div>
+							<div class="mast-k">数据新鲜度</div>
+							<div class="mast-v"><i class="dot warn"></i>—</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- ================= 状态条：现在能用吗 ================= -->
+				<section class="statusbar" aria-label="状态摘要">
+					<a class="status-cell status-uplink" href="#uplink">
+						<div class="status-k">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>
+							上行
+							<span class="arrow" aria-hidden="true">→</span>
+						</div>
+						<div class="status-v"><span class="main">在线</span><span class="mono">eth0 · DHCP</span></div>
+						<div class="status-sub mono">100.64.*.* · 10.5 / 2.7 Mbps</div>
+					</a>
+
+					<a class="status-cell status-cellular" href="#cellular">
+						<div class="status-k">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20h14M12 20v-7"/><path d="M8.5 13a5 5 0 0 1 7 0M6 10a9 9 0 0 1 12 0"/><circle cx="12" cy="20" r=".8" fill="currentColor" stroke="none"/></svg>
+							蜂窝
+							<span class="arrow" aria-hidden="true">→</span>
+						</div>
+						<div class="status-v"><span class="main">已注册</span><span>备用上行</span></div>
+						<div class="status-sub">RSRP -78 dBm · 信号良好</div>
+					</a>
+
+					<a class="status-cell status-devices" href="#devices">
+						<div class="status-k">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+							设备
+							<span class="arrow" aria-hidden="true">→</span>
+						</div>
+						<div class="status-v">
+							<span class="main show-normal">12 台在线</span>
+							<span class="main show-partial">12 台在线</span>
+							<span class="main show-empty">0 台在线</span>
+							<span class="show-normal">9 台活跃</span>
+							<span class="show-partial">9 台活跃</span>
+						</div>
+						<div class="status-sub">
+							<span class="show-normal">最近活跃 · 5 秒前</span>
+							<span class="show-partial">最近活跃 · 5 秒前</span>
+							<span class="show-empty">尚无设备接入</span>
+						</div>
+					</a>
+
+					<a class="status-cell status-attention" href="#services">
+						<div class="status-k">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4M12 17h.01"/></svg>
+							注意
+							<span class="arrow" aria-hidden="true">→</span>
+						</div>
+						<div class="status-v">
+							<i class="dot warn attn-dot-warn"></i><i class="dot ok attn-dot-ok"></i>
+							<span class="main attn-two">2 项待处理</span>
+							<span class="main attn-one">1 项待处理</span>
+							<span class="main attn-zero">无异常</span>
+						</div>
+						<div class="status-sub">
+							<span class="attn-two">1 个容器不健康 · 1 个核心可更新</span>
+							<span class="attn-one">OpenClash 核心可更新 1.19.4</span>
+							<span class="attn-zero">所有服务运行正常</span>
+						</div>
+					</a>
+				</section>
+
+				<!-- ================= 卡片区 ================= -->
+				<div class="grid">
+					<!-- 上行链路 -->
+					<section class="panel p-uplink" id="uplink" aria-labelledby="h-uplink">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-uplink">上行链路</h2>
+							<span class="chip"><i class="dot ok"></i>在线</span>
+							<a class="more" href="#" data-page="admin/status/realtime" title="示意：实时流量页">实时流量 <span class="arr">→</span></a>
+						</div>
+
+						<div class="path">
+							<div class="path-node">
+								<span class="picon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></svg>
+								</span>
+								<div class="path-name">互联网</div>
+								<div class="path-val">公网可达</div>
+								<div class="path-sub">IPv4 · IPv6</div>
+							</div>
+							<div class="path-node active">
+								<span class="picon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/></svg>
+								</span>
+								<div class="path-name">WAN</div>
+								<div class="path-val">eth0 · DHCP</div>
+								<div class="path-sub">
+									<button type="button" class="ip" data-masked="100.64.*.*" data-full="100.64.7.23" aria-expanded="false" title="点击展开完整地址">100.64.*.*</button>
+								</div>
+							</div>
+							<div class="path-node">
+								<span class="picon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 17h2M13 17h4M7 13V9M17 13V9"/></svg>
+								</span>
+								<div class="path-name">本机</div>
+								<div class="path-val" data-short="QuartzWrt-R4S" data-long="QuartzWrt-Photonicat-MH5000-82M-Lab-Unit-A">QuartzWrt-R4S</div>
+								<div class="path-sub">运行 3 天 14 小时</div>
+							</div>
+							<div class="path-node">
+								<span class="picon" aria-hidden="true">
+									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M12 7v4M12 11l-5.5 5M12 11l5.5 5"/></svg>
+								</span>
+								<div class="path-name">局域网</div>
+								<div class="path-val">br-lan</div>
+								<div class="path-sub">9 台活跃</div>
+							</div>
+						</div>
+
+						<div class="branch">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20h14M12 20v-7"/><path d="M8.5 13a5 5 0 0 1 7 0M6 10a9 9 0 0 1 12 0"/><circle cx="12" cy="20" r=".8" fill="currentColor" stroke="none"/></svg>
+							<span class="branch-k">备用上行</span>
+							<span class="branch-v">5G NSA · 中国联通</span>
+							<span class="chip"><i class="dot ok"></i>已连接</span>
+							<span class="branch-rate mono">↓ 145.6 · ↑ 19.2 Mbps</span>
+							<a class="branch-link" href="#cellular">详情 →</a>
+						</div>
+
+						<div class="rates">
+							<div class="rate down">
+								<div class="k"><i aria-hidden="true"></i>下行</div>
+								<div class="v"><span id="rateDown">10.5</span><small>Mbps</small></div>
+							</div>
+							<div class="rate up">
+								<div class="k"><i aria-hidden="true"></i>上行</div>
+								<div class="v"><span id="rateUp">2.7</span><small>Mbps</small></div>
+							</div>
+							<div class="peak">2 分钟峰值<br><b id="peak">13.4 Mbps</b></div>
+						</div>
+
+						<div class="chart" id="trafficChart" role="img" aria-label="最近两分钟下行与上行吞吐曲线"></div>
+						<div class="chart-foot">
+							<span>最近 2 分钟 · 每 2 秒采样 · daemon 环形缓冲</span>
+							<span>WAN <span class="mono">eth0</span> · IPv6 <button type="button" class="ip" data-masked="2408:8459:*:*:*:*:*:*" data-full="2408:8459:1930:4e9a:549c:1ef9:780e:6166" aria-expanded="false" title="点击展开完整地址">2408:8459:*:*:*:*:*:*</button></span>
+						</div>
+					</section>
+
+					<!-- 系统 -->
+					<section class="panel p-system" id="system" aria-labelledby="h-system">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-system">系统</h2>
+							<span class="chip"><i class="dot ok"></i>46.5 °C</span>
+							<a class="more" href="#" data-page="admin/status/overview">系统概览 <span class="arr">→</span></a>
+						</div>
+
+						<div class="meter">
+							<div class="meter-top"><span class="meter-k">CPU</span><span class="meter-v">7.8<span class="pct">%</span></span></div>
+							<div class="track"><i style="width:7.8%"></i></div>
+							<div class="meter-sub" title="ARMv8 Processor rev 4 · 6 核 · 1.20 / 1.80 GHz">ARMv8 Processor rev 4 · 6 核 · <span class="mono">1.20 / 1.80 GHz</span></div>
+						</div>
+						<div class="meter">
+							<div class="meter-top"><span class="meter-k">内存</span><span class="meter-v">1.28 / 4.00 GB<span class="pct">32.0%</span></span></div>
+							<div class="track"><i style="width:32%"></i></div>
+							<div class="meter-sub">可用 <span class="mono">2.72 GB</span></div>
+						</div>
+						<div class="meter">
+							<div class="meter-top"><span class="meter-k">存储</span><span class="meter-v">384 MB / 1.00 GB<span class="pct">37.5%</span></span></div>
+							<div class="track"><i style="width:37.5%"></i></div>
+							<div class="meter-sub">可用 <span class="mono">640 MB</span></div>
+						</div>
+
+						<div class="vitals">
+							<div><div class="k">1 分钟负载</div><div class="v">0.42</div></div>
+							<div><div class="k">5 分钟</div><div class="v">0.31</div></div>
+							<div><div class="k">15 分钟</div><div class="v">0.25</div></div>
+							<div><div class="k">交换</div><div class="v">未启用</div></div>
+						</div>
+
+						<div class="sys-foot">
+							<span><span class="mono">218</span> 个进程</span>
+							<span class="sep">·</span>
+							<span>运行 <span class="mono">3d 14:22</span></span>
+						</div>
+					</section>
+
+					<!-- 蜂窝 -->
+					<!-- QuartzModem 沿用 admin/modem/qmodem 路由；蜂窝数据仍来自 daemon cellular（qmodem core） -->
+					<section class="panel p-cellular" id="cellular" aria-labelledby="h-cellular">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-cellular">蜂窝</h2>
+							<span class="op-logo" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 0 393 295" preserveAspectRatio="xMidYMid meet"><g transform="matrix(4.6372088,0,0,4.6372088,-2380.96,-486.51923)"><path fill="#E60027" d="M538.7,145.6l5.1-5l-4-4l4-4.1l-5.1-5l-4,4l-2.7-2.7c-4.2-4.2-11.2-4.2-15.4,0c-2.1,2.1-3.2,4.9-3.2,7.7c0,2.8,1,5.6,3.2,7.7c4.2,4.3,11.2,4.3,15.4,0c0.9-0.9,1.8-1.8,2.7-2.7L538.7,145.6z M527,139.2c-1.5,1.5-3.9,1.5-5.3,0c-0.7-0.7-1.1-1.7-1.1-2.6c0-1,0.4-2,1.1-2.7c1.5-1.5,3.9-1.5,5.3,0c1.2,1.2,2.6,2.7,2.6,2.7S528.2,138,527,139.2 M594.2,128.9c-4.2-4.2-11.2-4.2-15.4,0c-1.2,1.2-2.7,2.7-2.7,2.7l-4-4l-5,5l4,4.1l-4,4l5,5l4-4c0,0,1.5,1.4,2.7,2.7c4.3,4.3,11.2,4.3,15.4,0c2.1-2.1,3.2-4.9,3.2-7.7C597.4,133.8,596.3,131,594.2,128.9 M589.1,139.2c-1.5,1.5-3.8,1.5-5.3,0c-1.2-1.2-2.7-2.6-2.7-2.6s1.5-1.5,2.7-2.7c1.5-1.5,3.9-1.5,5.3,0c0.7,0.7,1.1,1.7,1.1,2.7C590.2,137.5,589.9,138.5,589.1,139.2 M560.5,136.6c0,0,11.9-11.9,13-13c4.3-4.3,4.3-11.2,0-15.4c-4.2-4.2-11.1-4.2-15.4,0c-1.7,1.7-2.6,2.7-2.6,2.7s-1-1-2.6-2.7c-4.3-4.2-11.2-4.2-15.4,0c-4.3,4.3-4.3,11.2,0,15.4l13.1,13c0,0-11.9,11.8-13.1,13c-4.3,4.3-4.3,11.2,0,15.4c4.3,4.2,11.2,4.2,15.4,0c1.7-1.7,2.6-2.7,2.6-2.7s1,1,2.6,2.7c4.3,4.2,11.2,4.2,15.4,0c4.3-4.3,4.3-11.2,0-15.4C572.4,148.4,560.5,136.6,560.5,136.6 M542.4,118.5c-1.4-1.5-1.4-3.8,0-5.3c1.5-1.4,3.9-1.4,5.3,0l2.7,2.7l-4,4l5,5.1l4-4l4,4l5-5.1l-4-4c0,0,1.2-1.3,2.7-2.7c1.5-1.4,3.8-1.4,5.3,0c1.5,1.5,1.5,3.8,0,5.3c-1.5,1.5-13.1,13.1-13.1,13.1S543.9,120,542.4,118.5 M568.5,160c-1.5,1.4-3.8,1.4-5.3,0c-1.4-1.4-2.7-2.7-2.7-2.7l4-4l-5-5l-4,4l-4-4l-5,5l4,4c0,0-1.3,1.2-2.7,2.7c-1.4,1.4-3.8,1.4-5.3,0c-1.4-1.5-1.4-3.9,0-5.3c1.5-1.5,13-13.1,13-13.1s11.5,11.6,13.1,13.1C570,156.1,570,158.5,568.5,160"/></g></svg>
+							</span>
+							<span>中国联通</span>
+							<span class="op-plmn">46001</span>
+							<span class="chip">5G NSA</span>
+							<span class="chip"><i class="dot ok"></i>已注册</span>
+							<a class="more" href="#" data-page="admin/modem/qmodem">QuartzModem <span class="arr">→</span></a>
+						</div>
+
+						<div class="cell-grid">
+							<div class="cell-block">
+								<div class="cell-label">信号</div>
+								<div class="sig-quality">
+									良好
+									<span class="meter-bars" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+								</div>
+								<div class="sig-v">-78<small>dBm</small></div>
+								<div class="sig-sub">RSRQ -11 · SINR 22 · RSSI -51</div>
+								<div class="sig-chart" id="signalChart" role="img" aria-label="最近四分钟 RSRP 曲线"></div>
+							</div>
+
+							<div class="cell-block">
+								<div class="cell-label">服务小区</div>
+								<div class="cell-big">NR n78<small>100 MHz</small></div>
+								<div class="cell-line">NSA · PCI <span class="mono">293</span> · ARFCN <span class="mono">627264</span></div>
+								<div class="cell-line">SCS <span class="mono">30 kHz</span> · 5G 辅载波</div>
+								<div class="cell-sep"></div>
+								<div class="cell-line">LTE B3 · PCI <span class="mono">293</span> · <span class="mono">20 MHz</span> · SCS <span class="mono">15</span></div>
+							</div>
+
+							<div class="cell-block">
+								<div class="cell-label">拨号</div>
+								<div class="sig-quality"><i class="dot ok"></i>已连接</div>
+								<div class="cell-big" style="margin-top:3px">145.6<small>Mbps ↓</small></div>
+								<div class="cell-line"><button type="button" class="ip" data-masked="10.42.*.*" data-full="10.42.7.23" aria-expanded="false" title="点击展开完整地址">10.42.*.*</button> · 上行 <span class="mono">19.2 Mbps</span></div>
+								<div class="cell-line">USB 3.2 · QMI · 偏好 5G</div>
+							</div>
+
+							<div class="cell-block">
+								<div class="cell-label">本月用量</div>
+								<div class="cell-big">49.3<small>GB</small></div>
+								<div class="cell-line">↓ 46.2 GB · ↑ 3.1 GB</div>
+								<div class="cell-line">每月 1 日 00:00 重置</div>
+								<div class="cell-sep"></div>
+								<div class="cell-line">SIM 就绪 · 槽位 1 · 可切换</div>
+								<div class="cell-line">模组 <span class="mono">42.5 °C</span> · 信号 <span class="mono">78%</span></div>
+							</div>
+						</div>
+
+						<details class="cell-more">
+							<summary>硬件与设置<span class="chev" aria-hidden="true"></span></summary>
+							<div class="kv4">
+								<div><div class="k">模组</div><div class="v">Quectel RM500U-CN</div></div>
+								<div><div class="k">固件</div><div class="v">RM500UCNCAR03A09M4G</div></div>
+								<div><div class="k">AT 端口</div><div class="v">/dev/ttyUSB3</div></div>
+								<div><div class="k">电压</div><div class="v">3.14 V</div></div>
+								<div><div class="k">网络类型</div><div class="v">TDD NR5G</div></div>
+								<div><div class="k">双工</div><div class="v">TDD</div></div>
+								<div><div class="k">MCC / MNC</div><div class="v">460 / 01</div></div>
+								<div><div class="k">TAC</div><div class="v">78C300</div></div>
+								<div><div class="k">Cell ID</div><div class="v">78C088002</div></div>
+								<div><div class="k">CQI 上行 / 下行</div><div class="v">6 / 6</div></div>
+								<div><div class="k">AMBR 上行 / 下行</div><div class="v">100 / 500 Mbps</div></div>
+								<div><div class="k">USB 链路</div><div class="v">5.0 Gbps · 3.20</div></div>
+								<div><div class="k">网络偏好</div><div class="v">5G</div></div>
+								<div><div class="k">锁频</div><div class="v">无</div></div>
+							</div>
+						</details>
+					</section>
+
+					<!-- 设备与流量 -->
+					<section class="panel p-devices" id="devices" aria-labelledby="h-devices">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-devices">设备与流量</h2>
+							<span class="chip"><i class="dot ok"></i><span class="show-normal">12 台在线</span><span class="show-partial">12 台在线</span><span class="show-empty">0 台在线</span></span>
+							<a class="more bandix-more" href="#" data-page="admin/network/bandix">Bandix <span class="arr">→</span></a>
+						</div>
+
+						<div class="devices-normal">
+							<div class="activity">
+								<span class="k">最近活跃</span>
+								<span class="names">NAS（5 秒前） · MacBook-Pro（20 秒前） · 摄像头-门厅（55 秒前）</span>
+							</div>
+							<div class="mini-stats bandix-strip">
+								<span class="g">连接 <b>128</b> <span>TCP 96 · UDP 32</span></span>
+								<span class="sep" aria-hidden="true"></span>
+								<span class="g">DNS <b>45,231</b></span>
+								<span class="sep" aria-hidden="true"></span>
+								<span class="g">默认限速 <b>1 Mbps</b> <span>/ 不限</span></span>
+								<span class="sep" aria-hidden="true"></span>
+								<span class="g">策略 <b>1</b> 白名单 · <b>3</b> 时段 · <b>1</b> 配额</span>
+							</div>
+
+							<table class="table devices-table">
+								<caption class="sr">按累计流量排序的在线设备</caption>
+								<thead>
+									<tr>
+										<th scope="col" class="w-dev">设备</th>
+										<th scope="col" class="num w-rate">下行</th>
+										<th scope="col" class="num w-rate">上行</th>
+										<th scope="col" class="num w-total">累计</th>
+										<th scope="col" class="num w-share">占比</th>
+										<th scope="col" class="w-policy">策略</th>
+									</tr>
+								</thead>
+								<tbody>
+									<tr>
+										<td class="dev"><b data-short="NAS" data-long="客厅-群晖-DS923+-备份归档节点">NAS</b><span>00:11:32:7d:55:60</span></td>
+										<td class="num">10.0 Mbps</td>
+										<td class="num">1.9 Mbps</td>
+										<td class="num">903 MB</td>
+										<td class="num">38.6%</td>
+										<td><span class="policy"><i class="dot" aria-hidden="true"></i>配额</span></td>
+									</tr>
+									<tr>
+										<td class="dev"><b>laptop</b><span>aa:bb:cc:dd:ee:ff</span></td>
+										<td class="num">3.3 Mbps</td>
+										<td class="num">768 Kbps</td>
+										<td class="num">510.9 MB</td>
+										<td class="num">21.9%</td>
+										<td><span class="policy"><i class="dot warn" aria-hidden="true"></i>限速 1</span></td>
+									</tr>
+									<tr>
+										<td class="dev"><b>phone</b><span>11:22:33:44:55:66</span></td>
+										<td class="num">416 Kbps</td>
+										<td class="num">88 Kbps</td>
+										<td class="num">267.3 MB</td>
+										<td class="num">11.4%</td>
+										<td><span class="policy"><i class="dot ok" aria-hidden="true"></i>白名单</span></td>
+									</tr>
+								</tbody>
+							</table>
+						</div>
+
+						<!-- 无 Bandix：退回在线设备（presence） -->
+						<div class="devices-partial">
+							<div class="activity">
+								<span class="k">Bandix 未启用</span>
+								<span class="names">按最近活跃排序</span>
+							</div>
+							<table class="table devices-table">
+								<caption class="sr">按最近活跃排序的在线设备</caption>
+								<thead>
+									<tr>
+										<th scope="col" class="w-dev">设备</th>
+										<th scope="col" class="mono">IP 地址</th>
+										<th scope="col">接口</th>
+										<th scope="col" class="num">最近活跃</th>
+									</tr>
+								</thead>
+								<tbody>
+									<tr><td class="dev"><b>NAS</b><span>00:11:32:7d:55:60</span></td><td class="mono">192.168.1.10</td><td>br-lan</td><td class="num">5 秒前</td></tr>
+									<tr><td class="dev"><b>MacBook-Pro</b><span>a4:83:e7:1c:2d:9f</span></td><td class="mono">192.168.1.101</td><td>br-lan</td><td class="num">20 秒前</td></tr>
+									<tr><td class="dev"><b data-short="摄像头-门厅" data-long="摄像头-门厅-东侧走廊-4K-夜视">摄像头-门厅</b><span>a0:2b:b8:11:9f:03</span></td><td class="mono">192.168.1.61</td><td>br-lan</td><td class="num">55 秒前</td></tr>
+									<tr><td class="dev"><b>work-laptop</b><span>3c:22:fb:9e:11:04</span></td><td class="mono">192.168.1.88</td><td>br-lan</td><td class="num">1 分钟前</td></tr>
+									<tr><td class="dev"><b>iPhone-15</b><span>f0:18:98:aa:03:71</span></td><td class="mono">192.168.1.117</td><td>br-lan</td><td class="num">2 分钟前</td></tr>
+								</tbody>
+							</table>
+						</div>
+
+						<div class="devices-empty">
+							<div class="empty-block">
+								<div class="t">暂无在线设备</div>
+								<p>设备连上 LAN 或 Wi-Fi 后会出现在这里；流量明细需要安装并启用 Bandix。</p>
+								<a class="more" href="#" data-page="admin/status/routes">查看路由表 →</a>
+							</div>
+						</div>
+
+						<div class="table-foot devices-foot">
+							<span class="show-normal">共 <span class="mono">12</span> 台 · 前 3 台占 <span class="mono">71.9%</span></span>
+							<span class="show-partial">共 <span class="mono">12</span> 台 · 按最近活跃排序</span>
+							<a class="more" href="#" data-page="admin/status/routes">查看全部 <span class="arr">→</span></a>
+						</div>
+					</section>
+
+					<!-- 服务与核心 -->
+					<!-- 服务卡按 payload.services 的实际键渲染：已知键固定顺序 + title 兜底；
+				     未装键不渲染；只有 quartz-daemon 时整卡隐藏，采集状态留在页脚 -->
+					<section class="panel p-services" id="services" aria-labelledby="h-services">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-services">服务与核心</h2>
+							<span class="panel-note svc-count-normal">5 项运行中</span>
+							<span class="panel-note svc-count-3">3 项运行中</span>
+							<span class="panel-note svc-count-2">2 项运行中</span>
+						</div>
+
+						<div class="svc-list">
+							<div class="svc-row svc-openclash">
+								<div class="svc-top">
+									<i class="dot ok" aria-hidden="true"></i>
+									<span class="svc-name">OpenClash</span>
+									<a class="svc-arrow" href="#" data-page="admin/services/openclash" aria-label="打开 OpenClash 设置">→</a>
+								</div>
+								<div class="svc-sub"><span class="mono">mihomo 1.19.2</span><span class="svc-note">核心可更新 1.19.4</span></div>
+							</div>
+
+							<div class="svc-row svc-docker">
+								<div class="svc-top">
+									<i class="dot ok" aria-hidden="true"></i>
+									<span class="svc-name">Docker</span>
+									<a class="svc-arrow" href="#docker" aria-label="跳到 Docker 面板">→</a>
+								</div>
+								<div class="svc-sub"><span class="mono">3 / 5 运行</span><span class="svc-note">1 个不健康</span></div>
+							</div>
+
+							<div class="svc-row svc-bandix">
+								<div class="svc-top">
+									<i class="dot ok" aria-hidden="true"></i>
+									<span class="svc-name">Bandix</span>
+									<a class="svc-arrow" href="#" data-page="admin/network/bandix" aria-label="打开 Bandix 设置">→</a>
+								</div>
+								<div class="svc-sub"><span class="mono">0.12.11</span><span>流量统计运行中</span></div>
+							</div>
+
+							<div class="svc-row svc-quartzmodem">
+								<div class="svc-top">
+									<i class="dot ok" aria-hidden="true"></i>
+									<span class="svc-name">QuartzModem</span>
+									<a class="svc-arrow" href="#" data-page="admin/modem/qmodem" aria-label="打开 QuartzModem 设置">→</a>
+								</div>
+								<div class="svc-sub"><span>运行中</span><span class="mono">1 个模组</span></div>
+							</div>
+
+							<div class="svc-row svc-tailscale">
+								<div class="svc-top">
+									<i class="dot ok" aria-hidden="true"></i>
+									<span class="svc-name">Tailscale</span>
+									<a class="svc-arrow" href="#" data-page="admin/vpn/tailscale" aria-label="打开 Tailscale 设置">→</a>
+								</div>
+								<div class="svc-sub"><span class="mono">1.98.3</span><span>3 对端在线</span><span class="mono">100.118.*.*</span></div>
+							</div>
+						</div>
+
+						<div class="svc-foot"><i class="dot ok" aria-hidden="true"></i>quartz-daemon · 采集 2s · 本次 12ms</div>
+					</section>
+
+					<!-- Docker -->
+					<section class="panel p-docker" id="docker" aria-labelledby="h-docker">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-docker">Docker</h2>
+							<span class="chip"><i class="dot ok"></i>运行中</span>
+							<span class="panel-note mono">29.6.1 · vfs</span>
+							<a class="more" href="#" data-page="admin/services/dockerman/containers">容器 <span class="arr">→</span></a>
+						</div>
+
+						<div class="docker-normal">
+							<div class="stat-row">
+								<div class="stat"><div class="k">运行 / 总数</div><div class="v">3 <small>/ 5</small></div></div>
+								<div class="stat"><div class="k">镜像</div><div class="v">7</div></div>
+								<div class="stat"><div class="k">网络</div><div class="v">3</div></div>
+								<div class="stat"><div class="k">卷</div><div class="v">0</div></div>
+								<div class="stat"><div class="k">不健康</div><div class="v warn">1</div></div>
+							</div>
+
+							<table class="table docker-table">
+								<caption class="sr">最近的容器</caption>
+								<thead>
+									<tr>
+										<th scope="col" class="w-c-name">容器</th>
+										<th scope="col" class="w-c-image">镜像</th>
+										<th scope="col" class="w-c-state">状态</th>
+									</tr>
+								</thead>
+								<tbody>
+									<tr>
+										<td class="mono">qz-dash-test</td>
+										<td class="mono">qz-test:local</td>
+										<td><span class="state"><i class="dot ok" aria-hidden="true"></i><b>运行中</b> 16 分钟</span></td>
+									</tr>
+									<tr>
+										<td class="mono">nextcloud</td>
+										<td class="mono">nextcloud:latest</td>
+										<td><span class="state"><i class="dot warn" aria-hidden="true"></i><b>运行中</b> 2 小时 · 不健康</span></td>
+									</tr>
+								</tbody>
+							</table>
+						</div>
+
+						<div class="docker-empty">
+							<div class="empty-block">
+								<div class="t">没有容器</div>
+								<p>引擎已就绪，但还没有容器或镜像。可在 Docker 页面创建、导入或拉取容器。</p>
+								<a class="more" href="#" data-page="admin/services/dockerman/containers">打开 Docker →</a>
+							</div>
+						</div>
+
+						<div class="table-foot docker-foot">
+							<span>根目录 <span class="mono">/opt/docker</span></span>
+							<span class="right">6 CPU · 3.8 GB 内存 · 3 网络 · 0 卷</span>
+						</div>
+					</section>
+
+					<!-- 电池（条件卡：有电池才渲染） -->
+					<section class="panel p-battery" id="battery" aria-labelledby="h-battery">
+						<div class="panel-head">
+							<h2 class="panel-title" id="h-battery">电池</h2>
+							<span class="chip"><i class="dot ok"></i>充电中</span>
+							<span class="panel-note">充电器在线</span>
+						</div>
+						<div class="batt-body">
+							<div class="batt-main">
+								<div class="batt-glyph">
+									<div class="batt-shell"><div class="batt-level" style="width:82%"></div></div>
+									<div class="batt-tip" aria-hidden="true"></div>
+								</div>
+								<div class="batt-readout">
+									<span class="batt-pct">82</span><span class="batt-pct-u">%</span>
+								</div>
+							</div>
+							<div class="batt-stats">
+								<div class="batt-stat"><div class="k">电压</div><div class="v">3.98 V</div></div>
+								<div class="batt-stat"><div class="k">能量</div><div class="v">21.2 / 25.9 Wh</div></div>
+								<div class="batt-stat"><div class="k">化学</div><div class="v">Li-ion</div></div>
+								<div class="batt-stat"><div class="k">厂商</div><div class="v">Ariaboard</div></div>
+							</div>
+						</div>
+					</section>
+				</div>
+
+				<footer class="pagefoot">
+					<span>QuartzWrt 1.0.0</span><span class="dimmer">·</span>
+					<span>ImmortalWrt 25.12</span><span class="dimmer">·</span>
+					<span>Linux <span class="mono">6.6.94</span></span>
+					<span class="right">数据源 quartz-daemon · <span class="mono">/var/run/quartz/status.json</span> · 快照 2 秒前 · 采集 12ms</span>
+				</footer>
+			</div>
+
+			<!-- ================= 采集器停止（页级错误态） ================= -->
+			<div class="downstate" role="alert">
+				<div class="down-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+				</div>
+				<div>
+					<h2>采集器未运行</h2>
+					<p><code>/var/run/quartz/status.json</code> 不存在 — quartz-daemon 未启动或未安装。页面每 5 秒自动重试，数据恢复后会自动填充。</p>
+					<div class="down-meta"><i class="dot warn" aria-hidden="true"></i>上次尝试 2 秒前 · 下次重试 3 秒后</div>
+					<p class="down-hint">如果刚完成安装，请到 <b>系统 → 启动项</b> 确认 quartz-daemon 已启用，或在 SSH 中运行 <code>/etc/init.d/quartz-daemon start</code>。</p>
+				</div>
+			</div>
+
+			<!-- 骨架：形状与正常布局一致，避免数据到达时跳动 -->
+			<div class="skel-grid" aria-hidden="true">
+				<div class="skel sk-8">
+					<div class="sk-head"></div>
+					<div class="sk-bar" style="width:78%"></div>
+					<div class="sk-bar" style="width:62%"></div>
+					<div class="sk-bar" style="width:70%"></div>
+				</div>
+				<div class="skel sk-4">
+					<div class="sk-head"></div>
+					<div class="sk-bar" style="width:84%"></div>
+					<div class="sk-bar" style="width:66%"></div>
+					<div class="sk-bar" style="width:75%"></div>
+				</div>
+				<div class="skel sk-8">
+					<div class="sk-head"></div>
+					<div class="sk-bar" style="width:88%"></div>
+					<div class="sk-bar" style="width:74%"></div>
+					<div class="sk-bar" style="width:81%"></div>
+				</div>
+				<div class="skel sk-4">
+					<div class="sk-head"></div>
+					<div class="sk-bar" style="width:70%"></div>
+					<div class="sk-bar" style="width:82%"></div>
+					<div class="sk-bar" style="width:58%"></div>
+				</div>
+			</div>
+		</main>
+	</div>
+</div>
+
+<script>
+(function () {
+	'use strict';
+	var root = document.documentElement;
+	var params = new URLSearchParams(location.search);
+	if (params.get('theme') === 'dark')
+		root.setAttribute('data-theme', 'dark');
+
+	/* ---------------- 预览控制：主题 ---------------- */
+	var themeBtns = Array.prototype.slice.call(document.querySelectorAll('[data-theme-btn]'));
+	if (params.get('theme') === 'dark') {
+		themeBtns.forEach(function (btn) {
+			btn.setAttribute('aria-pressed', btn.getAttribute('data-theme-btn') === 'dark' ? 'true' : 'false');
+		});
+	}
+	themeBtns.forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			root.setAttribute('data-theme', btn.getAttribute('data-theme-btn'));
+			themeBtns.forEach(function (b) {
+				b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+			});
+		});
+	});
+
+	/* ---------------- 预览控制：场景 ---------------- */
+	var scene = document.getElementById('scene');
+	var attentionCell = document.querySelector('.status-attention');
+	var sceneNames = ['normal', 'photonicat', 'dockeronly', 'partial', 'minimal', 'empty', 'down'];
+	var queryScene = params.get('scene');
+	if (scene && sceneNames.indexOf(queryScene) >= 0)
+		scene.value = queryScene;
+	function applyScene() {
+		if (!scene)
+			return;
+		var s = scene.value;
+		root.setAttribute('data-scene', s);
+		if (attentionCell) {
+			if (s === 'minimal') {
+				attentionCell.removeAttribute('href');
+				attentionCell.setAttribute('aria-disabled', 'true');
+			} else {
+				attentionCell.setAttribute('href', '#services');
+				attentionCell.removeAttribute('aria-disabled');
+			}
+		}
+		requestAnimationFrame(renderCharts);
+	}
+	if (scene) {
+		scene.addEventListener('change', applyScene);
+		applyScene();
+	}
+
+	/* ---------------- 预览控制：长文本压力测试 ---------------- */
+	var longtext = document.getElementById('longtext');
+	if (longtext) {
+		longtext.addEventListener('change', function () {
+			var on = longtext.checked;
+			root.setAttribute('data-longtext', on ? '1' : '0');
+			Array.prototype.forEach.call(document.querySelectorAll('[data-short]'), function (el) {
+				el.textContent = on ? el.getAttribute('data-long') : el.getAttribute('data-short');
+				if (on)
+					el.setAttribute('title', el.getAttribute('data-long'));
+				else
+					el.removeAttribute('title');
+			});
+		});
+		if (params.get('longtext') === '1') {
+			longtext.checked = true;
+			longtext.dispatchEvent(new Event('change'));
+		}
+	}
+
+	/* ---------------- 移动端导航（主题 chrome 示意） ---------------- */
+	var app = document.getElementById('app');
+	var navToggle = document.getElementById('navToggle');
+	var scrim = document.getElementById('navScrim');
+	function setNav(open) {
+		if (!app || !navToggle)
+			return;
+		app.classList.toggle('nav-open', open);
+		navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+		navToggle.setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+	}
+	if (navToggle)
+		navToggle.addEventListener('click', function () {
+			setNav(!app.classList.contains('nav-open'));
+		});
+	if (scrim)
+		scrim.addEventListener('click', function () { setNav(false); });
+	document.addEventListener('keydown', function (e) {
+		if (e.key === 'Escape')
+			setNav(false);
+	});
+	Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (item) {
+		item.addEventListener('click', function () { setNav(false); });
+	});
+
+	/* ---------------- 地址打码 / 展开（纯前端，不取数） ---------------- */
+	Array.prototype.forEach.call(document.querySelectorAll('.ip'), function (btn) {
+		btn.addEventListener('click', function () {
+			var open = btn.getAttribute('aria-expanded') === 'true';
+			btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+			btn.textContent = open ? btn.getAttribute('data-masked') : btn.getAttribute('data-full');
+			btn.setAttribute('title', open ? '点击展开完整地址' : '点击收起地址');
+		});
+	});
+
+	/* ---------------- 示意深链：只提示目标，不导航 ---------------- */
+	var tag = document.querySelector('.demo-tag');
+	var tagText = tag ? tag.textContent : '';
+	var tagTimer = null;
+	Array.prototype.forEach.call(document.querySelectorAll('a[data-page]'), function (a) {
+		a.addEventListener('click', function (e) {
+			e.preventDefault();
+			if (!tag)
+				return;
+			tag.textContent = '示意链接 · ' + a.getAttribute('data-page');
+			clearTimeout(tagTimer);
+			tagTimer = setTimeout(function () { tag.textContent = tagText; }, 1800);
+		});
+	});
+
+	/* ---------------- 曲线（零图表库，内联 SVG） ---------------- */
+	function fmtRate(bps) {
+		var bits = (bps || 0) * 8;
+		if (bits < 1e6)
+			return (bits / 1e3).toFixed(bits < 1e4 ? 1 : 0) + ' Kbps';
+		var mbps = bits / 1e6;
+		return (mbps >= 100 ? mbps.toFixed(0) : mbps.toFixed(1)) + ' Mbps';
+	}
+
+	/* 与契约同口径的示意序列：末点落在当前速率，形状仅用于评审 */
+	function genSeries(base, phase) {
+		var out = [];
+		for (var i = 0; i < 60; i++) {
+			var w = Math.sin(i / 6.3 + phase) * 0.18 + Math.sin(i / 2.9 + phase * 1.7) * 0.06;
+			var burst = (i > 40 && i < 48) ? 0.22 : 0;
+			out.push(Math.max(base * 0.12, base * (0.98 + w + burst)));
+		}
+		out[out.length - 1] = base;
+		return out;
+	}
+	var rx = genSeries(1312000, 0.4);
+	var tx = genSeries(343000, 1.9);
+
+	function ema(arr) {
+		var out = [arr[0]];
+		var prev = arr[0];
+		for (var i = 1; i < arr.length; i++) {
+			prev = prev + 0.3 * (arr[i] - prev);
+			out.push(prev);
+		}
+		return out;
+	}
+	function sample(arr, n) {
+		if (arr.length <= n)
+			return arr.slice();
+		var out = [];
+		var step = (arr.length - 1) / (n - 1);
+		for (var i = 0; i < n; i++)
+			out.push(arr[Math.round(i * step)]);
+		return out;
+	}
+	function smooth(arr) {
+		return sample(ema(arr), 30);
+	}
+
+	function catmullPath(pts) {
+		var d = 'M' + pts[0].x.toFixed(1) + ',' + pts[0].y.toFixed(1);
+		for (var i = 0; i < pts.length - 1; i++) {
+			var p0 = pts[i - 1] || pts[i];
+			var p1 = pts[i];
+			var p2 = pts[i + 1];
+			var p3 = pts[i + 2] || p2;
+			d += ' C' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ',' + (p1.y + (p2.y - p0.y) / 6).toFixed(1)
+				+ ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ',' + (p2.y - (p3.y - p1.y) / 6).toFixed(1)
+				+ ' ' + p2.x.toFixed(1) + ',' + p2.y.toFixed(1);
+		}
+		return d;
+	}
+
+	function renderTraffic() {
+		var el = document.getElementById('trafficChart');
+		if (!el || !el.clientWidth)
+			return;
+		var w = Math.max(240, Math.floor(el.clientWidth));
+		var h = Math.max(96, Math.floor(el.clientHeight) || 96);
+		var pad = { l: 74, r: 8, t: 8, b: 18 };
+		var pw = w - pad.l - pad.r;
+		var ph = h - pad.t - pad.b;
+		var max = Math.max.apply(null, rx.concat(tx)) * 1.12;
+		var sr = smooth(rx);
+		var st = smooth(tx);
+		var n = sr.length;
+		function x(i) { return pad.l + (i / (n - 1)) * pw; }
+		function y(v) { return pad.t + ph - (v / max) * ph; }
+		function pts(arr) {
+			var out = [];
+			for (var i = 0; i < arr.length; i++)
+				out.push({ x: x(i), y: y(arr[i]) });
+			return out;
+		}
+		var pr = pts(sr);
+		var pt = pts(st);
+		var grid = '';
+		for (var g = 0; g <= 2; g++) {
+			var yy = pad.t + ph - (g / 2) * ph;
+			grid += '<line x1="' + pad.l + '" y1="' + yy.toFixed(1) + '" x2="' + (w - pad.r) + '" y2="' + yy.toFixed(1) + '" stroke="var(--qz-border)" stroke-width="1"/>';
+			grid += '<text x="' + (pad.l - 7) + '" y="' + (yy + 3).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--qz-text-2)" font-family="var(--qz-font-mono)">' + (g === 0 ? '0' : fmtRate(max * (g / 2))) + '</text>';
+		}
+		var xlabels = '';
+		[
+			{ x: pad.l, t: '2 分钟前', a: 'start' },
+			{ x: pad.l + pw / 2, t: '1 分钟前', a: 'middle' },
+			{ x: w - pad.r, t: '现在', a: 'end' }
+		].forEach(function (l) {
+			xlabels += '<text x="' + l.x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="' + l.a + '" font-size="12" fill="var(--qz-text-2)">' + l.t + '</text>';
+		});
+		var last = pr[pr.length - 1];
+		el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true">'
+			+ grid + xlabels
+			+ '<path d="' + catmullPath(pt) + '" fill="none" stroke="var(--qz-text-3)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
+			+ '<path d="' + catmullPath(pr) + '" fill="none" stroke="var(--qz-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+			+ '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.6" fill="var(--qz-accent)"/>'
+			+ '</svg>';
+		var peak = document.getElementById('peak');
+		if (peak)
+			peak.textContent = fmtRate(Math.max.apply(null, rx));
+	}
+
+	var rsrp = [-80, -79, -78, -79, -77, -78, -76, -79, -78, -77, -80, -79, -78, -77, -79, -78, -76, -78, -79, -78, -77, -78, -76, -78];
+
+	function renderSignal() {
+		var el = document.getElementById('signalChart');
+		if (!el || !el.clientWidth)
+			return;
+		var w = Math.max(120, Math.floor(el.clientWidth));
+		var h = 46;
+		var pad = 3;
+		var lo = Math.min.apply(null, rsrp) - 2;
+		var hi = Math.max.apply(null, rsrp) + 2;
+		var span = Math.max(1, hi - lo);
+		function x(i) { return 1 + (i / (rsrp.length - 1)) * (w - 2); }
+		function y(v) { return pad + (1 - (v - lo) / span) * (h - pad * 2); }
+		var pts = [];
+		for (var i = 0; i < rsrp.length; i++)
+			pts.push({ x: x(i), y: y(rsrp[i]) });
+		var last = pts[pts.length - 1];
+		el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true">'
+			+ '<path d="' + catmullPath(pts) + '" fill="none" stroke="var(--qz-ok)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+			+ '<circle cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2.2" fill="var(--qz-ok)"/>'
+			+ '</svg>';
+	}
+
+	function renderCharts() {
+		renderTraffic();
+		renderSignal();
+	}
+	renderCharts();
+	window.addEventListener('resize', renderCharts);
+	if (window.ResizeObserver) {
+		var ro = new ResizeObserver(renderCharts);
+		var tc = document.getElementById('trafficChart');
+		if (tc)
+			ro.observe(tc);
+	}
+})();
+</script>
+</body>
+</html>

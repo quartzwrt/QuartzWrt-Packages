@@ -37,7 +37,7 @@ printf 'app.css %sB gzip（预算 %sB）\n' "$css_gz" "$CSS_BUDGET"
 [ "$js_gz" -le "$JS_BUDGET" ] || { echo "✗ app.js 超出体积预算" >&2; exit 1; }
 [ "$css_gz" -le "$CSS_BUDGET" ] || { echo "✗ app.css 超出体积预算" >&2; exit 1; }
 
-# 壳层 BUILD 常量回写（内容哈希前 8 位）
-HASH=$(sha256sum "$OUT/app.js" | cut -c1-8)
+# 壳层 BUILD 常量回写（JS + CSS 内容哈希前 8 位；只改 CSS 时也要破缓存）
+HASH=$(cat "$OUT/app.js" "$OUT/app.css" | sha256sum | cut -c1-8)
 sed -i "s/^var BUILD = '.*';/var BUILD = '$HASH';/" "$SHELL_JS"
 echo "== 完成：壳层 BUILD → $HASH =="

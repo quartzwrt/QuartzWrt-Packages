@@ -11,6 +11,9 @@
 			"ubus": {
 				"file": [ "list", "read" ],
 				"luci": [ "getUnixtime" ]
+			},
+			"uci": {
+				"luci": [ "read" ]
 			}
 		},
 		"write": {

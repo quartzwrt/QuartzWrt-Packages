@@ -62,7 +62,7 @@ msgstr "最后采集"
 
 # ===== 卡片标题（cards/index.js） =====
 msgid "System"
-msgstr "系统资源"
+msgstr "系统"
 
 msgid "Network"
 msgstr "网络吞吐"
@@ -71,7 +71,7 @@ msgid "Services & cores"
 msgstr "服务与核心"
 
 msgid "Clients"
-msgstr "在线设备"
+msgstr "设备"
 
 # ===== 深链文案 =====
 msgid "Realtime traffic"
@@ -570,3 +570,182 @@ msgstr "未知"
 
 msgid "Battery not present"
 msgstr "未检测到电池"
+
+# ===== 2026-12 重构版新增 =====
+
+msgid "Uplink path"
+msgstr "上行链路"
+
+msgid "WAN"
+msgstr "WAN"
+
+msgid "Attention"
+msgstr "注意"
+
+msgid "No issues"
+msgstr "无异常"
+
+msgid "All services running normally"
+msgstr "所有服务运行正常"
+
+msgid "item needs attention"
+msgstr "项待处理"
+
+msgid "items need attention"
+msgstr "项待处理"
+
+msgid "device online"
+msgstr "台在线"
+
+msgid "devices online"
+msgstr "台在线"
+
+msgid "active"
+msgstr "台活跃"
+
+msgid "Primary uplink"
+msgstr "主用上行"
+
+msgid "Backup uplink"
+msgstr "备用上行"
+
+msgid "Internet"
+msgstr "互联网"
+
+msgid "Internet reachable"
+msgstr "公网可达"
+
+msgid "Internet unreachable"
+msgstr "公网不可达"
+
+msgid "This device"
+msgstr "本机"
+
+msgid "2 min peak"
+msgstr "2 分钟峰值"
+
+msgid "2 min ago"
+msgstr "2 分钟前"
+
+msgid "1 min ago"
+msgstr "1 分钟前"
+
+msgid "now"
+msgstr "现在"
+
+msgid "Last 2 minutes · every 2 seconds · daemon ring buffer"
+msgstr "最近 2 分钟 · 每 2 秒采样 · daemon 环形缓冲"
+
+msgid "Devices & traffic"
+msgstr "设备与流量"
+
+msgid "Recently active"
+msgstr "最近活跃"
+
+msgid "Bandix not enabled"
+msgstr "Bandix 未启用"
+
+msgid "Policies"
+msgstr "策略"
+
+msgid "Schedules"
+msgstr "时段"
+
+msgid "Quotas"
+msgstr "配额"
+
+msgid "Policy"
+msgstr "策略"
+
+msgid "Top 3 share"
+msgstr "前 3 台占"
+
+msgid "Sorted by last seen"
+msgstr "按最近活跃排序"
+
+msgid "View routes"
+msgstr "查看路由表"
+
+msgid "No devices connected yet"
+msgstr "尚无设备接入"
+
+msgid "Devices appear here after joining the LAN or Wi-Fi; per-device traffic requires Bandix."
+msgstr "设备连上 LAN 或 Wi-Fi 后会出现在这里；流量明细需要安装并启用 Bandix。"
+
+msgid "services running"
+msgstr "项运行中"
+
+msgid "Traffic detail disabled"
+msgstr "流量明细未启用"
+
+msgid "No services detected"
+msgstr "未检测到服务"
+
+msgid "modem"
+msgstr "个模组"
+
+msgid "modems"
+msgstr "个模组"
+
+msgid "Hardware & settings"
+msgstr "硬件与设置"
+
+msgid "Band lock"
+msgstr "锁频"
+
+msgid "None"
+msgstr "无"
+
+msgid "No"
+msgstr "否"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "QuartzModem"
+msgstr "QuartzModem"
+
+msgid "Cellular slow lane · 10s"
+msgstr "蜂窝慢车道 · 10 秒"
+
+msgid "IMEI / IMSI / ICCID stay on the QuartzModem page"
+msgstr "敏感信息（IMEI/IMSI/ICCID）仅在 QuartzModem 页面显示"
+
+msgid "The engine is ready, but no containers or images exist yet."
+msgstr "引擎已就绪，但还没有容器或镜像；可在 Docker 页面创建或导入。"
+
+msgid "Docker"
+msgstr "Docker"
+
+msgid "If just installed, check System → Startup and enable quartz-daemon, or run /etc/init.d/quartz-daemon start over SSH."
+msgstr "如果刚完成安装，请到 系统 → 启动项 确认 quartz-daemon 已启用，或在 SSH 中运行 /etc/init.d/quartz-daemon start。"
+
+msgid "Status snapshot unavailable; host information cannot be read."
+msgstr "数据快照不可用，无法读取主机信息。"
+
+msgid "System overview"
+msgstr "系统概览"
+
+msgid "Data source"
+msgstr "数据源"
+
+msgid "Free"
+msgstr "可用"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Storage"
+msgstr "存储"
+
+msgid "1 min load"
+msgstr "1 分钟负载"
+
+msgid "5 min"
+msgstr "5 分钟"
+
+msgid "15 min"
+msgstr "15 分钟"
+
+msgid "Total count"
+msgstr "总数"

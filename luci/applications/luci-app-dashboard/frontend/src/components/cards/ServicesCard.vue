@@ -1,81 +1,147 @@
 <script setup>
-/* 服务与核心卡：关键服务状态 + OpenClash 核心版本 + Bandix 流量监控 + daemon 自诊断
- * （契约 §3.6 + §2；Bandix 行 = WP-8 bridge 链路在展示层的体现，DESIGN §6.3-3） */
+/* 服务与核心：按 payload.services 的实际键渲染（开放映射）。
+ * 已知键固定顺序 + title 兜底；未装键不渲染；running=false 显示 stopped。
+ * 只有 quartz-daemon 时整卡隐藏（由注册表 visible 谓词与 lib/layout.js 保证），
+ * 采集状态留在页面页脚。 */
 import { computed } from 'vue';
-import { Dot, Badge, EmptyState } from '../primitives.js';
+import { Dot } from '../primitives.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
-const svc = computed(() => props.payload.services);
-const meta = computed(() => props.payload);
-const hasAny = computed(() => !!svc.value || (meta.value && meta.value.interval != null));
 
-/* 深链：存在性判定（对应菜单未装则不给链接，DESIGN §6.3-1 不死链） */
+const services = computed(() => props.payload.services || {});
+const modemCount = computed(() => {
+	const c = props.payload.cellular;
+	return (c && c.available === true && Array.isArray(c.modems)) ? c.modems.length : 0;
+});
+
 function pageHref(page) {
-	if (!props.host.hasPage || !props.host.hasPage(page))
-		return null;
+	if (!page || !props.host.hasPage || !props.host.hasPage(page)) return null;
 	return props.host.url ? props.host.url(page) : null;
 }
-const bandixHref = computed(() => pageHref('admin/network/bandix'));
-const tailscaleHref = computed(() => pageHref('admin/vpn/tailscale'));
-const qmodemHref = computed(() => pageHref('admin/modem/qmodem'));
+
+/* 已知键：显示名 / 说明 / 深链；未知键用 title || id 兜底 */
+const KNOWN = ['openclash', 'bandix', 'tailscale', 'qmodem'];
+
+const rows = computed(() => {
+	const p = props.payload;
+	const svc = services.value;
+	const out = [];
+
+	/* Docker 行：Docker 卡可用时作为快捷入口（容器数/不健康） */
+	const d = p.docker;
+	if (d && d.available !== false) {
+		const unhealthy = Array.isArray(d.unhealthy) ? d.unhealthy.length : 0;
+		out.push({
+			id: 'docker', name: 'Docker', running: true,
+			value: d.running + ' / ' + d.total + ' ' + t('running'),
+			note: unhealthy ? unhealthy + ' ' + t('Unhealthy') : '',
+			noteTone: unhealthy ? 'warn' : '',
+			href: '#docker', internal: true
+		});
+	}
+
+	const meta = {
+		openclash: {
+			name: 'OpenClash',
+			value: (s) => s.core || t(s.running ? 'running' : 'stopped'),
+			note: (s) => (s.core_update ? t('Core update available') + ' ' + s.core_update : ''),
+			noteTone: () => 'warn',
+			href: () => pageHref('admin/services/openclash')
+		},
+		bandix: {
+			name: 'Bandix',
+			value: (s) => s.core || t(s.running ? 'running' : 'stopped'),
+			note: () => (props.payload.bandix && props.payload.bandix.available === true ? '' : t('Traffic detail disabled')),
+			noteTone: () => 'warn',
+			href: () => pageHref('admin/network/bandix')
+		},
+		tailscale: {
+			name: 'Tailscale',
+			value: (s) => s.version || t(s.running ? 'running' : 'stopped'),
+			note: (s) => {
+				const parts = [];
+				if (s.peers_online != null) parts.push(s.peers_online + ' ' + t('Peers online'));
+				if (s.backend_state) parts.push(s.backend_state);
+				return parts.join(' · ');
+			},
+			href: () => pageHref('admin/vpn/tailscale')
+		},
+		qmodem: {
+			name: 'QuartzModem',
+			value: (s) => t(s.running ? 'running' : 'stopped'),
+			note: () => {
+				const parts = ['5G 模组'];
+				if (modemCount.value) parts.push(modemCount.value + ' ' + t(modemCount.value === 1 ? 'modem' : 'modems'));
+				return parts.join(' · ');
+			},
+			href: () => pageHref('admin/modem/qmodem')
+		}
+	};
+
+	for (const key of KNOWN) {
+		const s = svc[key];
+		if (!s) continue;
+		const m = meta[key];
+		out.push({
+			id: key,
+			name: m.name,
+			running: !!s.running,
+			value: m.value(s),
+			note: m.note(s),
+			noteTone: m.noteTone ? m.noteTone(s) : '',
+			href: m.href(s)
+		});
+	}
+
+	/* 未知键：显示 title（daemon probes.d 可带）或键名，保持前向兼容 */
+	Object.keys(svc).sort().forEach((key) => {
+		if (KNOWN.indexOf(key) >= 0 || key === 'dockerd') return;
+		const s = svc[key];
+		if (!s) return;
+		out.push({
+			id: key,
+			name: s.title || key,
+			running: !!s.running,
+			value: t(s.running ? 'running' : 'stopped'),
+			note: '',
+			href: pageHref('admin/services/' + key)
+		});
+	});
+	return out;
+});
+
+const runningCount = computed(() => rows.value.filter((r) => r.running).length);
+const countText = computed(() => {
+	const total = rows.value.length;
+	return runningCount.value === total
+		? runningCount.value + ' ' + t('services running')
+		: runningCount.value + ' / ' + total + ' ' + t('running');
+});
 </script>
 
 <template>
-	<EmptyState v-if="!hasAny" :msg="t('Unavailable')" />
-	<div v-else class="qzd-svc">
-		<!-- OpenClash（开放映射键；未装=Not installed，装而未跑=stopped，与 App 口径一致） -->
-		<div>
-			<div class="qzd-svc-name">
-				<Dot :state="svc && svc.openclash ? (svc.openclash.running ? 'ok' : 'err') : ''" />OpenClash
-			</div>
-			<div class="qzd-stat-v qz-mono">
-				{{ svc && svc.openclash ? (svc.openclash.core || (svc.openclash.running ? t('running') : t('stopped'))) : t('Not installed') }}
-			</div>
-			<div v-if="svc && svc.openclash && svc.openclash.core_update" class="qzd-svc-extra">
-				<Badge tone="notice">{{ t('Core update available') }} {{ svc.openclash.core_update }}</Badge>
-			</div>
-		</div>
+	<div class="qzd-card-meta">
+		<span class="qzd-card-note">{{ countText }}</span>
+	</div>
 
-		<!-- Tailscale（WP-10 探针：version/dns_name/backend_state/peers_online extras） -->
-		<div>
-			<div class="qzd-svc-name">
-				<Dot :state="svc && svc.tailscale ? (svc.tailscale.running ? 'ok' : 'err') : ''" />Tailscale
+	<div class="qzd-svc-list">
+		<div v-for="row in rows" :key="row.id" class="qzd-svc-row" :class="'qzd-svc-' + row.id">
+			<div class="qzd-svc-top">
+				<Dot :state="row.running ? 'ok' : 'err'" />
+				<span class="qzd-svc-name">{{ row.name }}</span>
+				<a v-if="row.href" class="qzd-svc-arrow" :href="row.href" :aria-label="t('Details') + ' · ' + row.name">&rarr;</a>
 			</div>
-			<div class="qzd-stat-v qz-mono">
-				{{ svc && svc.tailscale ? (svc.tailscale.version || (svc.tailscale.running ? t('running') : t('stopped'))) : t('Not installed') }}
-				<a v-if="tailscaleHref" class="qzd-svc-link" :href="tailscaleHref">{{ t('Details') }} <span class="qzd-arrow">&rarr;</span></a>
+			<div class="qzd-svc-sub">
+				<span class="qz-mono">{{ row.value }}</span>
+				<span v-if="row.note" :class="row.noteTone === 'warn' ? 'qzd-warn-text' : ''">{{ row.note }}</span>
 			</div>
 		</div>
+		<div v-if="!rows.length" class="qzd-empty">{{ t('No services detected') }}</div>
+	</div>
 
-		<!-- Bandix 流量监控（WP-8 bridge 链路：探针 services.bandix 由 WP-7 投放） -->
-		<div>
-			<div class="qzd-svc-name">
-				<Dot :state="svc && svc.bandix ? (svc.bandix.running ? 'ok' : 'err') : ''" />Bandix
-			</div>
-			<div class="qzd-stat-v qz-mono">
-				{{ svc && svc.bandix ? (svc.bandix.core || t('running')) : t('Not installed') }}
-				<a v-if="bandixHref" class="qzd-svc-link" :href="bandixHref">{{ t('Details') }} <span class="qzd-arrow">&rarr;</span></a>
-			</div>
-		</div>
-
-		<!-- QModem（探针只给运行态；型号/固件/信号在蜂窝卡） -->
-		<div>
-			<div class="qzd-svc-name">
-				<Dot :state="svc && svc.qmodem ? (svc.qmodem.running ? 'ok' : 'err') : ''" />QModem
-			</div>
-			<div class="qzd-stat-v qz-mono">
-				{{ svc && svc.qmodem ? (svc.qmodem.running ? t('running') : t('stopped')) : t('Not installed') }}
-				<a v-if="qmodemHref" class="qzd-svc-link" :href="qmodemHref">{{ t('Details') }} <span class="qzd-arrow">&rarr;</span></a>
-			</div>
-		</div>
-
-		<!-- quartz-daemon 自诊断（契约顶层 interval / collect_ms） -->
-		<div>
-			<div class="qzd-svc-name"><Dot state="ok" />quartz-daemon</div>
-			<div class="qzd-stat-v qz-mono">
-				{{ t('collect') }} {{ meta.interval }}s<template v-if="meta.collect_ms != null"> &middot; {{ t('last') }} {{ meta.collect_ms }}ms</template>
-			</div>
-		</div>
+	<div class="qzd-svc-foot">
+		<Dot state="ok" />quartz-daemon · {{ t('collect') }} {{ payload.interval }}s
+		<template v-if="payload.collect_ms != null"> · {{ t('last') }} {{ payload.collect_ms }}ms</template>
 	</div>
 </template>

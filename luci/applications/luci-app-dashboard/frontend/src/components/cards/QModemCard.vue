@@ -1,14 +1,11 @@
 <script setup>
-/* 蜂窝卡（2026-10-19 设计样板 v2）：
- * 版面分三层 —— 状态头（注册/运营商/制式）、KPI 带（信号/下行/上行/本月用量）、
- * 四栏细节（Radio / Cell & SIM / Connection / Hardware）。
- * 设计口径：首屏回答"信号好不好、跑多快、用了多少"；硬件与小区参数退到第二层，
- * 每栏固定 5–6 行，避免上一版 10 行单列造成的纵向失衡。
- * 数据面 = daemon cellular 慢刷节（契约 §3.9）；敏感信息（IMEI/IMSI/ICCID）不进快照。 */
+/* 蜂窝卡（重构版）：状态头 + 信号 / 服务小区 / 拨号 / 用量与 SIM 四栏 + 硬件设置折叠。
+ * 数据面 = daemon cellular 慢刷节（契约 §3.9）；敏感信息（IMEI/IMSI/ICCID）不进快照。
+ * 前端接替为 luci-app-quartzmodem（路由仍 admin/modem/qmodem，core 仍是 qmodem）。 */
 import { computed } from 'vue';
-import { Dot, KV, EmptyState, Sparkline, ErrorChip, IpValue } from '../primitives.js';
+import { Dot, EmptyState, Sparkline, ErrorChip, IpValue } from '../primitives.js';
 import { fmtRate, fmtBytes, fmtTemp } from '../../lib/format.js';
-/* 运营商图标（仅取官方 logo 的符号部分；商标归各运营商所有，见 assets/operators/README.md） */
+import { PLMN_NAMES } from '../../lib/operators.js';
 import chinaMobileLogo from '../../assets/operators/china-mobile.svg?raw';
 import chinaUnicomLogo from '../../assets/operators/china-unicom.svg?raw';
 import chinaTelecomLogo from '../../assets/operators/china-telecom.svg?raw';
@@ -16,26 +13,18 @@ import chinaTelecomLogo from '../../assets/operators/china-telecom.svg?raw';
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
 
-/* 运营商元数据：PLMN → 名称 / 官方 logo 符号（SVG，构建期随 app.js 内联）。
- * 商标归各运营商所有，仅用于标识当前驻网运营商；未知 PLMN 不渲染图标。 */
-const opMeta = (name, logo) => ({ name, logo });
-const PLMN = {
-	'46000': opMeta('中国移动', chinaMobileLogo), '46002': opMeta('中国移动', chinaMobileLogo),
-	'46004': opMeta('中国移动', chinaMobileLogo), '46007': opMeta('中国移动', chinaMobileLogo),
-	'46008': opMeta('中国移动', chinaMobileLogo),
-	'46001': opMeta('中国联通', chinaUnicomLogo), '46006': opMeta('中国联通', chinaUnicomLogo),
-	'46009': opMeta('中国联通', chinaUnicomLogo),
-	'46003': opMeta('中国电信', chinaTelecomLogo), '46005': opMeta('中国电信', chinaTelecomLogo),
-	'46011': opMeta('中国电信', chinaTelecomLogo)
+const LOGOS = {
+	中国移动: chinaMobileLogo, 中国联通: chinaUnicomLogo, 中国电信: chinaTelecomLogo
 };
-
 const c = computed(() => props.payload.cellular);
 const modems = computed(() => (c.value && Array.isArray(c.value.modems) ? c.value.modems : []));
 const m = computed(() => modems.value[0] || null);
 const sig = computed(() => (m.value && m.value.signal) || null);
 const ci = computed(() => (m.value && m.value.cell_info) || {});
-const cell = computed(() => (m.value && Array.isArray(m.value.serving_cells) && m.value.serving_cells.length
-	? m.value.serving_cells[0] : {}));
+const cells = computed(() => (m.value && Array.isArray(m.value.serving_cells) ? m.value.serving_cells : []));
+/* 服务小区优先 NR（NSA 的辅载波）；没有 NR 时回退第一条 */
+const cell = computed(() => cells.value.find((x) => /NR/i.test(x.rat || '')) || cells.value[0] || {});
+const secondary = computed(() => cells.value.find((x) => x !== cell.value) || null);
 const dial = computed(() => (m.value && m.value.dial) || null);
 const traffic = computed(() => (m.value && m.value.traffic) || null);
 const sim = computed(() => (m.value && m.value.sim) || null);
@@ -58,18 +47,16 @@ const sigSub = computed(() => {
 	return 'RSRQ ' + withUnit(s.rsrq, 'dB') + ' · SINR ' + withUnit(s.sinr, 'dB') + ' · RSSI ' + withUnit(s.rssi, 'dBm');
 });
 
-/* ---- 运营商 / 制式 ---- */
+/* ---- 运营商 ---- */
 const operator = computed(() => {
 	const v = (m.value && m.value.operator) || (sim.value && sim.value.isp) || '';
 	if (!v) return null;
-	const meta = PLMN[v];
-	return meta
-		? { plmn: v, name: meta.name, logo: meta.logo, text: v + ' · ' + meta.name }
-		: { plmn: v, name: v, logo: '', text: v };
+	const name = PLMN_NAMES[v];
+	return { plmn: v, name: name || v, logo: name ? LOGOS[name] : '' };
 });
-const operatorText = computed(() => (operator.value ? operator.value.text : '—'));
+const operatorText = computed(() => (operator.value ? operator.value.name : '—'));
 
-/* ---- KPI：速率 / 用量 ---- */
+/* ---- 速率 / 用量 ---- */
 const dialIpv4 = computed(() => {
 	if (dial.value && dial.value.ipv4) return dial.value.ipv4;
 	const wan = props.payload.net && props.payload.net.wan;
@@ -86,7 +73,11 @@ const usbSpeedText = computed(() => {
 	return ver + mm.usb_speed_mbps + ' Mbps';
 });
 const usage = computed(() => (traffic.value && traffic.value.available
-	? { rx: fmtBytes(traffic.value.rx_bytes), tx: fmtBytes(traffic.value.tx_bytes) }
+	? {
+		total: fmtBytes((traffic.value.rx_bytes || 0) + (traffic.value.tx_bytes || 0)),
+		rx: fmtBytes(traffic.value.rx_bytes || 0),
+		tx: fmtBytes(traffic.value.tx_bytes || 0)
+	}
 	: null));
 const resetText = computed(() => {
 	const r = traffic.value && traffic.value.reset;
@@ -98,7 +89,28 @@ const resetText = computed(() => {
 	return r.type + ' · ' + time;
 });
 
-/* ---- 细节栏 ---- */
+/* ---- 服务小区 ---- */
+const bandText = computed(() => {
+	if (cell.value.band) return cell.value.band;
+	const b = ci.value.band;
+	if (!b) return '—';
+	return /NR/i.test((m.value && m.value.network_mode) || '') ? 'n' + b : 'B' + b;
+});
+const bwValue = computed(() => cell.value.dl_bandwidth || ci.value.dl_bandwidth || '');
+const pciText = computed(() => cell.value.pci || ci.value.pci || '—');
+const arfcnText = computed(() => cell.value.channel || ci.value.arfcn || '—');
+const scsText = computed(() => {
+	const v = cell.value.scs || ci.value.scs;
+	return v ? v + ' kHz' : '—';
+});
+const roleText = computed(() => cell.value.role || 'PCC');
+const secondaryText = computed(() => {
+	const s = secondary.value;
+	if (!s) return '';
+	return [s.rat, s.band, 'PCI ' + (s.pci || '—'), (s.dl_bandwidth ? s.dl_bandwidth + ' MHz' : '')].filter(Boolean).join(' · ');
+});
+
+/* ---- 细节 ---- */
 const cqiText = computed(() => {
 	const ul = m.value && m.value.cqi_ul != null ? m.value.cqi_ul : '—';
 	const dl = m.value && m.value.cqi_dl != null ? m.value.cqi_dl : '—';
@@ -109,142 +121,109 @@ const ambrText = computed(() => {
 	const dl = m.value && m.value.ambr_dl != null ? m.value.ambr_dl : '—';
 	return ul + ' / ' + dl + ' Mbps';
 });
-const voltageText = computed(() => (m.value && m.value.voltage_mv ? m.value.voltage_mv + ' mV' : '—'));
+const voltageText = computed(() => {
+	const mv = Number(m.value && m.value.voltage_mv);
+	return Number.isFinite(mv) && mv > 0 ? (mv / 1000).toFixed(2) + ' V' : '—';
+});
 const vendorText = computed(() => {
 	const v = (m.value && m.value.vendor) || '';
 	return v ? v.charAt(0).toUpperCase() + v.slice(1) : '—';
 });
-const cellPick = (a, b) => ci.value[a] || cell.value[b] || '—';
+const cellPick = (a, b) => ci.value[a] || (cell.value && cell.value[b]) || '—';
 const mccMnc = computed(() => (ci.value.mcc ? ci.value.mcc + ' / ' + (ci.value.mnc || '—') : '—'));
 const swText = computed(() => (sim.value ? (sim.value.switchable ? t('Yes') : t('No')) : '—'));
-const bandText = computed(() => {
-	if (cell.value.band) return cell.value.band;
-	const b = ci.value.band;
-	if (!b) return '—';
-	return /NR/i.test(m.value && m.value.network_mode ? m.value.network_mode : '') ? 'n' + b : 'B' + b;
-});
-const bandShort = computed(() => (bandText.value === '—' ? '—' : bandText.value.replace(/^NR\s+/i, '')));
-const pciText = computed(() => cellPick('pci', 'pci'));
-const arfcnText = computed(() => cellPick('arfcn', 'channel'));
-const bwText = computed(() => cellPick('ul_bandwidth', 'ul_bandwidth') + ' / ' + cellPick('dl_bandwidth', 'dl_bandwidth') + ' MHz');
-const scsText = computed(() => {
-	const v = cellPick('scs', 'scs');
-	return v === '—' ? v : v + ' kHz';
+const lockText = computed(() => {
+	const v = settings.value.lockband;
+	if (Array.isArray(v)) return v.length ? v.join(', ') : t('None');
+	return v || t('None');
 });
 </script>
 
 <template>
 	<template v-if="c && m">
-		<!-- 状态头：注册态 / 运营商 / 制式；右侧只留模组名 -->
-		<div class="qzd-c2-head">
-			<span class="qzd-c2-status">
-				<Dot :state="m.registered ? 'ok' : 'err'" />
-				{{ m.registered ? t('Registered') : t('Not registered') }}
+		<div class="qzd-card-meta">
+			<span class="qzd-chip" :class="m.registered ? 'qzd-chip-ok' : 'qzd-chip-err'">
+				<Dot :state="m.registered ? 'ok' : 'err'" />{{ t(m.registered ? 'Registered' : 'Not registered') }}
 			</span>
-			<span class="qzd-c2-op">
-				<span v-if="operator && operator.logo" class="qzd-c2-oplogo" :title="operator.name"
-					v-html="operator.logo"></span>
-				{{ operatorText }}
+			<span v-if="operator" class="qzd-op">
+				<span v-if="operator.logo" class="qzd-op-logo" :title="operator.name" v-html="operator.logo"></span>
+				<span>{{ operatorText }}</span><span class="qz-mono">{{ operator.plmn }}</span>
 			</span>
-			<span v-if="m.network_mode" class="qzd-c2-chip">{{ m.network_mode }}</span>
-			<span v-if="m.network_type" class="qzd-c2-chip qzd-muted">{{ m.network_type }}</span>
-			<span class="qzd-c2-meta">{{ m.model }}</span>
+			<span v-if="m.network_mode" class="qzd-chip">{{ m.network_mode }}</span>
+			<span v-if="m.network_type" class="qzd-chip qzd-muted">{{ m.network_type }}</span>
 		</div>
 
-		<!-- KPI 带：信号（含放大的 RSRP 曲线）/ 上下行 / 本月用量 / 服务小区 -->
-		<div class="qzd-c2-kpis">
-			<div class="qzd-c2-kpi qzd-c2-kpi-signal">
-				<div class="qzd-c2-k">
-					<span>{{ t('Signal') }}</span>
-					<span class="qzd-meter" :class="tone">
-						<i v-for="n in 5" :key="n" :class="{ on: n <= bars }"></i>
-					</span>
+		<div class="qzd-cell-grid">
+			<div class="qzd-cell-block">
+				<div class="qzd-cell-label">{{ t('Signal') }}</div>
+				<div class="qzd-sig-quality">
+					<Dot :state="tone" />{{ qualityText }}
+					<span class="qzd-meter" :class="tone" aria-hidden="true"><i v-for="n in 5" :key="n" :class="{ on: n <= bars }"></i></span>
 				</div>
-				<div class="qzd-c2-signalbody">
-					<div class="qzd-c2-v">
-						<span class="qzd-c2-big qz-mono">{{ sig && sig.rsrp != null ? sig.rsrp : '—' }}</span>
-						<small>dBm</small>
-						<span class="qzd-c2-qual" :class="tone">{{ qualityText }}</span>
-					</div>
-					<Sparkline v-if="series" :values="series" fill axis :height="46" class="qzd-c2-chart" />
-				</div>
-				<div class="qzd-c2-sub qz-mono">{{ sigSub }}</div>
+				<div class="qzd-sig-v">{{ sig && sig.rsrp != null ? sig.rsrp : '—' }}<small>dBm</small></div>
+				<div class="qzd-sig-sub">{{ sigSub }}</div>
+				<Sparkline v-if="series" :values="series" fill :height="46" class="qzd-sig-chart" />
 			</div>
-			<div class="qzd-c2-kpi qzd-c2-kpi-rate">
-				<div class="qzd-c2-k">{{ t('Rate') }}</div>
-				<div class="qzd-c2-ratepair">
-					<div>
-						<div class="k">{{ t('Downlink') }}</div>
-						<div class="v qzd-down">{{ rxText }}</div>
-					</div>
-					<div>
-						<div class="k">{{ t('Uplink') }}</div>
-						<div class="v">{{ txText }}</div>
-					</div>
-				</div>
-				<div class="qzd-c2-sub">{{ dial && dial.running ? t('WAN traffic') : t('Not connected') }}</div>
+
+			<div class="qzd-cell-block">
+				<div class="qzd-cell-label">{{ t('Serving cell') }}</div>
+				<div class="qzd-cell-big">{{ bandText }}<small v-if="bwValue">{{ bwValue }} MHz</small></div>
+				<div class="qzd-cell-line">{{ roleText }} · PCI <span class="qz-mono">{{ pciText }}</span> · ARFCN <span class="qz-mono">{{ arfcnText }}</span></div>
+				<div class="qzd-cell-line">SCS <span class="qz-mono">{{ scsText }}</span><template v-if="cell.rat"> · {{ cell.rat }}</template></div>
+				<div v-if="secondaryText" class="qzd-cell-sep"></div>
+				<div v-if="secondaryText" class="qzd-cell-line">{{ secondaryText }}</div>
 			</div>
-			<div class="qzd-c2-kpi">
-				<div class="qzd-c2-k">{{ t('This month') }}</div>
+
+			<div class="qzd-cell-block">
+				<div class="qzd-cell-label">{{ t('Dial') }}</div>
+				<div class="qzd-sig-quality"><Dot :state="dial && dial.running ? 'ok' : 'warn'" />{{ t(dial && dial.running ? 'Connected' : 'Disconnected') }}</div>
+				<div class="qzd-cell-big">{{ rxText }}<small>&darr;</small></div>
+				<div class="qzd-cell-line">
+					<IpValue v-if="dialIpv4" :value="dialIpv4" :show-label="t('Click to reveal')" :hide-label="t('Click to hide')" />
+					<span v-else>—</span>
+					· {{ t('Uplink') }} <span class="qz-mono">{{ txText }}</span>
+				</div>
+				<div class="qzd-cell-line">{{ usbModeText }}<template v-if="settings.prefer"> · {{ t('Preference') }} {{ settings.prefer }}</template></div>
+			</div>
+
+			<div class="qzd-cell-block">
+				<div class="qzd-cell-label">{{ t('This month') }}</div>
 				<template v-if="usage">
-					<div class="qzd-c2-v"><span>{{ usage.rx }}</span><small>&darr;</small></div>
-					<div class="qzd-c2-sub">{{ usage.tx }} &uarr; &middot; {{ resetText }}</div>
+					<div class="qzd-cell-big">{{ usage.total }}</div>
+					<div class="qzd-cell-line">&darr; {{ usage.rx }} · &uarr; {{ usage.tx }}</div>
+					<div class="qzd-cell-line">{{ resetText }}</div>
 				</template>
-				<div v-else class="qzd-c2-v qzd-muted">{{ t('Not supported') }}</div>
-			</div>
-			<div class="qzd-c2-kpi qzd-c2-kpi-cell">
-				<div class="qzd-c2-k">{{ t('Serving cell') }}</div>
-				<div class="qzd-c2-v"><span class="qzd-c2-cellband">{{ bandShort }}</span></div>
-				<div class="qzd-c2-sub qz-mono">PCI {{ pciText }} &middot; ARFCN {{ arfcnText }}</div>
+				<div v-else class="qzd-cell-big qzd-muted">{{ t('Not supported') }}</div>
+				<div v-if="sim" class="qzd-cell-sep"></div>
+				<div v-if="sim" class="qzd-cell-line">SIM {{ sim.status || '—' }} · {{ t('slot') }} <span class="qz-mono">{{ sim.slot || '—' }}</span> · {{ t(swText === t('Yes') ? 'Switchable' : 'Not supported') }}</div>
+				<div v-if="m.temp_c != null" class="qzd-cell-line">{{ t('Temperature') }} <span class="qz-mono">{{ fmtTemp(m.temp_c) }}</span></div>
 			</div>
 		</div>
 
-		<!-- 细节四栏：每栏 5–6 行，信息层级低于 KPI 带 -->
-		<div class="qzd-cols4 qzd-c2-cols">
-			<div>
-				<div class="qzd-sublabel">{{ t('Radio') }}</div>
-				<KV :k="t('Band')" :v="bandText" />
-				<KV :k="t('ARFCN')" :v="cellPick('arfcn', 'channel')" />
-				<KV :k="t('PCI')" :v="cellPick('pci', 'pci')" />
-				<KV :k="t('UL / DL BW')" :v="bwText" />
-				<KV :k="t('SCS')" :v="scsText" />
-				<KV :k="t('Duplex')" :v="cellPick('duplex', 'duplex')" />
+		<details class="qzd-cell-more">
+			<summary>{{ t('Hardware & settings') }}<span class="qzd-chev" aria-hidden="true"></span></summary>
+			<div class="qzd-kv4">
+				<div><div class="k">{{ t('Manufacturer') }}</div><div class="v">{{ vendorText }} {{ m.model || '' }}</div></div>
+				<div><div class="k">{{ t('Revision') }}</div><div class="v">{{ m.firmware || '—' }}</div></div>
+				<div><div class="k">{{ t('AT Port') }}</div><div class="v">{{ m.at_port || '—' }}</div></div>
+				<div><div class="k">{{ t('Voltage') }}</div><div class="v">{{ voltageText }}</div></div>
+				<div><div class="k">{{ t('Network Type') }}</div><div class="v">{{ m.network_type || '—' }}</div></div>
+				<div><div class="k">{{ t('Duplex') }}</div><div class="v">{{ cellPick('duplex', 'duplex') }}</div></div>
+				<div><div class="k">{{ t('MCC / MNC') }}</div><div class="v">{{ mccMnc }}</div></div>
+				<div><div class="k">{{ t('TAC') }}</div><div class="v">{{ cellPick('tac', 'tac') }}</div></div>
+				<div><div class="k">{{ t('Cell ID') }}</div><div class="v">{{ cellPick('cell_id', 'cell_id') }}</div></div>
+				<div><div class="k">{{ t('CQI UL / DL') }}</div><div class="v">{{ cqiText }}</div></div>
+				<div><div class="k">{{ t('AMBR UL / DL') }}</div><div class="v">{{ ambrText }}</div></div>
+				<div><div class="k">{{ t('USB speed') }}</div><div class="v">{{ usbSpeedText }}</div></div>
+				<div><div class="k">{{ t('Preference') }}</div><div class="v">{{ settings.prefer || '—' }}</div></div>
+				<div><div class="k">{{ t('Band lock') }}</div><div class="v">{{ lockText }}</div></div>
 			</div>
-			<div>
-				<div class="qzd-sublabel">{{ t('Cell & SIM') }}</div>
-				<KV :k="t('MCC / MNC')" :v="mccMnc" />
-				<KV :k="t('TAC')" :v="cellPick('tac', 'tac')" />
-				<KV :k="t('Cell ID')" :v="cellPick('cell_id', 'cell_id')" />
-				<KV :k="t('SIM Status')" :v="sim && sim.status ? sim.status : '—'" />
-				<KV :k="t('SIM Slot')" :v="sim && sim.slot ? sim.slot : '—'" />
-				<KV :k="t('Switchable')" :v="swText" />
-			</div>
-			<div>
-				<div class="qzd-sublabel">{{ t('Connection') }}</div>
-				<KV :k="t('IPv4')">
-					<IpValue :value="dialIpv4" :show-label="t('Click to reveal')" :hide-label="t('Click to hide')" />
-				</KV>
-				<KV :k="t('CQI UL / DL')" :v="cqiText" />
-				<KV :k="t('AMBR UL / DL')" :v="ambrText" />
-				<KV :k="t('USB mode')" :v="usbModeText" />
-				<KV :k="t('USB speed')" :v="usbSpeedText" />
-				<KV :k="t('Preference')" :v="settings.prefer || '—'" />
-			</div>
-			<div>
-				<div class="qzd-sublabel">{{ t('Hardware') }}</div>
-				<KV :k="t('Manufacturer')" :v="vendorText" />
-				<KV :k="t('Revision')" :v="m.firmware || '—'" />
-				<KV :k="t('AT Port')" :v="m.at_port || '—'" />
-				<KV :k="t('Voltage')" :v="voltageText" />
-				<KV :k="t('Temperature')" :v="fmtTemp(m.temp_c)" />
-				<KV :k="t('Connect Status')" :v="m.connect_status || (dial && dial.running ? t('Connected') : '—')" />
-			</div>
-		</div>
+		</details>
 
 		<ErrorChip v-if="c.errors && c.errors.length" :msg="c.errors.join('; ')" />
-		<div class="qzd-c2-foot">
-			<span>{{ t('IMEI / IMSI / ICCID stay on the QModem page') }}</span>
-			<span class="qzd-muted">{{ t('QModem slow lane · 10s') }}</span>
+		<div class="qzd-cell-foot">
+			<span>{{ t('IMEI / IMSI / ICCID stay on the QuartzModem page') }}</span>
+			<span class="qzd-muted">{{ t('Cellular slow lane · 10s') }}</span>
 		</div>
 	</template>
 	<EmptyState v-else :msg="t('No cellular modem')" />

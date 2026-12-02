@@ -1,9 +1,9 @@
 # luci-app-dashboard 设计规范（讨论稿）
 
-**版本**: v1.3（**定案，W3.1–W3.8 已落地并在固件内验收**）
-**日期**: 2026-10-12（v1.3：2026-10-14）
+**版本**: v2.1（**重构版已落地并在 NL68K 真机验收**）
+**日期**: 2026-12-02
 **状态**: 六项决策用户拍板（§10）；契约冻结 [`AGGREGATE-API.md`](AGGREGATE-API.md)；**固件内验收通过**（QEMU 真启动，证据 `dev/shots/vm/`）；**W3.8 R1 用户实测反馈轮**（只读页操作条抑制 + 中文命名去撞名，证据 `dev/shots/vm-r1/`）。
-历史：v0.2 扩展模型与联动 → v0.3 设计预览页 → v0.4 布局配对 → v1.0 定案 → v1.1 W3.2–W3.4 → v1.2 固件集成验收（W3.5/W3.6）+ 打包坑位 → v1.3 W3.8 R1 反馈轮。
+历史：v0.2 扩展模型与联动 → v0.3 设计预览页 → v0.4 布局配对 → v1.0 定案 → v1.1 W3.2–W3.4 → v1.2 固件集成验收（W3.5/W3.6）+ 打包坑位 → v1.3 W3.8 R1 反馈轮 → **v2.0 2026-12-02 重构版落地（同排等高 / 服务开放映射 / QModem→QuartzModem）**。
 **依据**: TDD §3.3 / §8（`QuartzWrt-Builder/docs/TDD.md`，两副本同步）；WP-2 `luci-theme-quartz/docs/DESIGN.md`（token / 层序 / 容器约定）；
 **跨 WP**: §3 聚合契约冻结后为 **WP-4（`quartz-daemon`）的实现依据**；WP-3 开发不阻塞于 WP-4（mock 先行，见 §8）。
 
@@ -180,7 +180,7 @@ quartz-daemon (WP-4)                    浏览器（登录会话）
 
 - 禁渐变/发光/装饰性动画；过渡仅颜色 200ms；按压 = opacity .8。
 - 彩色只用于文字高亮/状态色：状态圆点（ok/warn/err）+ 等宽数值；**不做彩色背景块**。
-- 技术数值（IP/MAC/速率/负载）一律 `--qz-font-mono`；Hero hostname 用衬线（品牌时刻，与登录页一致）。
+- 技术数值（IP/MAC/速率/负载）一律 `--qz-font-mono`；Hero hostname 用衬线（品牌时刻，与登录页一致）——**v2.1 起页眉主机名改用 MiSans（`--qz-font-sans`），衬线仅保留登录页/品牌件**。
 - sparkline：手写 inline SVG（`<path>`，≤60 点，stroke 1.6/1.8 与图标一致），**零图表库**、无动画。平滑口径（IA v2 R3）：**EMA(α=0.3) → 等距降采样（~13 点）→ Catmull-Rom 转三次贝塞尔 → round linecap/linejoin**；负值序列（蜂窝 RSRP）按 min/max + 15% 边距归一，不能按 0..max（否则曲线贴顶、面积铺满）。单序列（RSRP 历史）用 `values` 入口 + 可选淡色面积。
 - 数值刷新不做跳动/滚动动画；异常状态（daemon 未运行、节不可用）用主题的告警样式，不用红色铺底。
 - 空态/降级态是设计的一部分（§2.2 四态在 preview 页可切换评审）。
@@ -446,3 +446,14 @@ W3.1–W3.5、W3.7 全程可在 WP-4 缺位下推进（mock 先行）。
 *v1.11 2026-10-19 —— **蜂窝卡 v4 收尾（用户：只要补右下留白，不要拉长；y 轴要数值；要真 logo；n78 字体）**：①RSRP 曲线改为**信号格右下角 170×46**（不拉满整行），左侧读数，正好补右下空白；②`Sparkline` 新增 `axis`/`axisFormat`/`height`：网络卡显示速率 y 轴（顶部/中点/0，Kbps/Mbps），蜂窝卡显示 RSRP y 轴（dBm 数值），标签用独立 HTML 列（避免 SVG 横向压扁文字）；③运营商图标改为**官方 logo 符号**（移动菱形/联通中国结/电信 e；`?raw` 内联，仅符号不带文字商标，见 `assets/operators/README.md`）；④服务小区频段号改 `qzd-c2-cellband`（等宽、19px、字重 500），不再是 KPI 大数字的粗体；⑤真机热部署，Bundle 36.2KB gzip / CSS 3.7KB gzip。*
 *v1.12 2026-10-19 —— **v4 两处真机修正**：①联通图标右侧缺块——裁剪 viewBox 从 330 宽扩到 **393×295**，中国结右瓣完整；图标容器改为**固定 20px 高、宽度随 logo 比例自适应**（移动 20px / 联通 26.6px / 电信 20.6px）；②RSRQ/SINR/RSSI 回到**同一行通栏**（放在读数+曲线行下方，占满信号格宽度），不再拆两行；证据 `fnet-20261019-cell-v4-{dark,light}.png` / `live-cellular-v4.png` / `operator-logos.png` 已用最终版覆盖。*
 *v1.13 2026-10-28 —— **VM 联调缺陷修复**：①服务卡 OpenClash 状态与 App 口径对齐——装而未跑显示 `stopped`、未装显示 `Not installed`，不再一律 `Unavailable`；②`menu.d/zz-quartz-docker.json` 增加 dockerman 依赖（ACL + `/etc/init.d/dockerd` + `/usr/bin/dockerd` + uci `dockerd`），修复非 docker 镜像 Services → Docker 菜单 404；x86 VM 上以“有/无 dockerman 前置条件”双向往返验证菜单显隐，服务卡文案同步复验。*
+
+*v2.0 2026-12-02 —— **Dashboard 重构版落地（用户：同排卡片等高/间距统一、不同软件包/服务适配、QModem→QuartzModem）**：
+  1. **信息架构**：页眉（MiSans 主机名 + 在线/运行时间/新鲜度；v2.1 由衬线改回）→ 状态条（上行 / 蜂窝 / 设备 / 注意，缺蜂窝自动 3 列）→ 上行链路（Internet→WAN→本机→LAN 路径 + 主/备蜂窝分支 + 2 分钟吞吐）→ 蜂窝（信号 / 服务小区 / 拨号 / 用量与 SIM 四栏 + 硬件设置折叠）→ 设备与流量（clients 摘要 + bandix 表；缺 bandix 回退 clients 表）→ 服务与核心（按 services 开放映射动态渲染）→ Docker / 电池（条件卡）。
+  2. **组件**：新增 `Masthead.vue` / `StatusStrip.vue` / `UplinkCard.vue` / `DevicesCard.vue`；`ServicesCard.vue` 改为开放映射（已知键固定顺序 + `title` 兜底、未装键不渲染、只有 quartz-daemon 时整卡隐藏）；`QModemCard.vue` 四栏 + **QuartzModem** 命名；`SystemCard` / `DockerCard` / `BatteryCard` 重排；删除 `Hero` / `NetworkCard` / `BandixCard` / `ClientsCard` / `TailscaleCard` 旧卡；新增 `lib/layout.js`（条件卡/span）与 `lib/operators.js`（PLMN 名称）。
+  3. **等高与间距**：栅格 `align-items:stretch` + 卡片 flex 列 + 脚注 `margin-top:auto`，同排严格等高；面板 padding/标题下间距/栅格 gap 统一。
+  4. **条件 span**：无 services 或 Docker → Devices 12；无 Docker → Services/Battery 12；无 Battery → Docker 12；System 在无 Battery 的 1199/899 断点独占整行；单列顺序 上行→蜂窝→设备→系统→电池→Docker→服务。
+  5. **QuartzModem**：可见名统一 **QuartzModem**（侧栏菜单用 quartzmodem 的「5G 模组」），深链仍 `admin/modem/qmodem`（quartzmodem `menu.d` 已核实），数据仍来自 daemon `cellular`（qmodem core）；服务键 `qmodem` 显示名映射 QuartzModem。
+  6. **i18n / ACL**：`po/zh_Hans/qdashboard.po` 补 59 条并编译 `qdashboard.zh-cn.lmo`；dashboard ACL 增加 `uci.luci read`（节点 uci 依赖；基座 概览 页同样报 `uci/get` 错误，属测试镜像既有）。
+  7. **验证**：NL68K `test-wp18` 真机（zh/en、浅/深、1440/390，实际无 Docker/Battery/Bandix 数据）——5 卡渲染、设备/服务整行、OpenClash 停止进入「注意」、QuartzModem 链接、状态条锚点、采集器停止→骨架→自动恢复均通过；构建 **41.5KB gzip JS / 5.4KB CSS**（预算 50/12）。真机为**热部署**：备份 `/root/qz-dash-backup-20261202/` + `restore.sh`；**未提交、未发 feed/镜像**。
+  8. **遗留**：App/其他端 QModem 文案；daemon FM150 `sim.slot` 仍为 0-based（QuartzModem 适配层为 1-based）；主题 wallpaper 404 / 基座 uci/get 错误为测试镜像既有；`dev/preview.html` 静态预览仍为 v1（`?app=1` 走新产物），设计对照以 `dev/preview-redesign-v4.html` 为准。
+*v2.1 2026-12-02 —— **用户反馈：标题主机名改回 MiSans**：`.qzd-hostname` 的 `font-family` 由 `--qz-font-serif` 改为 `--qz-font-sans`（MiSans VF），字号/字重不变；设计稿 `dev/preview-redesign-v4.html` 同步。**构建缓存修复**：`dev/build.sh` 的壳层 `BUILD` 改为 `app.js + app.css` 双内容哈希（此前只哈希 app.js，只改 CSS 时 `?v=` 不变、浏览器继续用旧样式）；真机热部署验证 `computed font-family` = MiSans VF、`app.css?v=97a5e891`。
