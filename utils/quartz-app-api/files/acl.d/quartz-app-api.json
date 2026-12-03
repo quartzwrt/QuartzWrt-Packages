@@ -23,7 +23,11 @@
 					"config.add",
 					"config.delete",
 					"cron.read",
-					"cron.write"
+					"cron.write",
+					"device.caps",
+					"device.screen.get",
+					"device.fan.get",
+					"device.cpufreq.get"
 				]
 			}
 		}
