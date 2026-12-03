@@ -186,3 +186,39 @@ func TestSetScreenBrightness(t *testing.T) {
 		t.Fatalf("calls = %v", calls)
 	}
 }
+
+func TestSetScreenThemeRotate(t *testing.T) {
+	var calls [][]string
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			if name == "uci" && len(args) > 1 && args[1] == "show" {
+				return []byte(screenUCI), nil
+			}
+			return nil, nil
+		},
+		readFile: func(string) ([]byte, error) { return nil, fmt.Errorf("no file") },
+		glob:     func(string) ([]string, error) { return nil, nil },
+	}
+	theme, rotate := "light", 90
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Theme: &theme, Rotate: &rotate}); err != nil {
+		t.Fatal(err)
+	}
+	joined := fmt.Sprint(calls)
+	if !strings.Contains(joined, "quartz-screen.main.theme=light") ||
+		!strings.Contains(joined, "quartz-screen.main.rotate=90") {
+		t.Fatalf("calls = %v", calls)
+	}
+
+	badTheme, badRotate := "neon", 45
+	calls = nil
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Theme: &badTheme}); err == nil {
+		t.Fatal("bad theme should fail")
+	}
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Rotate: &badRotate}); err == nil {
+		t.Fatal("bad rotate should fail")
+	}
+	if len(calls) != 0 {
+		t.Fatalf("validation must happen before run: %v", calls)
+	}
+}

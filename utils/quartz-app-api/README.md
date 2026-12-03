@@ -38,7 +38,7 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `device.screen.get` | access | 屏幕 UCI：enabled/brightness/theme/rotate/pages/night |
 | `device.fan.get` | access | 风扇 UCI + sysfs：pwm/温度/曲线 |
 | `device.cpufreq.get` | access | CPU governor/min/max/cur/available |
-| `device.screen.set` | access | 屏幕亮度 10–100；UCI set/commit + reload |
+| `device.screen.set` | access | 屏幕亮度 10–100 / theme(auto,light,dark) / rotate(0/90/180/270)；UCI set/commit + reload |
 
 ### 动作（`action` 方法）
 

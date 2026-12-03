@@ -102,7 +102,7 @@ func methodList() map[string]any {
 		"device.screen.get":  map[string]any{"access_token": "string"},
 		"device.fan.get":     map[string]any{"access_token": "string"},
 		"device.cpufreq.get": map[string]any{"access_token": "string"},
-		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer"},
+		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer"},
 	}
 }
 
@@ -289,15 +289,31 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		if e != nil {
 			return envelope.Err(e)
 		}
-		b := intOf(args, "brightness")
-		if b < 10 || b > 100 {
-			return envelope.Err(envelope.E(envelope.CodeBadRequest, "brightness out of range"))
+		patch := device.ScreenPatch{}
+		var changed []string
+		if _, ok := args["brightness"]; ok {
+			b := intOf(args, "brightness")
+			patch.Brightness = &b
+			changed = append(changed, fmt.Sprintf("brightness=%d", b))
 		}
-		s, err := device.New().SetScreenBrightness(ctx, b)
+		if _, ok := args["theme"]; ok {
+			th := str(args, "theme")
+			patch.Theme = &th
+			changed = append(changed, "theme="+th)
+		}
+		if _, ok := args["rotate"]; ok {
+			r := intOf(args, "rotate")
+			patch.Rotate = &r
+			changed = append(changed, fmt.Sprintf("rotate=%d", r))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no screen field"))
+		}
+		s, err := device.New().SetScreen(ctx, patch)
 		if err != nil {
 			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "screen set failed", err.Error()))
 		}
-		audit.Logf("device screen brightness=%d device=%s", b, dev.ID)
+		audit.Logf("device screen set %s device=%s", strings.Join(changed, ","), dev.ID)
 		return envelope.OK(asMap(s))
 
 	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":

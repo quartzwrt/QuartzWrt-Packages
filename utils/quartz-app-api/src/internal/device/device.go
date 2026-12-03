@@ -312,16 +312,51 @@ func intOf(v string, def int) int {
 	return n
 }
 
-// SetScreenBrightness 写 quartz-screen.main.brightness 并 reload。
-// 仅允许 10–100；固定 argv，不拼 shell。
-func (r *Reader) SetScreenBrightness(ctx context.Context, brightness int) (Screen, error) {
-	if brightness < 10 || brightness > 100 {
-		return Screen{}, fmt.Errorf("brightness out of range: %d", brightness)
+// ScreenPatch 屏幕写参数（nil = 不改）。
+type ScreenPatch struct {
+	Brightness *int
+	Theme      *string
+	Rotate     *int
+}
+
+var screenThemes = map[string]bool{"auto": true, "light": true, "dark": true}
+
+// SetScreen 写 quartz-screen 的亮度/主题/旋转并 reload。
+// 固定 argv，不拼 shell；全部校验在写入前完成。
+func (r *Reader) SetScreen(ctx context.Context, p ScreenPatch) (Screen, error) {
+	var sets []string
+	if p.Brightness != nil {
+		b := *p.Brightness
+		if b < 10 || b > 100 {
+			return Screen{}, fmt.Errorf("brightness out of range: %d", b)
+		}
+		sets = append(sets, fmt.Sprintf("quartz-screen.main.brightness=%d", b))
+	}
+	if p.Theme != nil {
+		if !screenThemes[*p.Theme] {
+			return Screen{}, fmt.Errorf("theme not allowed: %s", *p.Theme)
+		}
+		sets = append(sets, "quartz-screen.main.theme="+*p.Theme)
+	}
+	if p.Rotate != nil {
+		switch *p.Rotate {
+		case 0, 90, 180, 270:
+		default:
+			return Screen{}, fmt.Errorf("rotate not allowed: %d", *p.Rotate)
+		}
+		sets = append(sets, fmt.Sprintf("quartz-screen.main.rotate=%d", *p.Rotate))
+	}
+	if len(sets) == 0 {
+		return r.Screen(ctx), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	for _, kv := range sets {
+		if _, err := r.run(ctx, "uci", "-q", "set", kv); err != nil {
+			return Screen{}, fmt.Errorf("uci set failed: %w", err)
+		}
+	}
 	steps := [][]string{
-		{"uci", "-q", "set", fmt.Sprintf("quartz-screen.main.brightness=%d", brightness)},
 		{"uci", "-q", "commit", "quartz-screen"},
 		{"/etc/init.d/quartz-screen", "reload"},
 	}
@@ -331,4 +366,9 @@ func (r *Reader) SetScreenBrightness(ctx context.Context, brightness int) (Scree
 		}
 	}
 	return r.Screen(ctx), nil
+}
+
+// SetScreenBrightness 兼容单字段调用。
+func (r *Reader) SetScreenBrightness(ctx context.Context, brightness int) (Screen, error) {
+	return r.SetScreen(ctx, ScreenPatch{Brightness: &brightness})
 }
