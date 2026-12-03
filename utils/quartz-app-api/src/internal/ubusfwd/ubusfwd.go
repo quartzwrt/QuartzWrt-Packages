@@ -280,10 +280,12 @@ var registry = []entry{
 	},
 	{
 		// SIM 槽位切换（能力由 qmodem.sim_switch_capabilities 声明；危险：会断网）。
+		// 槽位编号随厂商而异：Fibocom 的 simSlots 为 0/1，Quectel 为 1/2，
+		// 客户端必须原样回传能力表值，不能自行 +1。
 		id: "qmodem.set_sim_slot", object: "qmodem", method: "set_sim_slot",
 		fields: map[string]field{
 			"config_section": {kind: kindSection},
-			"slot":           {kind: kindEnum, allowed: []string{"1", "2"}},
+			"slot":           {kind: kindEnum, allowed: []string{"0", "1", "2"}},
 		},
 	},
 	{
