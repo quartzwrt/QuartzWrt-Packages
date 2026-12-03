@@ -27,7 +27,8 @@
 					"device.caps",
 					"device.screen.get",
 					"device.fan.get",
-					"device.cpufreq.get"
+					"device.cpufreq.get",
+					"device.screen.set"
 				]
 			}
 		}

@@ -311,3 +311,24 @@ func intOf(v string, def int) int {
 	}
 	return n
 }
+
+// SetScreenBrightness 写 quartz-screen.main.brightness 并 reload。
+// 仅允许 10–100；固定 argv，不拼 shell。
+func (r *Reader) SetScreenBrightness(ctx context.Context, brightness int) (Screen, error) {
+	if brightness < 10 || brightness > 100 {
+		return Screen{}, fmt.Errorf("brightness out of range: %d", brightness)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	steps := [][]string{
+		{"uci", "-q", "set", fmt.Sprintf("quartz-screen.main.brightness=%d", brightness)},
+		{"uci", "-q", "commit", "quartz-screen"},
+		{"/etc/init.d/quartz-screen", "reload"},
+	}
+	for _, step := range steps {
+		if _, err := r.run(ctx, step[0], step[1:]...); err != nil {
+			return Screen{}, fmt.Errorf("%s failed: %w", step[0], err)
+		}
+	}
+	return r.Screen(ctx), nil
+}

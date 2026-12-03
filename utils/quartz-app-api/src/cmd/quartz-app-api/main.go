@@ -102,6 +102,7 @@ func methodList() map[string]any {
 		"device.screen.get":  map[string]any{"access_token": "string"},
 		"device.fan.get":     map[string]any{"access_token": "string"},
 		"device.cpufreq.get": map[string]any{"access_token": "string"},
+		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer"},
 	}
 }
 
@@ -282,6 +283,22 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		audit.Logf("cron write bytes=%d lines=%d device=%s", n, lines, dev.ID)
 		return envelope.OK(map[string]any{"path": cronfile.Path, "bytes": n, "lines": lines})
+
+	case "device.screen.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		b := intOf(args, "brightness")
+		if b < 10 || b > 100 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "brightness out of range"))
+		}
+		s, err := device.New().SetScreenBrightness(ctx, b)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "screen set failed", err.Error()))
+		}
+		audit.Logf("device screen brightness=%d device=%s", b, dev.ID)
+		return envelope.OK(asMap(s))
 
 	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
 		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。

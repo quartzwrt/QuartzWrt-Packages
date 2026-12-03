@@ -158,3 +158,31 @@ func TestParseUCI(t *testing.T) {
 		t.Fatalf("listOf failed")
 	}
 }
+
+func TestSetScreenBrightness(t *testing.T) {
+	var calls [][]string
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			if name == "uci" {
+				return []byte(screenUCI), nil
+			}
+			return nil, nil
+		},
+		readFile: func(string) ([]byte, error) { return nil, fmt.Errorf("no file") },
+		glob:     func(string) ([]string, error) { return nil, nil },
+	}
+	if _, err := r.SetScreenBrightness(context.Background(), 9); err == nil {
+		t.Fatal("brightness 9 should fail")
+	}
+	s, err := r.SetScreenBrightness(context.Background(), 81)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Supported {
+		t.Fatalf("screen not supported: %+v", s)
+	}
+	if len(calls) != 4 || calls[0][2] != "set" || calls[1][2] != "commit" || calls[2][0] != "/etc/init.d/quartz-screen" {
+		t.Fatalf("calls = %v", calls)
+	}
+}
