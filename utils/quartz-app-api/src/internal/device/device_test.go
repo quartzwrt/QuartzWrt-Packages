@@ -1,0 +1,160 @@
+package device
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+type fake struct {
+	uci   map[string]string
+	files map[string]string
+	globs map[string][]string
+}
+
+func (f *fake) reader() *Reader {
+	return &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if name != "uci" || len(args) < 3 {
+				return nil, fmt.Errorf("unexpected run: %s %v", name, args)
+			}
+			cfg := args[2]
+			out, ok := f.uci[cfg]
+			if !ok {
+				return nil, fmt.Errorf("uci: config not found: %s", cfg)
+			}
+			return []byte(out), nil
+		},
+		readFile: func(p string) ([]byte, error) {
+			v, ok := f.files[p]
+			if !ok {
+				return nil, fmt.Errorf("file not found: %s", p)
+			}
+			return []byte(v), nil
+		},
+		glob: func(p string) ([]string, error) {
+			return f.globs[p], nil
+		},
+	}
+}
+
+const screenUCI = `quartz-screen.main=screen
+quartz-screen.main.enabled='1'
+quartz-screen.main.brightness='80'
+quartz-screen.main.theme='dark'
+quartz-screen.main.rotate='180'
+quartz-screen.main.interval='8'
+quartz-screen.main.pages='overview' 'network' 'cellular' 'system'
+quartz-screen.main.status_file='/var/run/quartz/status.json'
+quartz-screen.night=night
+quartz-screen.night.enabled='1'
+quartz-screen.night.start='23:00'
+quartz-screen.night.end='07:00'
+`
+
+const fanUCI = `fancontrol.settings=fancontrol
+fancontrol.settings.enabled='1'
+fancontrol.settings.start_temp='25'
+fancontrol.settings.full_speed_temp='40'
+fancontrol.settings.hysteresis='3'
+fancontrol.settings.start_speed='64'
+fancontrol.settings.max_speed='255'
+fancontrol.settings.interval='5'
+fancontrol.settings.temp_div='1000'
+`
+
+const cpufreqUCI = `cpufreq.settings=settings
+cpufreq.settings.governor0='schedutil'
+cpufreq.settings.minfreq0='816000'
+cpufreq.settings.maxfreq0='1992000'
+`
+
+func allHardware() *fake {
+	return &fake{
+		uci: map[string]string{
+			"quartz-screen": screenUCI,
+			"fancontrol":    fanUCI,
+			"cpufreq":       cpufreqUCI,
+		},
+		files: map[string]string{
+			"/sys/devices/platform/pwm-fan/hwmon/hwmon2/pwm1":                  "135",
+			"/sys/class/thermal/thermal_zone0/temp":                            "33125",
+			"/sys/class/thermal/thermal_zone1/temp":                            "29444",
+			"/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor":            "schedutil",
+			"/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq":            "1800000",
+			"/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors": "ondemand powersave performance schedutil",
+		},
+		globs: map[string][]string{
+			"/sys/devices/platform/pwm-fan/hwmon/hwmon*/pwm1": {"/sys/devices/platform/pwm-fan/hwmon/hwmon2/pwm1"},
+			"/sys/class/thermal/thermal_zone*/temp": {
+				"/sys/class/thermal/thermal_zone0/temp",
+				"/sys/class/thermal/thermal_zone1/temp",
+			},
+		},
+	}
+}
+
+func TestCapsAllSupported(t *testing.T) {
+	c := allHardware().reader().Caps(context.Background())
+	if !c.Screen.Supported || !c.Fan.Supported || !c.Cpufreq.Supported {
+		t.Fatalf("caps = %+v, want all supported", c)
+	}
+}
+
+func TestCapsNoHardware(t *testing.T) {
+	c := (&fake{}).reader().Caps(context.Background())
+	if c.Screen.Supported || c.Fan.Supported || c.Cpufreq.Supported {
+		t.Fatalf("caps = %+v, want none", c)
+	}
+}
+
+func TestScreen(t *testing.T) {
+	s := allHardware().reader().Screen(context.Background())
+	if !s.Supported || !s.Enabled || s.Brightness != 80 || s.Theme != "dark" || s.Rotate != 180 {
+		t.Fatalf("screen = %+v", s)
+	}
+	if strings.Join(s.Pages, ",") != "overview,network,cellular,system" {
+		t.Fatalf("pages = %v", s.Pages)
+	}
+	if !s.Night.Enabled || s.Night.Start != "23:00" || s.Night.End != "07:00" {
+		t.Fatalf("night = %+v", s.Night)
+	}
+}
+
+func TestFan(t *testing.T) {
+	f := allHardware().reader().Fan(context.Background())
+	if !f.Supported || !f.Enabled || f.PWM != 135 || f.PWMMax != 255 {
+		t.Fatalf("fan = %+v", f)
+	}
+	if f.TempC != 33.125 {
+		t.Fatalf("temp = %v, want 33.125", f.TempC)
+	}
+	if f.StartTemp != 25 || f.FullSpeedTemp != 40 || f.StartSpeed != 64 {
+		t.Fatalf("curve = %+v", f)
+	}
+}
+
+func TestCpufreq(t *testing.T) {
+	c := allHardware().reader().Cpufreq(context.Background())
+	if !c.Supported || c.Governor != "schedutil" || c.CurKHz != 1800000 {
+		t.Fatalf("cpufreq = %+v", c)
+	}
+	// scaling_min/max 未提供时回退 UCI 配置。
+	if c.MinKHz != 816000 || c.MaxKHz != 1992000 || c.ConfiguredBy != "cpufreq" {
+		t.Fatalf("cpufreq config = %+v", c)
+	}
+	if len(c.Available) != 4 || c.Available[3] != "schedutil" {
+		t.Fatalf("available = %v", c.Available)
+	}
+}
+
+func TestParseUCI(t *testing.T) {
+	m := parseUCI("cfg.sec=type\ncfg.sec.opt='a b'\n")
+	if m["sec"]["__type"] != "type" || m["sec"]["opt"] != "a b" {
+		t.Fatalf("parse = %+v", m)
+	}
+	if listOf("'a' 'b'") == nil || strings.Join(listOf("'a' 'b'"), ",") != "a,b" {
+		t.Fatalf("listOf failed")
+	}
+}

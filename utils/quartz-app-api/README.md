@@ -15,13 +15,13 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
                                                               └─ 软件包: apk query / apk update|upgrade|del
 ```
 
-- ubus 对象名 = 文件名 `quartz-app-api`（rpcd 机制）；App 可达面仅此一对象九方法（acl.d `unauthenticated` 组）。
+- ubus 对象名 = 文件名 `quartz-app-api`（rpcd 机制）；App 可达面仅此一对象（方法见下）（acl.d `unauthenticated` 组）。
 - 错误一律 in-band：`{"ok":false,"api":1,"error":{"code":…}}`（rpcd exec 插件 stdout 即结果）。
 - 认证：`access_token`=JWT(HS256, 15min)；`refresh_token`=随机不透明（设备端仅存 SHA-256，旋转 + 复用检测→吊销）。
 - 状态：`/etc/quartz-app-api/{secret,state.json,history.json}`（0600）；限速：`/var/run/quartz-app-api/ratelimit.json`（tmpfs）。
 - 发现：`/etc/umdns/quartz-app.json` → `_quartz-app._tcp`（TXT：`v/path/name/fp/rel`，**fp=sha256(DER 证书)**）。
 
-## 接口（九方法）
+## 接口
 
 | 方法 | 认证 | 说明 |
 | :--- | :--- | :--- |
@@ -34,6 +34,10 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `devices` | access | 已配对设备清单 |
 | `revoke` | access | 吊销设备（含自身） |
 | `packages` | access | 软件包读（scope=installed/upgradable/available/history，分页） |
+| `device.caps` | access | Phase 2 设备能力：screen/fan/cpufreq 是否 supported |
+| `device.screen.get` | access | 屏幕 UCI：enabled/brightness/theme/rotate/pages/night |
+| `device.fan.get` | access | 风扇 UCI + sysfs：pwm/温度/曲线 |
+| `device.cpufreq.get` | access | CPU governor/min/max/cur/available |
 
 ### 动作（`action` 方法）
 

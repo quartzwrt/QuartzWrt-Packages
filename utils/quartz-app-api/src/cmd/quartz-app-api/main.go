@@ -31,6 +31,7 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/config"
 	"github.com/quartzwrt/quartz-app-api/internal/cronfile"
 	"github.com/quartzwrt/quartz-app-api/internal/daemonfwd"
+	"github.com/quartzwrt/quartz-app-api/internal/device"
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
 	"github.com/quartzwrt/quartz-app-api/internal/hostinfo"
 	"github.com/quartzwrt/quartz-app-api/internal/pkgs"
@@ -96,6 +97,11 @@ func methodList() map[string]any {
 		// 计划任务（W6.11；非 UCI：固定 /etc/crontabs/root）
 		"cron.read":  map[string]any{"access_token": "string"},
 		"cron.write": map[string]any{"access_token": "string", "content": "string"},
+		// 设备只读状态（Phase 2 M0；UCI + sysfs，不写）
+		"device.caps":        map[string]any{"access_token": "string"},
+		"device.screen.get":  map[string]any{"access_token": "string"},
+		"device.fan.get":     map[string]any{"access_token": "string"},
+		"device.cpufreq.get": map[string]any{"access_token": "string"},
 	}
 }
 
@@ -113,6 +119,17 @@ func readArgs() map[string]any {
 }
 
 // emit 输出单个 JSON 对象（stdout 唯一出口）。
+// asMap 把 device.* 的结构体转成 envelope.OK 需要的 map（字段名走 json tag）。
+func asMap(v any) map[string]any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return map[string]any{}
+	}
+	m := map[string]any{}
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
 func emit(v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -266,9 +283,26 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		audit.Logf("cron write bytes=%d lines=%d device=%s", n, lines, dev.ID)
 		return envelope.OK(map[string]any{"path": cronfile.Path, "bytes": n, "lines": lines})
 
+	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
+		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		d := device.New()
+		switch method {
+		case "device.caps":
+			return envelope.OK(asMap(d.Caps(ctx)))
+		case "device.screen.get":
+			return envelope.OK(asMap(d.Screen(ctx)))
+		case "device.fan.get":
+			return envelope.OK(asMap(d.Fan(ctx)))
+		default:
+			return envelope.OK(asMap(d.Cpufreq(ctx)))
+		}
+
 	case "info":
 		info := hostinfo.Info()
-		info["features"] = []string{"status", "actions", "devices", "mdns", "packages", "bandix", "config", "cron"}
+		info["features"] = []string{"status", "actions", "devices", "mdns", "packages", "bandix", "config", "cron", "device"}
 		info["auth"] = []string{"password"}
 		// 根口令是否已设（未设时 rpcd session.login 接受任意密码——
 		// DESIGN v1.0.2 / WORKPLAN 坑位 #28；App 应在配对前提示）
