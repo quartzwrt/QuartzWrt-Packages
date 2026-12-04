@@ -43,12 +43,13 @@ func TestMethodListSurface(t *testing.T) {
 		"cron.read", "cron.write",
 		"device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get",
 		"device.screen.set", "device.fan.set", "device.cpufreq.set",
+		"diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup",
 	} {
 		if _, has := m[want]; !has {
 			t.Fatalf("method list missing %s", want)
 		}
 	}
-	if len(m) != 27 {
+	if len(m) != 30 {
 		t.Fatalf("method surface changed: %d", len(m))
 	}
 }

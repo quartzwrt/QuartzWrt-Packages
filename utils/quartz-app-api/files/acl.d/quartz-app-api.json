@@ -30,7 +30,10 @@
 					"device.cpufreq.get",
 					"device.screen.set",
 					"device.fan.set",
-					"device.cpufreq.set"
+					"device.cpufreq.set",
+					"diagnostics.ping",
+					"diagnostics.traceroute",
+					"diagnostics.nslookup"
 				]
 			}
 		}

@@ -40,6 +40,9 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `device.cpufreq.get` | access | CPU governor/min/max/cur/available |
 | `device.fan.set` | access | 风扇 enabled/曲线/转速；失败 PWM=255 兜底 |
 | `device.cpufreq.set` | access | governor/min/max；UCI + sysfs，失败回滚 |
+| `diagnostics.ping` | access | `{host,count?,timeout?}`；仅 IP/DNS 名，15s/64KiB 上限 |
+| `diagnostics.traceroute` | access | `{host,max_hops?}`；`-n` 不反解 |
+| `diagnostics.nslookup` | access | `{host,server?}`；server 仅 IP |
 | `device.screen.set` | access | 屏幕亮度 10–100 / theme(auto,light,dark) / rotate(0/90/180/270) / pages(overview,network,cellular,system)；UCI set/commit + reload |
 
 ### 动作（`action` 方法）

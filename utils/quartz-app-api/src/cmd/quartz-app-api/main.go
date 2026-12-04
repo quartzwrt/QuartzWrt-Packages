@@ -32,6 +32,7 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/cronfile"
 	"github.com/quartzwrt/quartz-app-api/internal/daemonfwd"
 	"github.com/quartzwrt/quartz-app-api/internal/device"
+	"github.com/quartzwrt/quartz-app-api/internal/diagnostics"
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
 	"github.com/quartzwrt/quartz-app-api/internal/hostinfo"
 	"github.com/quartzwrt/quartz-app-api/internal/pkgs"
@@ -98,13 +99,16 @@ func methodList() map[string]any {
 		"cron.read":  map[string]any{"access_token": "string"},
 		"cron.write": map[string]any{"access_token": "string", "content": "string"},
 		// 设备只读状态（Phase 2 M0；UCI + sysfs，不写）
-		"device.caps":        map[string]any{"access_token": "string"},
-		"device.screen.get":  map[string]any{"access_token": "string"},
-		"device.fan.get":     map[string]any{"access_token": "string"},
-		"device.cpufreq.get": map[string]any{"access_token": "string"},
-		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
-		"device.fan.set":     map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
-		"device.cpufreq.set": map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
+		"device.caps":            map[string]any{"access_token": "string"},
+		"device.screen.get":      map[string]any{"access_token": "string"},
+		"device.fan.get":         map[string]any{"access_token": "string"},
+		"device.cpufreq.get":     map[string]any{"access_token": "string"},
+		"device.screen.set":      map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
+		"device.fan.set":         map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
+		"device.cpufreq.set":     map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
+		"diagnostics.ping":       map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
+		"diagnostics.traceroute": map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
+		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
 	}
 }
 
@@ -175,6 +179,8 @@ func budget(method string, args map[string]any) time.Duration {
 		if strings.HasPrefix(str(args, "action"), "packages.") {
 			return pkgs.ActionTimeout + 2*time.Second
 		}
+	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup":
+		return 20 * time.Second
 	}
 	return pluginTimeout
 }
@@ -405,6 +411,38 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		audit.Logf("device cpufreq set %s device=%s", strings.Join(changed, ","), dev.ID)
 		return envelope.OK(asMap(cpu))
+
+	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		d := diagnostics.New()
+		var r diagnostics.Result
+		var err error
+		switch method {
+		case "diagnostics.ping":
+			count := intOf(args, "count")
+			if count == 0 {
+				count = 4
+			}
+			timeout := intOf(args, "timeout")
+			if timeout == 0 {
+				timeout = 3
+			}
+			r, err = d.Ping(ctx, str(args, "host"), count, timeout)
+		case "diagnostics.traceroute":
+			hops := intOf(args, "max_hops")
+			if hops == 0 {
+				hops = 12
+			}
+			r, err = d.Traceroute(ctx, str(args, "host"), hops)
+		default:
+			r, err = d.Nslookup(ctx, str(args, "host"), str(args, "server"))
+		}
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "diagnostics failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
 
 	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
 		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。
