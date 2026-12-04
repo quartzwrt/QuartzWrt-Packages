@@ -73,16 +73,18 @@ type Cpufreq struct {
 
 // Reader 可注入的本地读取器（测试用 fake；生产走 New）。
 type Reader struct {
-	run      func(ctx context.Context, name string, args ...string) ([]byte, error)
-	readFile func(string) ([]byte, error)
-	glob     func(string) ([]string, error)
+	run       func(ctx context.Context, name string, args ...string) ([]byte, error)
+	readFile  func(string) ([]byte, error)
+	writeFile func(string, []byte, os.FileMode) error
+	glob      func(string) ([]string, error)
 }
 
 func New() *Reader {
 	return &Reader{
-		run:      execRun,
-		readFile: os.ReadFile,
-		glob:     filepath.Glob,
+		run:       execRun,
+		readFile:  os.ReadFile,
+		writeFile: os.WriteFile,
+		glob:      filepath.Glob,
 	}
 }
 
@@ -227,6 +229,192 @@ func (r *Reader) Cpufreq(ctx context.Context) Cpufreq {
 		}
 	}
 	return c
+}
+
+type FanPatch struct {
+	Enabled       *bool
+	StartTemp     *int
+	FullSpeedTemp *int
+	StartSpeed    *int
+	MaxSpeed      *int
+	Hysteresis    *int
+	Interval      *int
+}
+
+// SetFan 写 fancontrol 曲线并重启服务；失败时把 PWM 置 255 兜底。
+func (r *Reader) SetFan(ctx context.Context, p FanPatch) (Fan, error) {
+	var sets []string
+	check := func(name string, v *int, min, max int) error {
+		if v == nil {
+			return nil
+		}
+		if *v < min || *v > max {
+			return fmt.Errorf("%s out of range: %d", name, *v)
+		}
+		sets = append(sets, fmt.Sprintf("fancontrol.settings.%s=%d", name, *v))
+		return nil
+	}
+	if err := check("start_temp", p.StartTemp, 0, 100); err != nil {
+		return Fan{}, err
+	}
+	if err := check("full_speed_temp", p.FullSpeedTemp, 1, 120); err != nil {
+		return Fan{}, err
+	}
+	if err := check("start_speed", p.StartSpeed, 0, 255); err != nil {
+		return Fan{}, err
+	}
+	if err := check("max_speed", p.MaxSpeed, 0, 255); err != nil {
+		return Fan{}, err
+	}
+	if err := check("hysteresis", p.Hysteresis, 0, 20); err != nil {
+		return Fan{}, err
+	}
+	if err := check("interval", p.Interval, 1, 60); err != nil {
+		return Fan{}, err
+	}
+	if p.Enabled != nil {
+		v := 0
+		if *p.Enabled {
+			v = 1
+		}
+		sets = append(sets, fmt.Sprintf("fancontrol.settings.enabled=%d", v))
+	}
+	if p.StartTemp != nil && p.FullSpeedTemp != nil && *p.FullSpeedTemp <= *p.StartTemp {
+		return Fan{}, fmt.Errorf("full_speed_temp must exceed start_temp")
+	}
+	if p.StartSpeed != nil && p.MaxSpeed != nil && *p.StartSpeed > *p.MaxSpeed {
+		return Fan{}, fmt.Errorf("start_speed must not exceed max_speed")
+	}
+	if len(sets) == 0 {
+		return r.Fan(ctx), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	fail := func(err error) (Fan, error) {
+		// 兜底：直接写最大 PWM，避免曲线写坏后风扇停转。
+		if paths, _ := r.glob("/sys/devices/platform/pwm-fan/hwmon/hwmon*/pwm1"); len(paths) > 0 {
+			_ = r.writeFile(paths[0], []byte("255"), 0o644)
+		}
+		return Fan{}, err
+	}
+	for _, kv := range sets {
+		if _, err := r.run(ctx, "uci", "-q", "set", kv); err != nil {
+			return fail(fmt.Errorf("uci set failed: %w", err))
+		}
+	}
+	if _, err := r.run(ctx, "uci", "-q", "commit", "fancontrol"); err != nil {
+		return fail(fmt.Errorf("uci commit failed: %w", err))
+	}
+	if _, err := r.run(ctx, "/etc/init.d/fancontrol", "restart"); err != nil {
+		return fail(fmt.Errorf("fancontrol restart failed: %w", err))
+	}
+	return r.Fan(ctx), nil
+}
+
+type CpufreqPatch struct {
+	Governor *string
+	MinKHz   *int
+	MaxKHz   *int
+}
+
+// SetCpufreq 写 governor/min/max：先 UCI 持久化，再写 sysfs 立即生效；
+// sysfs 失败时回滚到旧值。不重启服务。
+func (r *Reader) SetCpufreq(ctx context.Context, p CpufreqPatch) (Cpufreq, error) {
+	if p.Governor == nil && p.MinKHz == nil && p.MaxKHz == nil {
+		return r.Cpufreq(ctx), nil
+	}
+	available := listOf(r.read(cpufreqBase + "/scaling_available_governors"))
+	if p.Governor != nil {
+		ok := false
+		for _, g := range available {
+			if g == *p.Governor {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return Cpufreq{}, fmt.Errorf("governor not available: %s", *p.Governor)
+		}
+	}
+	cpuMin := intOf(r.read(cpufreqBase+"/cpuinfo_min_freq"), 0)
+	cpuMax := intOf(r.read(cpufreqBase+"/cpuinfo_max_freq"), 0)
+	if p.MinKHz != nil && (cpuMin == 0 || *p.MinKHz < cpuMin || *p.MinKHz > cpuMax) {
+		return Cpufreq{}, fmt.Errorf("min frequency out of range: %d", *p.MinKHz)
+	}
+	if p.MaxKHz != nil && (cpuMax == 0 || *p.MaxKHz < cpuMin || *p.MaxKHz > cpuMax) {
+		return Cpufreq{}, fmt.Errorf("max frequency out of range: %d", *p.MaxKHz)
+	}
+	if p.MinKHz != nil && p.MaxKHz != nil && *p.MinKHz > *p.MaxKHz {
+		return Cpufreq{}, fmt.Errorf("min frequency exceeds max")
+	}
+	oldGov := r.read(cpufreqBase + "/scaling_governor")
+	oldMin := r.read(cpufreqBase + "/scaling_min_freq")
+	oldMax := r.read(cpufreqBase + "/scaling_max_freq")
+	// 节名随固件版本而异（NL68K 为 cpufreq.cpufreq，旧模板为 settings）。
+	secName := "settings"
+	if m, err := r.uci(ctx, "cpufreq"); err == nil {
+		if _, ok := m["cpufreq"]; ok {
+			secName = "cpufreq"
+		} else {
+			for name, sec := range m {
+				if sec["__type"] == "settings" {
+					secName = name
+					break
+				}
+			}
+		}
+	}
+	prefix := "cpufreq." + secName + "."
+	var sets []string
+	if p.Governor != nil {
+		sets = append(sets, prefix+"governor0="+*p.Governor)
+	}
+	if p.MinKHz != nil {
+		sets = append(sets, fmt.Sprintf("%sminfreq0=%d", prefix, *p.MinKHz))
+	}
+	if p.MaxKHz != nil {
+		sets = append(sets, fmt.Sprintf("%smaxfreq0=%d", prefix, *p.MaxKHz))
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, kv := range sets {
+		if _, err := r.run(ctx, "uci", "-q", "set", kv); err != nil {
+			return Cpufreq{}, fmt.Errorf("uci set failed: %w", err)
+		}
+	}
+	if _, err := r.run(ctx, "uci", "-q", "commit", "cpufreq"); err != nil {
+		return Cpufreq{}, fmt.Errorf("uci commit failed: %w", err)
+	}
+	restore := func() {
+		if oldMin != "" {
+			_ = r.writeFile(cpufreqBase+"/scaling_min_freq", []byte(oldMin), 0o644)
+		}
+		if oldMax != "" {
+			_ = r.writeFile(cpufreqBase+"/scaling_max_freq", []byte(oldMax), 0o644)
+		}
+		if oldGov != "" {
+			_ = r.writeFile(cpufreqBase+"/scaling_governor", []byte(oldGov), 0o644)
+		}
+	}
+	if p.MinKHz != nil {
+		if err := r.writeFile(cpufreqBase+"/scaling_min_freq", []byte(fmt.Sprint(*p.MinKHz)), 0o644); err != nil {
+			restore()
+			return Cpufreq{}, fmt.Errorf("write min freq failed: %w", err)
+		}
+	}
+	if p.MaxKHz != nil {
+		if err := r.writeFile(cpufreqBase+"/scaling_max_freq", []byte(fmt.Sprint(*p.MaxKHz)), 0o644); err != nil {
+			restore()
+			return Cpufreq{}, fmt.Errorf("write max freq failed: %w", err)
+		}
+	}
+	if p.Governor != nil {
+		if err := r.writeFile(cpufreqBase+"/scaling_governor", []byte(*p.Governor), 0o644); err != nil {
+			restore()
+			return Cpufreq{}, fmt.Errorf("write governor failed: %w", err)
+		}
+	}
+	return r.Cpufreq(ctx), nil
 }
 
 const cpufreqBase = "/sys/devices/system/cpu/cpu0/cpufreq"

@@ -28,7 +28,9 @@
 					"device.screen.get",
 					"device.fan.get",
 					"device.cpufreq.get",
-					"device.screen.set"
+					"device.screen.set",
+					"device.fan.set",
+					"device.cpufreq.set"
 				]
 			}
 		}

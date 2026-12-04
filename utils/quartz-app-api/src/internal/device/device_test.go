@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -64,10 +65,10 @@ fancontrol.settings.interval='5'
 fancontrol.settings.temp_div='1000'
 `
 
-const cpufreqUCI = `cpufreq.settings=settings
-cpufreq.settings.governor0='schedutil'
-cpufreq.settings.minfreq0='816000'
-cpufreq.settings.maxfreq0='1992000'
+const cpufreqUCI = `cpufreq.cpufreq=settings
+cpufreq.cpufreq.governor0='schedutil'
+cpufreq.cpufreq.minfreq0='816000'
+cpufreq.cpufreq.maxfreq0='1992000'
 `
 
 func allHardware() *fake {
@@ -254,5 +255,132 @@ func TestSetScreenPages(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Fatalf("validation must happen before run: %v", calls)
+	}
+}
+
+func TestSetFan(t *testing.T) {
+	var calls [][]string
+	var writes []string
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			if name == "uci" && len(args) > 1 && args[1] == "show" {
+				return []byte(fanUCI), nil
+			}
+			return nil, nil
+		},
+		readFile: func(p string) ([]byte, error) {
+			switch p {
+			case "/sys/devices/platform/pwm-fan/hwmon/hwmon2/pwm1":
+				return []byte("135"), nil
+			case "/sys/class/thermal/thermal_zone0/temp":
+				return []byte("33125"), nil
+			}
+			return nil, fmt.Errorf("no file")
+		},
+		writeFile: func(p string, b []byte, _ os.FileMode) error {
+			writes = append(writes, p+"="+string(b))
+			return nil
+		},
+		glob: func(p string) ([]string, error) {
+			if strings.Contains(p, "pwm1") {
+				return []string{"/sys/devices/platform/pwm-fan/hwmon/hwmon2/pwm1"}, nil
+			}
+			return []string{"/sys/class/thermal/thermal_zone0/temp"}, nil
+		},
+	}
+	start, max := 26, 200
+	if _, err := r.SetFan(context.Background(), FanPatch{StartTemp: &start, MaxSpeed: &max}); err != nil {
+		t.Fatal(err)
+	}
+	joined := fmt.Sprint(calls)
+	if !strings.Contains(joined, "fancontrol.settings.start_temp=26") ||
+		!strings.Contains(joined, "fancontrol.settings.max_speed=200") ||
+		!strings.Contains(joined, "fancontrol restart") {
+		t.Fatalf("calls = %v", calls)
+	}
+	bad := 20
+	if _, err := r.SetFan(context.Background(), FanPatch{StartTemp: &bad, FullSpeedTemp: &bad}); err == nil {
+		t.Fatal("full<=start should fail")
+	}
+}
+
+func TestSetFanFailsafeOnRestartFailure(t *testing.T) {
+	var writes []string
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if name == "/etc/init.d/fancontrol" {
+				return nil, fmt.Errorf("boom")
+			}
+			return nil, nil
+		},
+		readFile: func(string) ([]byte, error) { return nil, fmt.Errorf("no file") },
+		writeFile: func(p string, b []byte, _ os.FileMode) error {
+			writes = append(writes, p+"="+string(b))
+			return nil
+		},
+		glob: func(p string) ([]string, error) {
+			if strings.Contains(p, "pwm1") {
+				return []string{"/pwm1"}, nil
+			}
+			return nil, nil
+		},
+	}
+	max := 100
+	if _, err := r.SetFan(context.Background(), FanPatch{MaxSpeed: &max}); err == nil {
+		t.Fatal("restart failure should error")
+	}
+	if len(writes) != 1 || writes[0] != "/pwm1=255" {
+		t.Fatalf("failsafe writes = %v", writes)
+	}
+}
+
+func TestSetCpufreq(t *testing.T) {
+	var calls [][]string
+	var writes []string
+	files := map[string]string{
+		cpufreqBase + "/scaling_governor":            "schedutil",
+		cpufreqBase + "/scaling_min_freq":            "816000",
+		cpufreqBase + "/scaling_max_freq":            "1992000",
+		cpufreqBase + "/scaling_available_governors": "ondemand powersave performance schedutil",
+		cpufreqBase + "/cpuinfo_min_freq":            "408000",
+		cpufreqBase + "/cpuinfo_max_freq":            "1992000",
+	}
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			if name == "uci" && len(args) > 1 && args[1] == "show" {
+				return []byte(cpufreqUCI), nil
+			}
+			return nil, nil
+		},
+		readFile: func(p string) ([]byte, error) {
+			v, ok := files[p]
+			if !ok {
+				return nil, fmt.Errorf("no file")
+			}
+			return []byte(v), nil
+		},
+		writeFile: func(p string, b []byte, _ os.FileMode) error {
+			writes = append(writes, p+"="+string(b))
+			files[p] = string(b)
+			return nil
+		},
+		glob: func(string) ([]string, error) { return nil, nil },
+	}
+	gov := "ondemand"
+	if _, err := r.SetCpufreq(context.Background(), CpufreqPatch{Governor: &gov}); err != nil {
+		t.Fatal(err)
+	}
+	joined := fmt.Sprint(calls)
+	if !strings.Contains(joined, "cpufreq.cpufreq.governor0=ondemand") {
+		t.Fatalf("calls = %v", calls)
+	}
+	if len(writes) != 1 || !strings.Contains(writes[0], "scaling_governor=ondemand") {
+		t.Fatalf("writes = %v", writes)
+	}
+	bad := "turbo"
+	if _, err := r.SetCpufreq(context.Background(), CpufreqPatch{Governor: &bad}); err == nil {
+		t.Fatal("bad governor should fail")
 	}
 }

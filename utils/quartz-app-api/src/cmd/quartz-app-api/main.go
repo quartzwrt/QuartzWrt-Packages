@@ -103,6 +103,8 @@ func methodList() map[string]any {
 		"device.fan.get":     map[string]any{"access_token": "string"},
 		"device.cpufreq.get": map[string]any{"access_token": "string"},
 		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
+		"device.fan.set":     map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
+		"device.cpufreq.set": map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
 	}
 }
 
@@ -331,6 +333,78 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		audit.Logf("device screen set %s device=%s", strings.Join(changed, ","), dev.ID)
 		return envelope.OK(asMap(s))
+
+	case "device.fan.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		patch := device.FanPatch{}
+		var changed []string
+		if v, ok := args["enabled"]; ok {
+			b, _ := v.(bool)
+			patch.Enabled = &b
+			changed = append(changed, fmt.Sprintf("enabled=%v", b))
+		}
+		for _, f := range []struct {
+			name string
+			dst  **int
+		}{
+			{"start_temp", &patch.StartTemp},
+			{"full_speed_temp", &patch.FullSpeedTemp},
+			{"start_speed", &patch.StartSpeed},
+			{"max_speed", &patch.MaxSpeed},
+			{"hysteresis", &patch.Hysteresis},
+			{"interval", &patch.Interval},
+		} {
+			if _, ok := args[f.name]; !ok {
+				continue
+			}
+			n := intOf(args, f.name)
+			*f.dst = &n
+			changed = append(changed, fmt.Sprintf("%s=%d", f.name, n))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no fan field"))
+		}
+		fan, err := device.New().SetFan(ctx, patch)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "fan set failed", err.Error()))
+		}
+		audit.Logf("device fan set %s device=%s", strings.Join(changed, ","), dev.ID)
+		return envelope.OK(asMap(fan))
+
+	case "device.cpufreq.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		patch := device.CpufreqPatch{}
+		var changed []string
+		if _, ok := args["governor"]; ok {
+			g := str(args, "governor")
+			patch.Governor = &g
+			changed = append(changed, "governor="+g)
+		}
+		if _, ok := args["min_khz"]; ok {
+			n := intOf(args, "min_khz")
+			patch.MinKHz = &n
+			changed = append(changed, fmt.Sprintf("min_khz=%d", n))
+		}
+		if _, ok := args["max_khz"]; ok {
+			n := intOf(args, "max_khz")
+			patch.MaxKHz = &n
+			changed = append(changed, fmt.Sprintf("max_khz=%d", n))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no cpufreq field"))
+		}
+		cpu, err := device.New().SetCpufreq(ctx, patch)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "cpufreq set failed", err.Error()))
+		}
+		audit.Logf("device cpufreq set %s device=%s", strings.Join(changed, ","), dev.ID)
+		return envelope.OK(asMap(cpu))
 
 	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
 		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。
