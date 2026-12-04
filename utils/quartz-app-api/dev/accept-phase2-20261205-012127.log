@@ -1,0 +1,22 @@
+== Phase 2 只读验收（2026-12-05T01:21:27+08:00）==
+PASS  登录
+PASS  device.caps 返回 screen
+PASS  device.caps 返回 fan
+PASS  device.caps 返回 cpufreq
+PASS  screen.get supported
+PASS  screen.get brightness
+PASS  fan.get pwm
+PASS  fan.get pwm_max
+PASS  cpufreq.get governor
+PASS  cpufreq.get available
+PASS  diagnostics.ping exit 0
+PASS  diagnostics.ping output
+PASS  diagnostics.traceroute output
+PASS  diagnostics.nslookup output
+PASS  wifi.scan device
+PASS  wifi.scan cells
+PASS  system.processes count
+PASS  system.processes list
+PASS  firmware.status description
+PASS  firmware.status target
+== 结果：PASS=20 FAIL=0 ==
