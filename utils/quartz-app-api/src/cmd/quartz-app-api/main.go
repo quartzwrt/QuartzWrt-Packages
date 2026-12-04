@@ -36,6 +36,7 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
 	"github.com/quartzwrt/quartz-app-api/internal/hostinfo"
 	"github.com/quartzwrt/quartz-app-api/internal/pkgs"
+	"github.com/quartzwrt/quartz-app-api/internal/processes"
 	"github.com/quartzwrt/quartz-app-api/internal/ratelimit"
 	"github.com/quartzwrt/quartz-app-api/internal/store"
 	"github.com/quartzwrt/quartz-app-api/internal/ubusfwd"
@@ -111,6 +112,7 @@ func methodList() map[string]any {
 		"diagnostics.traceroute": map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
 		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
 		"wifi.scan":              map[string]any{"access_token": "string", "device": "string"},
+		"system.processes":       map[string]any{"access_token": "string"},
 	}
 }
 
@@ -443,6 +445,16 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		if err != nil {
 			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "diagnostics failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
+
+	case "system.processes":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		r, err := processes.List(ctx)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "processes failed", err.Error()))
 		}
 		return envelope.OK(asMap(r))
 

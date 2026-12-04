@@ -34,7 +34,8 @@
 					"diagnostics.ping",
 					"diagnostics.traceroute",
 					"diagnostics.nslookup",
-					"wifi.scan"
+					"wifi.scan",
+					"system.processes"
 				]
 			}
 		}
