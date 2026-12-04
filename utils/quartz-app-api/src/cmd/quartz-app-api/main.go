@@ -102,7 +102,7 @@ func methodList() map[string]any {
 		"device.screen.get":  map[string]any{"access_token": "string"},
 		"device.fan.get":     map[string]any{"access_token": "string"},
 		"device.cpufreq.get": map[string]any{"access_token": "string"},
-		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer"},
+		"device.screen.set":  map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
 	}
 }
 
@@ -305,6 +305,22 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 			r := intOf(args, "rotate")
 			patch.Rotate = &r
 			changed = append(changed, fmt.Sprintf("rotate=%d", r))
+		}
+		if v, ok := args["pages"]; ok {
+			arr, ok := v.([]any)
+			if !ok {
+				return envelope.Err(envelope.E(envelope.CodeBadRequest, "pages must be array"))
+			}
+			pages := make([]string, 0, len(arr))
+			for _, it := range arr {
+				page, ok := it.(string)
+				if !ok {
+					return envelope.Err(envelope.E(envelope.CodeBadRequest, "page must be string"))
+				}
+				pages = append(pages, page)
+			}
+			patch.Pages = pages
+			changed = append(changed, "pages="+strings.Join(pages, ","))
 		}
 		if len(changed) == 0 {
 			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no screen field"))

@@ -317,26 +317,31 @@ type ScreenPatch struct {
 	Brightness *int
 	Theme      *string
 	Rotate     *int
+	Pages      []string
 }
 
 var screenThemes = map[string]bool{"auto": true, "light": true, "dark": true}
 
+var screenPages = map[string]bool{
+	"overview": true, "network": true, "cellular": true, "system": true,
+}
+
 // SetScreen 写 quartz-screen 的亮度/主题/旋转并 reload。
 // 固定 argv，不拼 shell；全部校验在写入前完成。
 func (r *Reader) SetScreen(ctx context.Context, p ScreenPatch) (Screen, error) {
-	var sets []string
+	var scalar []string
 	if p.Brightness != nil {
 		b := *p.Brightness
 		if b < 10 || b > 100 {
 			return Screen{}, fmt.Errorf("brightness out of range: %d", b)
 		}
-		sets = append(sets, fmt.Sprintf("quartz-screen.main.brightness=%d", b))
+		scalar = append(scalar, fmt.Sprintf("quartz-screen.main.brightness=%d", b))
 	}
 	if p.Theme != nil {
 		if !screenThemes[*p.Theme] {
 			return Screen{}, fmt.Errorf("theme not allowed: %s", *p.Theme)
 		}
-		sets = append(sets, "quartz-screen.main.theme="+*p.Theme)
+		scalar = append(scalar, "quartz-screen.main.theme="+*p.Theme)
 	}
 	if p.Rotate != nil {
 		switch *p.Rotate {
@@ -344,16 +349,41 @@ func (r *Reader) SetScreen(ctx context.Context, p ScreenPatch) (Screen, error) {
 		default:
 			return Screen{}, fmt.Errorf("rotate not allowed: %d", *p.Rotate)
 		}
-		sets = append(sets, fmt.Sprintf("quartz-screen.main.rotate=%d", *p.Rotate))
+		scalar = append(scalar, fmt.Sprintf("quartz-screen.main.rotate=%d", *p.Rotate))
 	}
-	if len(sets) == 0 {
+	if p.Pages != nil {
+		if len(p.Pages) == 0 {
+			return Screen{}, fmt.Errorf("pages must not be empty")
+		}
+		seen := map[string]bool{}
+		for _, page := range p.Pages {
+			if !screenPages[page] {
+				return Screen{}, fmt.Errorf("page not allowed: %s", page)
+			}
+			if seen[page] {
+				return Screen{}, fmt.Errorf("duplicate page: %s", page)
+			}
+			seen[page] = true
+		}
+	}
+	if len(scalar) == 0 && p.Pages == nil {
 		return r.Screen(ctx), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	for _, kv := range sets {
+	for _, kv := range scalar {
 		if _, err := r.run(ctx, "uci", "-q", "set", kv); err != nil {
 			return Screen{}, fmt.Errorf("uci set failed: %w", err)
+		}
+	}
+	if p.Pages != nil {
+		if _, err := r.run(ctx, "uci", "-q", "delete", "quartz-screen.main.pages"); err != nil {
+			return Screen{}, fmt.Errorf("uci delete pages failed: %w", err)
+		}
+		for _, page := range p.Pages {
+			if _, err := r.run(ctx, "uci", "-q", "add_list", "quartz-screen.main.pages="+page); err != nil {
+				return Screen{}, fmt.Errorf("uci add_list page failed: %w", err)
+			}
 		}
 	}
 	steps := [][]string{

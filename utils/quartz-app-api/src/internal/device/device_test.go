@@ -222,3 +222,37 @@ func TestSetScreenThemeRotate(t *testing.T) {
 		t.Fatalf("validation must happen before run: %v", calls)
 	}
 }
+
+func TestSetScreenPages(t *testing.T) {
+	var calls [][]string
+	r := &Reader{
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			if name == "uci" && len(args) > 1 && args[1] == "show" {
+				return []byte(screenUCI), nil
+			}
+			return nil, nil
+		},
+		readFile: func(string) ([]byte, error) { return nil, fmt.Errorf("no file") },
+		glob:     func(string) ([]string, error) { return nil, nil },
+	}
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Pages: []string{"overview", "network"}}); err != nil {
+		t.Fatal(err)
+	}
+	joined := fmt.Sprint(calls)
+	if !strings.Contains(joined, "delete quartz-screen.main.pages") ||
+		!strings.Contains(joined, "add_list quartz-screen.main.pages=overview") ||
+		!strings.Contains(joined, "add_list quartz-screen.main.pages=network") {
+		t.Fatalf("calls = %v", calls)
+	}
+	calls = nil
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Pages: []string{}}); err == nil {
+		t.Fatal("empty pages should fail")
+	}
+	if _, err := r.SetScreen(context.Background(), ScreenPatch{Pages: []string{"overview", "bad"}}); err == nil {
+		t.Fatal("bad page should fail")
+	}
+	if len(calls) != 0 {
+		t.Fatalf("validation must happen before run: %v", calls)
+	}
+}
