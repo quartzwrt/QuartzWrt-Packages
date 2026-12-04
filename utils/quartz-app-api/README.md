@@ -45,6 +45,7 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `diagnostics.nslookup` | access | `{host,server?}`；server 仅 IP |
 | `wifi.scan` | access | `{device?}`；iwinfo 扫描，触发一次射频扫描，最多 100 条 |
 | `system.processes` | access | 只读进程表（ps w，最多 500 行；无 kill） |
+| `firmware.status` | access | 固件描述/发行版/版本/target/OTA 源（只读，不含刷机） |
 | `device.screen.set` | access | 屏幕亮度 10–100 / theme(auto,light,dark) / rotate(0/90/180/270) / pages(overview,network,cellular,system)；UCI set/commit + reload |
 
 ### 动作（`action` 方法）

@@ -34,6 +34,7 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/device"
 	"github.com/quartzwrt/quartz-app-api/internal/diagnostics"
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
+	"github.com/quartzwrt/quartz-app-api/internal/firmware"
 	"github.com/quartzwrt/quartz-app-api/internal/hostinfo"
 	"github.com/quartzwrt/quartz-app-api/internal/pkgs"
 	"github.com/quartzwrt/quartz-app-api/internal/processes"
@@ -113,6 +114,7 @@ func methodList() map[string]any {
 		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
 		"wifi.scan":              map[string]any{"access_token": "string", "device": "string"},
 		"system.processes":       map[string]any{"access_token": "string"},
+		"firmware.status":        map[string]any{"access_token": "string"},
 	}
 }
 
@@ -447,6 +449,12 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "diagnostics failed", err.Error()))
 		}
 		return envelope.OK(asMap(r))
+
+	case "firmware.status":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(asMap(firmware.Status()))
 
 	case "system.processes":
 		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {

@@ -35,7 +35,8 @@
 					"diagnostics.traceroute",
 					"diagnostics.nslookup",
 					"wifi.scan",
-					"system.processes"
+					"system.processes",
+					"firmware.status"
 				]
 			}
 		}
