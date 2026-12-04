@@ -41,12 +41,16 @@ func TestMethodListSurface(t *testing.T) {
 		"config.apply", "config.confirm", "config.rollback",
 		"config.add", "config.delete",
 		"cron.read", "cron.write",
+		"device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get",
+		"device.screen.set", "device.fan.set", "device.cpufreq.set",
+		"diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup",
+		"wifi.scan", "system.processes", "firmware.status",
 	} {
 		if _, has := m[want]; !has {
 			t.Fatalf("method list missing %s", want)
 		}
 	}
-	if len(m) != 20 {
+	if len(m) != 33 {
 		t.Fatalf("method surface changed: %d", len(m))
 	}
 }

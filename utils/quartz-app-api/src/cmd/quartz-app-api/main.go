@@ -31,13 +31,18 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/config"
 	"github.com/quartzwrt/quartz-app-api/internal/cronfile"
 	"github.com/quartzwrt/quartz-app-api/internal/daemonfwd"
+	"github.com/quartzwrt/quartz-app-api/internal/device"
+	"github.com/quartzwrt/quartz-app-api/internal/diagnostics"
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
+	"github.com/quartzwrt/quartz-app-api/internal/firmware"
 	"github.com/quartzwrt/quartz-app-api/internal/hostinfo"
 	"github.com/quartzwrt/quartz-app-api/internal/pkgs"
+	"github.com/quartzwrt/quartz-app-api/internal/processes"
 	"github.com/quartzwrt/quartz-app-api/internal/ratelimit"
 	"github.com/quartzwrt/quartz-app-api/internal/store"
 	"github.com/quartzwrt/quartz-app-api/internal/ubusfwd"
 	"github.com/quartzwrt/quartz-app-api/internal/uciconf"
+	"github.com/quartzwrt/quartz-app-api/internal/wifi"
 )
 
 // version/release 经 -ldflags -X 注入（Makefile GO_PKG_LDFLAGS_X；main 包符号名）。
@@ -96,6 +101,20 @@ func methodList() map[string]any {
 		// 计划任务（W6.11；非 UCI：固定 /etc/crontabs/root）
 		"cron.read":  map[string]any{"access_token": "string"},
 		"cron.write": map[string]any{"access_token": "string", "content": "string"},
+		// 设备只读状态（Phase 2 M0；UCI + sysfs，不写）
+		"device.caps":            map[string]any{"access_token": "string"},
+		"device.screen.get":      map[string]any{"access_token": "string"},
+		"device.fan.get":         map[string]any{"access_token": "string"},
+		"device.cpufreq.get":     map[string]any{"access_token": "string"},
+		"device.screen.set":      map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
+		"device.fan.set":         map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
+		"device.cpufreq.set":     map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
+		"diagnostics.ping":       map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
+		"diagnostics.traceroute": map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
+		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
+		"wifi.scan":              map[string]any{"access_token": "string", "device": "string"},
+		"system.processes":       map[string]any{"access_token": "string"},
+		"firmware.status":        map[string]any{"access_token": "string"},
 	}
 }
 
@@ -113,6 +132,17 @@ func readArgs() map[string]any {
 }
 
 // emit 输出单个 JSON 对象（stdout 唯一出口）。
+// asMap 把 device.* 的结构体转成 envelope.OK 需要的 map（字段名走 json tag）。
+func asMap(v any) map[string]any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return map[string]any{}
+	}
+	m := map[string]any{}
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
 func emit(v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -155,6 +185,8 @@ func budget(method string, args map[string]any) time.Duration {
 		if strings.HasPrefix(str(args, "action"), "packages.") {
 			return pkgs.ActionTimeout + 2*time.Second
 		}
+	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup", "wifi.scan":
+		return 20 * time.Second
 	}
 	return pluginTimeout
 }
@@ -266,9 +298,204 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		audit.Logf("cron write bytes=%d lines=%d device=%s", n, lines, dev.ID)
 		return envelope.OK(map[string]any{"path": cronfile.Path, "bytes": n, "lines": lines})
 
+	case "device.screen.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		patch := device.ScreenPatch{}
+		var changed []string
+		if _, ok := args["brightness"]; ok {
+			b := intOf(args, "brightness")
+			patch.Brightness = &b
+			changed = append(changed, fmt.Sprintf("brightness=%d", b))
+		}
+		if _, ok := args["theme"]; ok {
+			th := str(args, "theme")
+			patch.Theme = &th
+			changed = append(changed, "theme="+th)
+		}
+		if _, ok := args["rotate"]; ok {
+			r := intOf(args, "rotate")
+			patch.Rotate = &r
+			changed = append(changed, fmt.Sprintf("rotate=%d", r))
+		}
+		if v, ok := args["pages"]; ok {
+			arr, ok := v.([]any)
+			if !ok {
+				return envelope.Err(envelope.E(envelope.CodeBadRequest, "pages must be array"))
+			}
+			pages := make([]string, 0, len(arr))
+			for _, it := range arr {
+				page, ok := it.(string)
+				if !ok {
+					return envelope.Err(envelope.E(envelope.CodeBadRequest, "page must be string"))
+				}
+				pages = append(pages, page)
+			}
+			patch.Pages = pages
+			changed = append(changed, "pages="+strings.Join(pages, ","))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no screen field"))
+		}
+		s, err := device.New().SetScreen(ctx, patch)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "screen set failed", err.Error()))
+		}
+		audit.Logf("device screen set %s device=%s", strings.Join(changed, ","), dev.ID)
+		return envelope.OK(asMap(s))
+
+	case "device.fan.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		patch := device.FanPatch{}
+		var changed []string
+		if v, ok := args["enabled"]; ok {
+			b, _ := v.(bool)
+			patch.Enabled = &b
+			changed = append(changed, fmt.Sprintf("enabled=%v", b))
+		}
+		for _, f := range []struct {
+			name string
+			dst  **int
+		}{
+			{"start_temp", &patch.StartTemp},
+			{"full_speed_temp", &patch.FullSpeedTemp},
+			{"start_speed", &patch.StartSpeed},
+			{"max_speed", &patch.MaxSpeed},
+			{"hysteresis", &patch.Hysteresis},
+			{"interval", &patch.Interval},
+		} {
+			if _, ok := args[f.name]; !ok {
+				continue
+			}
+			n := intOf(args, f.name)
+			*f.dst = &n
+			changed = append(changed, fmt.Sprintf("%s=%d", f.name, n))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no fan field"))
+		}
+		fan, err := device.New().SetFan(ctx, patch)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "fan set failed", err.Error()))
+		}
+		audit.Logf("device fan set %s device=%s", strings.Join(changed, ","), dev.ID)
+		return envelope.OK(asMap(fan))
+
+	case "device.cpufreq.set":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		patch := device.CpufreqPatch{}
+		var changed []string
+		if _, ok := args["governor"]; ok {
+			g := str(args, "governor")
+			patch.Governor = &g
+			changed = append(changed, "governor="+g)
+		}
+		if _, ok := args["min_khz"]; ok {
+			n := intOf(args, "min_khz")
+			patch.MinKHz = &n
+			changed = append(changed, fmt.Sprintf("min_khz=%d", n))
+		}
+		if _, ok := args["max_khz"]; ok {
+			n := intOf(args, "max_khz")
+			patch.MaxKHz = &n
+			changed = append(changed, fmt.Sprintf("max_khz=%d", n))
+		}
+		if len(changed) == 0 {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no cpufreq field"))
+		}
+		cpu, err := device.New().SetCpufreq(ctx, patch)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "cpufreq set failed", err.Error()))
+		}
+		audit.Logf("device cpufreq set %s device=%s", strings.Join(changed, ","), dev.ID)
+		return envelope.OK(asMap(cpu))
+
+	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		d := diagnostics.New()
+		var r diagnostics.Result
+		var err error
+		switch method {
+		case "diagnostics.ping":
+			count := intOf(args, "count")
+			if count == 0 {
+				count = 4
+			}
+			timeout := intOf(args, "timeout")
+			if timeout == 0 {
+				timeout = 3
+			}
+			r, err = d.Ping(ctx, str(args, "host"), count, timeout)
+		case "diagnostics.traceroute":
+			hops := intOf(args, "max_hops")
+			if hops == 0 {
+				hops = 12
+			}
+			r, err = d.Traceroute(ctx, str(args, "host"), hops)
+		default:
+			r, err = d.Nslookup(ctx, str(args, "host"), str(args, "server"))
+		}
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "diagnostics failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
+
+	case "firmware.status":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(asMap(firmware.Status()))
+
+	case "system.processes":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		r, err := processes.List(ctx)
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeActionFailed, "processes failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
+
+	case "wifi.scan":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		r, err := wifi.New().Scan(ctx, str(args, "device"))
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "wifi scan failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
+
+	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
+		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		d := device.New()
+		switch method {
+		case "device.caps":
+			return envelope.OK(asMap(d.Caps(ctx)))
+		case "device.screen.get":
+			return envelope.OK(asMap(d.Screen(ctx)))
+		case "device.fan.get":
+			return envelope.OK(asMap(d.Fan(ctx)))
+		default:
+			return envelope.OK(asMap(d.Cpufreq(ctx)))
+		}
+
 	case "info":
 		info := hostinfo.Info()
-		info["features"] = []string{"status", "actions", "devices", "mdns", "packages", "bandix", "config", "cron"}
+		info["features"] = []string{"status", "actions", "devices", "mdns", "packages", "bandix", "config", "cron", "device"}
 		info["auth"] = []string{"password"}
 		// 根口令是否已设（未设时 rpcd session.login 接受任意密码——
 		// DESIGN v1.0.2 / WORKPLAN 坑位 #28；App 应在配对前提示）

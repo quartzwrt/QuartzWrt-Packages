@@ -448,6 +448,8 @@ func TestQmodemArgValidation(t *testing.T) {
 		{"imei 合法", "qmodem.set_imei", map[string]string{"config_section": sec, "imei": "861234567890123"}},
 		{"lockband 合法", "qmodem.set_lockband", map[string]string{"config_section": sec, "params": `{"band_class":"NR","lock_band":"41,78,79"}`}},
 		{"prefer 合法", "qmodem.set_network_prefer", map[string]string{"config_section": sec, "params": `["4G","5G"]`}},
+		{"槽位 0 基合法", "qmodem.set_sim_slot", map[string]string{"config_section": sec, "slot": "0"}},
+		{"槽位 1 基合法", "qmodem.set_sim_slot", map[string]string{"config_section": sec, "slot": "1"}},
 		{"时间表合法", "qmodem.set_traffic_reset_schedule", map[string]string{"config_section": sec, "enabled": "1", "reset_type": "monthly", "hour": "3", "day": "1"}},
 	}
 	for _, tc := range ok {
