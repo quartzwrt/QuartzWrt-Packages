@@ -43,6 +43,7 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `diagnostics.ping` | access | `{host,count?,timeout?}`；仅 IP/DNS 名，15s/64KiB 上限 |
 | `diagnostics.traceroute` | access | `{host,max_hops?}`；`-n` 不反解 |
 | `diagnostics.nslookup` | access | `{host,server?}`；server 仅 IP |
+| `wifi.scan` | access | `{device?}`；iwinfo 扫描，触发一次射频扫描，最多 100 条 |
 | `device.screen.set` | access | 屏幕亮度 10–100 / theme(auto,light,dark) / rotate(0/90/180/270) / pages(overview,network,cellular,system)；UCI set/commit + reload |
 
 ### 动作（`action` 方法）

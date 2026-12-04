@@ -40,6 +40,7 @@ import (
 	"github.com/quartzwrt/quartz-app-api/internal/store"
 	"github.com/quartzwrt/quartz-app-api/internal/ubusfwd"
 	"github.com/quartzwrt/quartz-app-api/internal/uciconf"
+	"github.com/quartzwrt/quartz-app-api/internal/wifi"
 )
 
 // version/release 经 -ldflags -X 注入（Makefile GO_PKG_LDFLAGS_X；main 包符号名）。
@@ -109,6 +110,7 @@ func methodList() map[string]any {
 		"diagnostics.ping":       map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
 		"diagnostics.traceroute": map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
 		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
+		"wifi.scan":              map[string]any{"access_token": "string", "device": "string"},
 	}
 }
 
@@ -179,7 +181,7 @@ func budget(method string, args map[string]any) time.Duration {
 		if strings.HasPrefix(str(args, "action"), "packages.") {
 			return pkgs.ActionTimeout + 2*time.Second
 		}
-	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup":
+	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup", "wifi.scan":
 		return 20 * time.Second
 	}
 	return pluginTimeout
@@ -441,6 +443,16 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		if err != nil {
 			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "diagnostics failed", err.Error()))
+		}
+		return envelope.OK(asMap(r))
+
+	case "wifi.scan":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		r, err := wifi.New().Scan(ctx, str(args, "device"))
+		if err != nil {
+			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "wifi scan failed", err.Error()))
 		}
 		return envelope.OK(asMap(r))
 
