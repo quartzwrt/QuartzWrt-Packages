@@ -1,20 +1,6 @@
-/* 格式化（技术数值一律等宽显示，单位见冻结契约 §3） */
-
-export function fmtRate(bps) {
-	const bits = (bps || 0) * 8;
-	/* 蜂窝空闲/低速时 <1 Mbps 显示 0.0 Mbps 会误导；Kbps 更诚实 */
-	if (bits < 1e6) return (bits / 1e3).toFixed(bits < 1e4 ? 1 : 0) + ' Kbps';
-	const mbps = bits / 1e6;
-	return (mbps >= 100 ? mbps.toFixed(0) : mbps.toFixed(1)) + ' Mbps';
-}
-
-export function fmtBytes(n) {
-	if (n == null) return '—';
-	if (n >= 1073741824) return (n / 1073741824).toFixed(n % 1073741824 ? 2 : 0) + ' GB';
-	if (n >= 1048576) return (n / 1048576).toFixed(n % 1048576 ? 1 : 0) + ' MB';
-	if (n >= 1024) return Math.round(n / 1024) + ' KB';
-	return n + ' B';
-}
+/* 格式化（技术数值一律等宽显示，单位见冻结契约 §3）
+ * 速率/字节/数值原子与 quartzmodem 共源：frontend-shared/format.js（Byte/s 入参正名）。 */
+export { fmtRate, fmtBytes } from '@shared/format.js';
 
 export function fmtUptime(s) {
 	const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);

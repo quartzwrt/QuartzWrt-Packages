@@ -19,7 +19,7 @@
 
 var BUNDLE = 'quartzmodem/app.js';
 var STYLES = 'quartzmodem/app.css';
-var BUILD = '867a177f';
+var BUILD = '25267da4';
 
 var callInfo = rpc.declare({ object: 'quartz-modem-api', method: 'info' });
 var callSnapshot = rpc.declare({ object: 'quartz-modem-api', method: 'snapshot', params: [ 'modem' ] });

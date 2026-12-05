@@ -5,30 +5,10 @@
 import { computed } from 'vue';
 import { Dot, EmptyState, Sparkline, ErrorChip, IpValue } from '../primitives.js';
 import { fmtRate, fmtBytes, fmtTemp } from '../../lib/format.js';
-import { PLMN_NAMES } from '../../lib/operators.js';
-import chinaMobileLogo from '../../assets/operators/china-mobile.svg?raw';
-import chinaUnicomLogo from '../../assets/operators/china-unicom.svg?raw';
-import chinaTelecomLogo from '../../assets/operators/china-telecom.svg?raw';
+import { operatorMeta } from '@shared/operators.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
-
-const LOGOS = {
-	中国移动: chinaMobileLogo, 中国联通: chinaUnicomLogo, 中国电信: chinaTelecomLogo
-};
-const c = computed(() => props.payload.cellular);
-const modems = computed(() => (c.value && Array.isArray(c.value.modems) ? c.value.modems : []));
-const m = computed(() => modems.value[0] || null);
-const sig = computed(() => (m.value && m.value.signal) || null);
-const ci = computed(() => (m.value && m.value.cell_info) || {});
-const cells = computed(() => (m.value && Array.isArray(m.value.serving_cells) ? m.value.serving_cells : []));
-/* 服务小区优先 NR（NSA 的辅载波）；没有 NR 时回退第一条 */
-const cell = computed(() => cells.value.find((x) => /NR/i.test(x.rat || '')) || cells.value[0] || {});
-const secondary = computed(() => cells.value.find((x) => x !== cell.value) || null);
-const dial = computed(() => (m.value && m.value.dial) || null);
-const traffic = computed(() => (m.value && m.value.traffic) || null);
-const sim = computed(() => (m.value && m.value.sim) || null);
-const settings = computed(() => (m.value && m.value.settings) || {});
 
 /* ---- 信号 ---- */
 const quality = computed(() => (sig.value && sig.value.quality_pct != null ? Number(sig.value.quality_pct) : null));
@@ -51,8 +31,8 @@ const sigSub = computed(() => {
 const operator = computed(() => {
 	const v = (m.value && m.value.operator) || (sim.value && sim.value.isp) || '';
 	if (!v) return null;
-	const name = PLMN_NAMES[v];
-	return { plmn: v, name: name || v, logo: name ? LOGOS[name] : '' };
+	const meta = operatorMeta(v);
+	return { plmn: meta.plmn, name: meta.name, logo: meta.logo };
 });
 const operatorText = computed(() => (operator.value ? operator.value.name : '—'));
 

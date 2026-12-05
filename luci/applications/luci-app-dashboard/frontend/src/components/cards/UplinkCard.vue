@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import { Dot, IpValue, Sparkline } from '../primitives.js';
 import { fmtRate, fmtUptime } from '../../lib/format.js';
-import { operatorName } from '../../lib/operators.js';
+import { operatorName } from '@shared/operators.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);

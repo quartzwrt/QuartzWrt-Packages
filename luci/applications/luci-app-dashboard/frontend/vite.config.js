@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
@@ -9,6 +10,11 @@ import tailwindcss from '@tailwindcss/vite';
  */
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+
+  /* 共享前端源码层（仓库级 frontend-shared/，dev-only，见其 README） */
+  resolve: {
+    alias: { '@shared': fileURLToPath(new URL('../../../../frontend-shared', import.meta.url)) }
+  },
 
   define: {
     /* lib 模式 Vite 不替换 NODE_ENV：必须显式定义，否则浏览器端 process 未定义直接抛错 */

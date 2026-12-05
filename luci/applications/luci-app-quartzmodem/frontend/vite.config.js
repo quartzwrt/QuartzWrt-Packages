@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
@@ -8,6 +9,11 @@ import vue from '@vitejs/plugin-vue';
  */
 export default defineConfig({
   plugins: [vue()],
+
+  /* Shared frontend source layer (repo-level frontend-shared/, dev-only). */
+  resolve: {
+    alias: { '@shared': fileURLToPath(new URL('../../../../frontend-shared', import.meta.url)) }
+  },
 
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),

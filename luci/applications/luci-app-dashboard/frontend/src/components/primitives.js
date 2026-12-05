@@ -4,6 +4,7 @@
  */
 import { h, defineComponent, ref, watch, computed } from 'vue';
 import { maskIp } from '../lib/format.js';
+import { ema, downsample, catmullPath } from '@shared/curve.js';
 
 /* 状态圆点（彩色仅作细小状态标记，符合主题硬规则） */
 export const Dot = (props) => h('span', {
@@ -127,25 +128,6 @@ export const Sparkline = defineComponent({
 			return [fmt(max), fmt((min + max) / 2), fmt(min)];
 		});
 
-		function ema(arr, alpha = 0.3) {
-			if (!arr.length) return [];
-			const out = [arr[0]];
-			let prev = arr[0];
-			for (let i = 1; i < arr.length; i++) {
-				prev = prev + alpha * (arr[i] - prev);
-				out.push(prev);
-			}
-			return out;
-		}
-
-		function downsample(arr, maxPoints = 13) {
-			if (arr.length <= maxPoints) return arr.slice();
-			const out = [];
-			const step = (arr.length - 1) / (maxPoints - 1);
-			for (let i = 0; i < maxPoints; i++)
-				out.push(arr[Math.round(i * step)]);
-			return out;
-		}
 
 		function pathOf(arr) {
 			const smooth = downsample(ema(arr));
@@ -155,17 +137,7 @@ export const Sparkline = defineComponent({
 				x: (i / (smooth.length - 1)) * 600,
 				y: 63 - ((v - domain.value.min) / span) * 60
 			}));
-			let d = 'M' + pts[0].x.toFixed(1) + ',' + pts[0].y.toFixed(1);
-			for (let i = 0; i < pts.length - 1; i++) {
-				const p0 = pts[i - 1] || pts[i];
-				const p1 = pts[i];
-				const p2 = pts[i + 1];
-				const p3 = pts[i + 2] || p2;
-				d += ' C' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ',' + (p1.y + (p2.y - p0.y) / 6).toFixed(1)
-					+ ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ',' + (p2.y - (p3.y - p1.y) / 6).toFixed(1)
-					+ ' ' + p2.x.toFixed(1) + ',' + p2.y.toFixed(1);
-			}
-			return d;
+			return catmullPath(pts);
 		}
 
 		function areaOf(arr) {

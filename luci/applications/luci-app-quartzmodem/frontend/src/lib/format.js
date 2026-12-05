@@ -9,32 +9,18 @@ export function qualityOf(rsrp) {
   return { key: 'err', text: '差', bars: 1 };
 }
 
-export function fmt(value, digits = 1) {
-  if (value == null || value === '' || !Number.isFinite(Number(value)))
-    return '—';
-  const n = Number(value);
-  return n.toFixed(digits).replace(/\.0$/, '');
-}
+/* 速率/字节/数值原子与 dashboard 共源：@shared/format.js（Byte/s 入参正名）。
+ * '—' 展示语义（≤0/缺失 → '—'）是本 app 的版式决策，留在包装里。 */
+import { fmtNum, fmtRate as fmtRateOf, bytesParts } from '@shared/format.js';
+
+export { fmtNum as fmt };
+export { bytesParts as fmtBytes };
 
 export function fmtRate(bps) {
-  const bytes = Number(bps);
-  if (!Number.isFinite(bytes) || bytes <= 0)
+  const n = Number(bps);
+  if (!Number.isFinite(n) || n <= 0)
     return '—';
-  const bits = bytes * 8;
-  if (bits < 1e6)
-    return `${fmt(bits / 1e3, bits < 1e4 ? 1 : 0)} Kbps`;
-  const mbps = bits / 1e6;
-  return `${fmt(mbps, mbps >= 100 ? 0 : 1)} Mbps`;
-}
-
-export function fmtBytes(value) {
-  if (value == null || !Number.isFinite(Number(value)) || Number(value) <= 0)
-    return { value: '—', unit: '' };
-  const n = Number(value);
-  if (n >= 1024 ** 4) return { value: fmt(n / 1024 ** 4, 2), unit: 'TB' };
-  if (n >= 1024 ** 3) return { value: fmt(n / 1024 ** 3, 1), unit: 'GB' };
-  if (n >= 1024 ** 2) return { value: fmt(n / 1024 ** 2, 1), unit: 'MB' };
-  return { value: fmt(n / 1024, 1), unit: 'KB' };
+  return fmtRateOf(n);
 }
 
 export function shortBand(value) {

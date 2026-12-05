@@ -9,7 +9,7 @@ import System from './views/System.vue';
 import SignalBars from './components/SignalBars.vue';
 import StatusDot from './components/StatusDot.vue';
 import { ageClass, ageOf, ageText, firstBand, fmtRate, networkLabel, operatorLabel, qualityOf } from './lib/format.js';
-import { operatorMeta } from './lib/operators.js';
+import { operatorMeta } from '@shared/operators.js';
 
 const props = defineProps({
   host: { type: Object, required: true }

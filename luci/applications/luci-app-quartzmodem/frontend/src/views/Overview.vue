@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import Sparkline from '../components/Sparkline.vue';
 import SignalBars from '../components/SignalBars.vue';
 import { bandwidth, firstBand, firstChannel, firstPCI, fmt, fmtRate, fmtBytes, networkLabel, operatorLabel, qualityOf, shortBand, simStatusText, sparkMeta } from '../lib/format.js';
-import { operatorMeta } from '../lib/operators.js';
+import { operatorMeta } from '@shared/operators.js';
 
 const props = defineProps({
   modem: { type: Object, default: null },
