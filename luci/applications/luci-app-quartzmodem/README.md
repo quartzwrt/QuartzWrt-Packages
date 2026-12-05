@@ -109,7 +109,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 
 ## 测试镜像验收
 
-**0.2.1b（test-wp18-0.2.1b-20261205，当前待刷）**：`artifacts-local/nlnet_xiguapi-v3-wp18-021b/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `c648879e…2c1bd0`），feed pin `a5279c1`；manifest 含 `luci-app-quartzmodem 0.2.1-r1`、`quartz-modem-api 0.2.1-r1`、无 `luci-app-qmodem-next`；bundle `7127c324`（含 45s 自动恢复）；Gate A/B 与签名一致性 PASS=14/0。
+**0.2.1b（test-wp18-0.2.1b-20261205，已刷入 NL68K 并验收）**：`artifacts-local/nlnet_xiguapi-v3-wp18-021b/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `c648879e…2c1bd0`），feed pin `a5279c1`；manifest 含 `luci-app-quartzmodem 0.2.1-r1`、`quartz-modem-api 0.2.1-r1`、无 `luci-app-qmodem-next`；bundle `7127c324`（含 45s 自动恢复）；Gate A/B 与签名一致性 PASS=14/0。刷后验收：包版本 0.2.1、6 页签全部加载、1440/390 宽 0 横向溢出、拨号与 `wwan0` ping 正常；镜像内 `network_restart` 实测 15s 返回 `restarted/running`，默认路由与 ping 恢复（`/etc/config` 保留，`/root` 旧备份按默认策略未保留）。
 
 **0.2.0（test-wp18-20261201，已刷并验收）**：`artifacts-local/nlnet_xiguapi-v3-wp18/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `6728468a…f3f0fde2`），manifest 含 app/adapter 0.2.0、无 qmodem-next。
 
