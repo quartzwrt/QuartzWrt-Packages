@@ -80,6 +80,7 @@ func methodList() map[string]any {
 		"at_send":          map[string]any{"modem": "string", "port": "string", "command": "string"},
 		"reboot":           map[string]any{"modem": "string", "method": "string"},
 		"imei_set":         map[string]any{"modem": "string", "imei": "string", "confirm": "string"},
+		"network_restart":  map[string]any{"modem": "string"},
 		"sim_slots":        map[string]any{"modem": "string"},
 		"sim_set_slot":     map[string]any{"modem": "string", "slot": "string"},
 		"modems_available": map[string]any{},
@@ -349,6 +350,16 @@ func dispatch(method string, args map[string]any) any {
 		res, err := qmodem.SetIMEI(section, stringArg(args, "imei"), stringArg(args, "confirm"))
 		if err != nil {
 			return errEnvelope("invalid", err.Error(), section)
+		}
+		return envelope{OK: true, Data: res}
+	case "network_restart":
+		section := modemArg(args)
+		if section == "" {
+			return errEnvelope("bad_request", "missing modem", "")
+		}
+		res, err := qmodem.RestartNetworkService(section)
+		if err != nil {
+			return errEnvelope("upstream", err.Error(), section)
 		}
 		return envelope{OK: true, Data: res}
 	case "sim_slots":

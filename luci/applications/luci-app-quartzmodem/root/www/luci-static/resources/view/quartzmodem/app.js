@@ -19,7 +19,7 @@
 
 var BUNDLE = 'quartzmodem/app.js';
 var STYLES = 'quartzmodem/app.css';
-var BUILD = '25267da4';
+var BUILD = 'c4a4a44e';
 
 var callInfo = rpc.declare({ object: 'quartz-modem-api', method: 'info' });
 var callSnapshot = rpc.declare({ object: 'quartz-modem-api', method: 'snapshot', params: [ 'modem' ] });
@@ -45,6 +45,7 @@ var callAtCfg = rpc.declare({ object: 'quartz-modem-api', method: 'at_cfg', para
 var callAtSend = rpc.declare({ object: 'quartz-modem-api', method: 'at_send', params: [ 'modem', 'port', 'command' ] });
 var callReboot = rpc.declare({ object: 'quartz-modem-api', method: 'reboot', params: [ 'modem', 'method' ] });
 var callImeiSet = rpc.declare({ object: 'quartz-modem-api', method: 'imei_set', params: [ 'modem', 'imei', 'confirm' ] });
+var callNetworkRestart = rpc.declare({ object: 'quartz-modem-api', method: 'network_restart', params: [ 'modem' ] });
 var callSimSlots = rpc.declare({ object: 'quartz-modem-api', method: 'sim_slots', params: [ 'modem' ] });
 var callSimSetSlot = rpc.declare({ object: 'quartz-modem-api', method: 'sim_set_slot', params: [ 'modem', 'slot' ] });
 var callModemsAvailable = rpc.declare({ object: 'quartz-modem-api', method: 'modems_available' });
@@ -95,6 +96,7 @@ return view.extend({
 			atSend: function (modem, port, command) { return unwrap(callAtSend(modem, port, command)); },
 			reboot: function (modem, method) { return unwrap(callReboot(modem, method)); },
 			imeiSet: function (modem, imei, confirm) { return unwrap(callImeiSet(modem, imei, confirm)); },
+			networkRestart: function (modem) { return unwrap(callNetworkRestart(modem)); },
 			simSlots: function (modem) { return unwrap(callSimSlots(modem)); },
 			simSetSlot: function (modem, slot) { return unwrap(callSimSetSlot(modem, slot)); },
 			modemsAvailable: function () { return unwrap(callModemsAvailable()); },

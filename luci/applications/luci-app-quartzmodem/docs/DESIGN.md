@@ -1,7 +1,7 @@
 # WP-18 设计文档：luci-app-quartzmodem
 
-**版本**: v0.8（M4c：SIM 槽位切换 + 模组扫描/移除）
-**日期**: 2026-12-01
+**版本**: v0.9（M4c + frontend-shared + 软重启恢复）
+**日期**: 2026-12-05
 **状态**: M1 只读页 + M2 连接/拨号/频段锁定 + M3 短信/SIM + M4a 诊断 + M4b 重启/IMEI + M4c SIM 槽位/模组管理已实现；D1–D12 已确认（D5–D7 已落地，D8–D12 在 M5 收尾）
 **依据**:
 - `QuartzWrt-Builder/docs/TDD.md` §3.1/§3.2.1/§5（三 Feed、三层菜单、模式 A/B）
@@ -394,7 +394,7 @@
 ### 5.3 信号与图表
 
 - **信号表**：dashboard 同款 5 段横向条（ribbon 14×7、甲板 18×9，2px 圆角，gap 3/4px）；激活段按质量着色（ok `--qz-ok` / warn `--qz-warn` / err `--qz-err`），未激活段 `--qz-text-2` 22%；质量文字单独用状态色；不再使用纯黑竖条。
-- **运营商标识**：PLMN → 中国移动/中国联通/中国电信，使用 dashboard 同款 trimmed SVG（甲板 20px、状态条 16px）；无匹配 PLMN 时只显示名称。商标归各运营商，资源与许可说明见 `frontend/src/assets/operators/README.md`。
+- **运营商标识**：PLMN → 中国移动/中国联通/中国电信，使用 dashboard 同款 trimmed SVG（甲板 20px、状态条 16px）；无匹配 PLMN 时只显示名称。商标归各运营商，资源与许可说明见 `frontend-shared/operators/README.md`。
 - **质量档位**（参考，页面注明）：
   - RSRP：≥-80 优秀；-80~-90 良好；-90~-100 一般；-100~-110 较弱；<-110 差。
   - SINR：≥20 优秀；13~20 良好；0~13 一般；<0 差。
@@ -660,7 +660,7 @@ QuartzWrt-Packages/
 | M2 | 连接配置/拨号 + 信号页 + 频段锁定 | M2 已实现连接/拨号/网络偏好/频段锁定与危险确认；小区锁定因厂商参数差异延后；NL68K 写入面未实测 |
 | M3 | SIM + 短信（会话/写信/存储/转发） | 短信只读/写信/发送确认/存储与 SIM 页已实现；转发与槽位切换后续；真实发送未验证 |
 | M4 | 系统/工具/日志/模组管理 + 多模组 | M4a 诊断/日志/AT + M4b 重启/IMEI + M4c SIM 槽位/模组管理已实现；多模组健康卡后续 |
-| M5 | 打磨、全矩阵、feed 构建、预装迁移 | 1440/2K/390 双模全页；Gate A/B；真机验收 |
+| M5 | 打磨、全矩阵、feed 构建、预装迁移 | 矩阵/镜像/安装回滚已完成；公开 feed 多架构发布/OTA 待收口 |
 
 **M0 已完成（2026-11-30）**：`dev/mockups/index.html` 单文件原型 + `shots/` 42 张截图（1440×900 / 2560×1440 / 390×844 × 亮/暗 × 6 页 + 关键弹窗）；Playwright 走查 6 页签、模组切换、保存重拨、邻区扫描、锁频/锁小区、卡槽切换、短信收发/写信、AT、IMEI、软/硬重启、6 种演示状态、移动抽屉与 iframe 预览；0 横向溢出、0 console error；`audit.mjs` must-fix 0；`design-lint.mjs` 颜色/字体 0 violation。Echo 项 4 条均保留并登记理由（见 `dev/mockups/README.md`）。
 
@@ -714,7 +714,7 @@ QuartzWrt-Packages/
   - `imei_set` 要求 15 位数字，并校验当前 IMEI 末 4 位确认；返回掩码 IMEI + `reboot_required`，不返回完整 IMEI。
   - `go test ./...` 绿。
 - 前端系统页新增「模组操作」：软/硬重启按钮（按能力禁用）、IMEI 修改表单；硬重启需输入 `REBOOT`，IMEI 修改需输入当前末 4 位，均为红色危险确认。
-- 未在 NL68K 执行重启/IMEI 写入；真机只读仍为 `diag_get/dial_log/at_cfg/at_send AT+CGMM`，网络保持 running=true。
+- NL68K 已实测软重启/IMEI 写入并恢复；软重启响应丢失时需恢复网络服务（0.2.1 起 `network_restart` 自动等待 wwan 默认路由）。
 **M4c 已实现（2026-12-01）**：
 - 适配层新增 `sim_slots/sim_set_slot/modems_available/modems_scan/modem_remove`：
   - `sim_slots` 归一 `supportSwitch`、0-based slots、当前槽位；`sim_set_slot` 校验槽位后调 `set_sim_slot`（qmodem 自行重拨）。
@@ -755,8 +755,8 @@ QuartzWrt-Packages/
 | D5 | 适配 API 形态 | ✅ 已确认 + M1 落地 | Go rpcd exec 插件 `quartz-modem-api`，ubus `quartz-modem-api`；不做常驻 daemon |
 | D6 | 前端栈 | ✅ 已确认 + M1 落地 | Vue 3 + Vite + 原生 CSS token；不引 UI/图表库 |
 | D7 | 路由与菜单 | ✅ 已确认 + M1 落地 | `admin/modem/qmodem`，标题「5G 模组」，构建菜单 `2. Advanced` |
-| D8 | 预装迁移 | ✅ 已确认，待 M5 | 只改设备层/构建配置；qmodem core 不动；qmodem-next 留 feed 回退 |
-| D9 | 高危操作 | ✅ 已确认；锁频/重拨已落地，切 SIM/IMEI/硬重启待 M4 | 锁频/锁小区/切 SIM 强确认；IMEI 输后四位；硬重启输 `REBOOT` |
+| D8 | 预装迁移 | ✅ 已落地（Builder 57b77d2/600c722） | 只改设备层/构建配置；qmodem core 不动；qmodem-next 留 feed 回退 |
+| D9 | 高危操作 | ✅ 已落地并真机验证（硬重启受能力门控） | 锁频/锁小区/切 SIM 强确认；IMEI 输后四位；硬重启输 `REBOOT` |
 | D10 | 信号档位 | ✅ 已确认 + M1 落地 | 参考 Teltonika；页面注明“参考值，原始值优先” |
 | D11 | 曲线数据 | ✅ 已确认 + M1 落地 | daemon 快照种子 + 前端实时点；不新增常驻采集 |
 | D12 | 主题门控 | ✅ 已确认，待 M5 | 不做门控；token 回退保证非 Quartz 主题可用 |
@@ -786,6 +786,7 @@ QuartzWrt-Packages/
 
 ## 12. 变更记录
 
+- **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 20s 自动恢复/手动按钮。
 - **v0.8（2026-12-01）** M4c：SIM 槽位切换（0→1→0 真机实测并恢复网络）+ 模组扫描/可用设备/移除；系统页模组管理卡；未执行移除当前唯一模组。
 - **v0.7.1（2026-12-01）** 短信单条/整会话删除（DB id 批量 + 确认）+ 生产矩阵 30 张（1440/390 亮/暗 + 2560，0 溢出/0 error）。
 - **v0.7（2026-12-01）** M4b：`reboot`（soft/hard 能力门控）+ `imei_set`（15 位 + 当前末 4 位确认）；系统页模组操作卡，硬重启输入 `REBOOT`、IMEI 改红色确认。

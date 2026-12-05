@@ -38,7 +38,8 @@
 					"imei_set",
 					"sim_set_slot",
 					"modems_scan",
-					"modem_remove"
+					"modem_remove",
+					"network_restart"
 				]
 			}
 		}

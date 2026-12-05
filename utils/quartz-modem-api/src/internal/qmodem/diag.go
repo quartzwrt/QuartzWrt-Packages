@@ -5,8 +5,10 @@ package qmodem
 // query console (read-only commands only). No reboot/IMEI/config writes here.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -130,6 +132,55 @@ func Reboot(section, method string) (any, error) {
 		return nil, err
 	}
 	return decodeAny(raw), nil
+}
+
+// RestartNetworkService restarts qmodem_network and waits for the modem dial
+// to become active. The init script may return non-zero after a successful
+// restart on some base revisions, so success is verified via dial_status.
+func RestartNetworkService(section string) (any, error) {
+	if !ValidSection(section) {
+		return nil, fmt.Errorf("invalid modem section")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	out1, err1 := exec.CommandContext(ctx, "/etc/init.d/qmodem_init", "restart").CombinedOutput()
+	out2, err2 := exec.CommandContext(ctx, "/etc/init.d/qmodem_network", "restart").CombinedOutput()
+	_ = out1
+	_ = out2
+	for i := 0; i < 10; i++ {
+		time.Sleep(3 * time.Second)
+		if modemDefaultRoute(section) {
+			return map[string]any{"restarted": true, "running": true}, nil
+		}
+	}
+	_ = err1
+	_ = err2
+	return nil, fmt.Errorf("modem did not restore its default route")
+}
+
+func modemDefaultRoute(section string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "uci", "-q", "get", "qmodem."+section+".network").Output()
+	if err != nil {
+		return false
+	}
+	dev := strings.TrimSpace(string(raw))
+	if dev == "" {
+		return false
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel2()
+	routes, err := exec.CommandContext(ctx2, "ip", "-4", "route", "show", "default").Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(routes), "\n") {
+		if strings.Contains(line, " dev "+dev+" ") || strings.HasSuffix(line, " dev "+dev) {
+			return true
+		}
+	}
+	return false
 }
 
 // SetIMEI changes the modem IMEI. The caller must confirm with the last four

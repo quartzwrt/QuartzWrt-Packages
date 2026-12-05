@@ -1,4 +1,4 @@
-# luci-app-quartzmodem (M4c)
+# luci-app-quartzmodem (M4c / 0.2.1)
 
 QuartzWrt 的 5G/LTE 模组 LuCI 前端，用来接替 `luci-app-qmodem-next` 的网页位置。
 数据只来自 `quartz-modem-api` 适配层（ubus `quartz-modem-api`），前端不直接散调 qmodem。
@@ -101,7 +101,15 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - 回滚测试：`apk del` 新包 + 恢复 qmodem-next 文件备份 `/root/qz-wp18-backup/qmodem-next-files.tar.gz`，QModem 页面恢复；随后重新安装 0.2.0 作为当前最终状态。
 - **注意**：NL68K 的适配层正式 apk 仍应在 rockchip/armv8 树构建；本次 generic apk 只用于安装/回滚验证。qmodem-next 的 apk 数据库记录未恢复（手工文件回滚），正式迁移应由 Builder/feed 完成。
 
-## 测试镜像验收（test-wp18-20261201）
+## 0.2.1：共享前端层与软重启恢复
+
+- WP-3/WP-18 抽出仓库级 `frontend-shared/`（operators/curve/format 原子），两个 app 经 `@shared` 引用；bundle 已重编，版本升到 0.2.1。
+- 新增 `network_restart`：重启 `qmodem_init` + `qmodem_network`，等待 wwan 默认路由恢复后才返回成功。
+- 系统页软重启后 20 秒自动调用恢复；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由。
+
+## 测试镜像验收（test-wp18-20261201，0.2.0 旧 bundle）
+
+镜像：
 
 镜像：`artifacts-local/nlnet_xiguapi-v3-wp18/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `6728468a…f3f0fde2`），manifest 含 app/adapter 0.2.0、无 qmodem-next。
 
@@ -126,7 +134,7 @@ M1 首轮真机截图里 RSRP 曲线像长尾蝌蚪：页面刚打开时 daemon 
 
 信号摘要与运营商标识（2026-12-01 视觉轮）：
 - 信号从纯黑竖条改为 **dashboard 同款 5 段横向表**：ribbon 14×7、甲板 18×9，激活段按质量用 `--qz-ok`/`--qz-warn`/`--qz-err`，未激活段 `--qz-text-2` 22%；质量文字仍单独着色。
-- 运营商块按 PLMN 显示 **中国移动/中国联通/中国电信 logo**（与 dashboard 同源 trimmed SVG；甲板 20px、ribbon 16px），无匹配时只显示名称。商标归各运营商，说明见 `frontend/src/assets/operators/README.md`。
+- 运营商块按 PLMN 显示 **中国移动/中国联通/中国电信 logo**（与 dashboard 同源 trimmed SVG；甲板 20px、ribbon 16px），无匹配时只显示名称。商标归各运营商，说明见 `frontend-shared/operators/README.md`。
 
 证据：`dev/shots/deck-v2-overview-1440.png`、`deck-v2-overview-2560.png`、`deck-v2-signal-1440.png`、`deck-v2-sparse-1440.png`（3/60），均包含运营商 logo 与新信号表。`dev/shots/real-nl68k/` 的三张真机图采集于 M1 首轮（甲板/曲线/信号条为旧版），保留作为页面验收记录。
 

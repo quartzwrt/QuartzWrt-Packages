@@ -136,6 +136,7 @@ window.QuartzModem.mount(document.getElementById('app'), {
 	smsMarkRead: async (id, ids) => ({ marked: ids.length, errors: [] }),
 	smsStorage: async () => ({ configured: 'SM', mem1: 'SM', mem2: 'SM', mem3: 'SM', slots: { SM: { used: 0, total: 50 } } }),
 	smsConfig: async () => ({ mode: 'database_poll', use_ubus: true, auto_delete: true, forwarding: false, poll_interval: 300 }),
+	networkRestart: async () => ({ restarted: true, running: true }),
 	smsModems: async () => ({ modems: [{ id: '8_1', name: 'fm150-ae', mode: 'database_poll', use_ubus: true, enabled: true, settings_state: 'ready' }] }),
 	simSlots: async () => ({ api_version: 1, modem_id: '8_1', supported: true, slots: ['0', '1'], current: '0' }),
 	simSetSlot: async (id, slot) => ({ slot, previous: '0', redial: '0' }),

@@ -36,6 +36,7 @@ const scanDialog = reactive({ open: false, type: 'all', busy: false });
 const removeDialog = reactive({ open: false, busy: false });
 const imeiInput = ref('');
 const imeiBusy = ref(false);
+const networkBusy = ref(false);
 const imeiLast4 = computed(() => String(diag.value?.imei_masked || '').slice(-4));
 
 const logText = computed(() => (dialLog.value?.lines || []).join('\n'));
@@ -139,6 +140,25 @@ async function removeModem() {
   }
 }
 
+async function recoverNetwork(auto = false) {
+  networkBusy.value = true;
+  try {
+    await props.host.networkRestart(props.modem.id);
+    props.host.notify?.('网络服务已恢复', 'info');
+    await load();
+  } catch (e) {
+    props.host.notify?.(`网络恢复失败：${e.message || e}`, 'error');
+  } finally {
+    networkBusy.value = false;
+  }
+}
+
+function askNetworkRestart() {
+  dialog.kind = 'network-restart';
+  dialog.requireText = '';
+  dialog.open = true;
+}
+
 function askReboot(method) {
   dialog.kind = method === 'hard' ? 'reboot-hard' : 'reboot-soft';
   dialog.requireText = method === 'hard' ? 'REBOOT' : '';
@@ -187,9 +207,22 @@ async function confirmDialog() {
       dialog.open = false;
     } else if (dialog.kind === 'reboot-soft' || dialog.kind === 'reboot-hard') {
       const method = dialog.kind === 'reboot-hard' ? 'hard' : 'soft';
-      await props.host.reboot(props.modem.id, method);
-      props.host.notify?.(method === 'hard' ? '已发起硬重启' : '已发起软重启', 'info');
+      let rebootError = null;
+      try {
+        await props.host.reboot(props.modem.id, method);
+      } catch (e) {
+        rebootError = e;
+      }
       dialog.open = false;
+      if (method === 'soft') {
+        props.host.notify?.(rebootError ? '重启响应丢失，20 秒后自动恢复网络服务' : '已发起软重启，20 秒后自动恢复网络服务', 'warning');
+        setTimeout(() => recoverNetwork(true), 20000);
+      } else {
+        props.host.notify?.('已发起硬重启', 'info');
+      }
+    } else if (dialog.kind === 'network-restart') {
+      dialog.open = false;
+      await recoverNetwork(true);
     } else if (dialog.kind === 'imei') {
       imeiBusy.value = true;
       const res = await props.host.imeiSet(props.modem.id, imeiInput.value.trim(), imeiLast4.value);
@@ -339,6 +372,7 @@ async function confirmDialog() {
               <div class="qzm-row">
                 <button class="qzm-btn" type="button" :disabled="!diag?.reboot_caps?.soft" @click="askReboot('soft')">软重启</button>
                 <button class="qzm-btn qzm-btn-danger" type="button" :disabled="!diag?.reboot_caps?.hard" @click="askReboot('hard')">硬重启</button>
+                <button class="qzm-btn qzm-btn-ghost" type="button" :disabled="networkBusy" @click="askNetworkRestart">{{ networkBusy ? '恢复中…' : '恢复网络服务' }}</button>
               </div>
               <span class="qzm-help">软重启会重新初始化模组；硬重启会断电重启，断网时间更长。硬重启需输入 <span class="qzm-mono">REBOOT</span> 确认。</span>
             </div>
@@ -441,6 +475,16 @@ async function confirmDialog() {
       :busy="removeDialog.busy"
       @confirm="removeModem"
       @cancel="removeDialog.open = false"
+    />
+    <ConfirmDialog
+      :open="dialog.open && dialog.kind === 'network-restart'"
+      title="恢复网络服务"
+      message="将重启 qmodem_network 并等待模组重新拨号；网络会短暂中断。"
+      confirm-text="恢复"
+      danger
+      :busy="dialog.busy"
+      @confirm="confirmDialog"
+      @cancel="dialog.open = false"
     />
     <ConfirmDialog
       :open="dialog.open && dialog.kind === 'imei'"
