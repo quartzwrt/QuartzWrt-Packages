@@ -1,0 +1,63 @@
+{
+	"luci-app-quartz-update": {
+		"description": "Grant access to QuartzWrt update check and signed OTA upgrade",
+		"read": {
+			"file": {
+				"/usr/libexec/quartz-update check": [
+					"exec"
+				],
+				"/usr/libexec/quartz-update check --force": [
+					"exec"
+				],
+				"/usr/libexec/quartz-update status": [
+					"exec"
+				],
+				"/tmp/quartz-update/release.json": [
+					"read"
+				],
+				"/tmp/quartz-update/meta.json": [
+					"read"
+				],
+				"/tmp/quartz-update/status.json": [
+					"read"
+				],
+				"/tmp/quartz-update/ota-check.log": [
+					"read"
+				],
+				"/tmp/quartz-update/apply.log": [
+					"read"
+				]
+			},
+			"uci": [
+				"quartz",
+				"luci"
+			],
+			"ubus": {
+				"uci": [
+					"get",
+					"changes"
+				]
+			}
+		},
+		"write": {
+			"file": {
+				"/usr/libexec/quartz-update apply --keep-config": [
+					"exec"
+				],
+				"/usr/libexec/quartz-update apply --no-keep-config": [
+					"exec"
+				]
+			},
+			"uci": [
+				"quartz"
+			],
+			"ubus": {
+				"uci": [
+					"set",
+					"changes",
+					"apply"
+				]
+			}
+		}
+	}
+}

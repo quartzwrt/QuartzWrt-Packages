@@ -1,0 +1,263 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "QuartzWrt Update"
+msgstr "QuartzWrt 更新"
+
+msgid "Advanced GitHub settings"
+msgstr "GitHub 高级设置"
+
+msgid "A newer signed image is available from the official OTA source. The upgrade downloads, verifies and flashes it, then reboots."
+msgstr "官方 OTA 源提供了更新的签名镜像。升级会下载、校验并刷写镜像，随后设备重启。"
+
+msgid "Architecture"
+msgstr "架构"
+
+msgid "Available"
+msgstr "可用"
+
+msgid "Cached result from %s."
+msgstr "缓存结果（%s）。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Check cache TTL (seconds)"
+msgstr "检测缓存时长（秒）"
+
+msgid "Check failed"
+msgstr "检查失败"
+
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "Checking…"
+msgstr "检查中…"
+
+msgid "Checking OTA source"
+msgstr "正在检查 OTA 源"
+
+msgid "Configure the OTA source in /etc/quartz-ota.url or uci quartz.ota.url to enable upgrades."
+msgstr "请通过 /etc/quartz-ota.url 或 uci quartz.ota.url 配置 OTA 源以启用升级。"
+
+msgid "Connection lost. The device may be rebooting; reload after 2–3 minutes."
+msgstr "连接已中断，设备可能正在重启；请等待 2–3 分钟后重新加载。"
+
+msgid "Development build"
+msgstr "开发构建"
+
+msgid "Device"
+msgstr "设备"
+
+msgid "Device image"
+msgstr "本机型镜像"
+
+msgid "Downloading image"
+msgstr "正在下载镜像"
+
+msgid "Download/link mirror prefix (optional)"
+msgstr "下载/链接镜像前缀（可选）"
+
+msgid "Failed"
+msgstr "失败"
+
+msgid "Failed to save settings: %s"
+msgstr "保存设置失败：%s"
+
+msgid "Firmware"
+msgstr "固件"
+
+msgid "Firmware upgrades can still use the official signed OTA source; see the right card."
+msgstr "固件升级仍可使用官方签名 OTA 源，见右侧卡片。"
+
+msgid "Force refresh"
+msgstr "强制刷新"
+
+msgid "GitHub API base"
+msgstr "GitHub API 地址"
+
+msgid "GitHub is unreachable; showing the cached result."
+msgstr "GitHub 暂不可达，显示上次缓存结果。"
+
+msgid "GitHub Release"
+msgstr "GitHub Release"
+
+msgid "Helper"
+msgstr "升级助手"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Keep configuration"
+msgstr "保留配置"
+
+msgid "Latest"
+msgstr "最新版本"
+
+msgid "Local build is newer"
+msgstr "本地版本较新"
+
+msgid "Not found in this release"
+msgstr "该 Release 中未找到"
+
+msgid "Not installed"
+msgstr "未安装"
+
+msgid "No update"
+msgstr "无更新"
+
+msgid "No update on OTA source"
+msgstr "OTA 源无更新"
+
+msgid "No upgrade is available from the official OTA source."
+msgstr "官方 OTA 源当前没有可升级版本。"
+
+msgid "Official signed OTA"
+msgstr "官方签名 OTA"
+
+msgid "Open on GitHub"
+msgstr "在 GitHub 查看"
+
+msgid "OTA check log"
+msgstr "OTA 检查日志"
+
+msgid "OTA source"
+msgstr "OTA 源"
+
+msgid "Preparing sysupgrade"
+msgstr "正在准备刷写"
+
+msgid "Published"
+msgstr "发布时间"
+
+msgid "Rebooting"
+msgstr "正在重启"
+
+msgid "Release data is unavailable."
+msgstr "Release 数据不可用。"
+
+msgid "Release notes"
+msgstr "更新说明"
+
+msgid "Reload"
+msgstr "重新加载"
+
+msgid "Repository (owner/name)"
+msgstr "仓库（owner/name）"
+
+msgid "Running"
+msgstr "进行中"
+
+msgid "Save settings"
+msgstr "保存设置"
+
+msgid "Settings saved."
+msgstr "设置已保存。"
+
+msgid "Source"
+msgstr "源地址"
+
+msgid "Started"
+msgstr "已开始"
+
+msgid "Starting"
+msgstr "正在启动"
+
+msgid "Target"
+msgstr "目标"
+
+msgid "The device is rebooting. Wait 2–3 minutes, then reload this page."
+msgstr "设备正在重启，请等待 2–3 分钟后重新加载本页。"
+
+msgid "The device will download the signed image from the official OTA source, verify it and reboot. Do not power off during the upgrade."
+msgstr "设备将从官方 OTA 源下载签名镜像、校验后重启。升级过程中请勿断电。"
+
+msgid "The official OTA source check failed. See the log below."
+msgstr "官方 OTA 源检查失败，详见下方日志。"
+
+msgid "The official OTA source reports the installed build is current. If GitHub shows a newer release, the source may not be synchronized yet."
+msgstr "官方 OTA 源显示当前已是最新。若 GitHub 显示更新的 Release，可能是源尚未同步。"
+
+msgid "Unable to reach GitHub API."
+msgstr "无法连接 GitHub API。"
+
+msgid "Unable to read the log."
+msgstr "无法读取日志。"
+
+msgid "Unable to start the upgrade."
+msgstr "无法启动升级。"
+
+msgid "Unable to start the upgrade: %s"
+msgstr "无法启动升级：%s"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Unchecking wipes the current configuration (sysupgrade -n). Keeping it is recommended."
+msgstr "取消勾选将清空当前配置（sysupgrade -n），建议保留配置。"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Unknown release"
+msgstr "未知 Release"
+
+msgid "Update available"
+msgstr "有更新"
+
+msgid "Update check failed."
+msgstr "更新检查失败。"
+
+msgid "Update check failed: %s"
+msgstr "更新检查失败：%s"
+
+msgid "Update helper is unavailable. Reinstall luci-app-quartz-update."
+msgstr "更新助手不可用，请重新安装 luci-app-quartz-update。"
+
+msgid "Upgrade"
+msgstr "升级"
+
+msgid "Upgrade available"
+msgstr "可升级"
+
+msgid "Upgrade firmware"
+msgstr "升级固件"
+
+msgid "Upgrade progress"
+msgstr "升级进度"
+
+msgid "Upgrade with signed OTA"
+msgstr "使用签名 OTA 升级"
+
+msgid "Up to date"
+msgstr "已是最新"
+
+msgid "Used only for release checks and links. Firmware upgrades always use the signed OTA source configured on the device."
+msgstr "仅用于 Release 检测与链接展示；固件升级始终走设备上配置的签名 OTA 源。"
+
+msgid "Verifying image"
+msgstr "正在校验镜像"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "Unable to start the upgrade. Check the OTA source and log."
+msgstr "无法启动升级，请检查 OTA 源与日志。"
+
+msgid "Current version"
+msgstr "当前版本"
+
+msgid "Not a QuartzWrt firmware"
+msgstr "当前不是 QuartzWrt 固件"
+
+msgid "Please upgrade from LuCI System → Backup / Flash Firmware, and do not check \"Keep configuration\". The signed OTA upgrade on this page is unavailable."
+msgstr "请在 LuCI「系统 → 备份与更新」中升级，并且不要勾选「保留配置」。本页的签名 OTA 升级不可用。"
+
+msgid "Not applicable"
+msgstr "不适用"
+
+msgid "Not applicable to non-QuartzWrt firmware."
+msgstr "非 QuartzWrt 固件不适用。"
+
+msgid "Use LuCI System → Backup / Flash Firmware for this firmware."
+msgstr "请在 LuCI「系统 → 备份与更新」中升级当前固件。"

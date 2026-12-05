@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# luci-app-quartz-update 出厂默认（WP-19）：只补 GitHub 检测相关选项。
+# 不设置 quartz.ota.url——已有固件由 quartz-defaults 写 /etc/quartz-ota.url，
+# 这里保持向后兼容；用户显式配置的 uci quartz.ota.url 也不会被覆盖。
+
+[ -f /etc/config/quartz ] || touch /etc/config/quartz
+
+if ! uci -q get quartz.ota >/dev/null 2>&1; then
+	uci set quartz.ota=ota
+fi
+
+set_default() {
+	local key="$1" value="$2"
+	uci -q get "quartz.ota.$key" >/dev/null 2>&1 && return 0
+	uci set "quartz.ota.$key=$value"
+}
+
+set_default github_api 'https://api.github.com'
+set_default github_repo 'quartzwrt/QuartzWrt-Builder'
+set_default check_ttl '21600'
+
+uci commit quartz
+exit 0

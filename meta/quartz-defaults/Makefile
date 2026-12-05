@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quartz-defaults
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 # r4（2026-10-16）：files/quartz-release 改为兜底文案——实际版本串由 Builder 构建期写入
 # （覆盖本包文件，见 QuartzWrt-Builder scripts/build-local.sh 步骤 5d）。
 # r5（2026-11-01）：新增 /etc/uci-defaults/99-quartz-hostname——把 base-files 的默认
@@ -17,6 +17,8 @@ PKG_RELEASE:=8
 # （<url>/ota/<target>/<device>.json 优先，共享清单回退；镜像名按设备 token 过滤）。
 # r8（2026-11-22）：quartz-feed.list 补 themes 源（此前只生成 quartz/thirdparty/targets，
 # 导致主题 feed 已发布但固件不消费）。
+# r9（2026-12-05）：预装 luci-app-quartz-update（WP-19 专属更新页：GitHub 检测 +
+# 复用本包 quartz-ota-update 的官方签名 OTA 升级）。
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -41,6 +43,7 @@ define Package/quartz-defaults
     +luci-theme-quartz \
     +luci-app-quartz-config \
     +luci-app-dashboard \
+    +luci-app-quartz-update \
     +quartz-daemon \
     +quartz-app-api \
     +quartz-bandix-bridge \

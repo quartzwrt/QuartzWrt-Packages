@@ -1,0 +1,369 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# quartz-update — QuartzWrt 更新页后端助手（WP-19）
+#
+# 职责边界：
+#   check  只做「本机信息 + GitHub Release 检测 + 官方 OTA 源可用性」，
+#          不下载镜像、不刷机；结果缓存到 /tmp/quartz-update/release.json。
+#   apply  复用现有签名 OTA 通道 /usr/sbin/quartz-ota-update（WP-9/WP-15），
+#          后台执行并写状态机；本脚本不重写 usign/sha256/sysupgrade 逻辑。
+#   status 给 LuCI 轮询的轻量状态。
+#
+# ACL 只暴露固定子命令（见同包 rpcd/acl.d），镜像/API 地址只从 UCI 读取，
+# 不接受任意 URL 或参数；apply 的保留配置开关只有两种固定写法。
+#
+# 配置（/etc/config/quartz，section ota）：
+#   github_api     默认 https://api.github.com
+#   github_repo    默认 quartzwrt/QuartzWrt-Builder
+#   github_mirror  可选，仅用于页面展示 Release 链接的加速前缀
+#   check_ttl      GitHub 结果缓存秒数，默认 21600（6h）
+#
+# 退出码：check 始终 0（结构化 JSON，ok=false 表示失败）；apply 0=已启动/失败=1。
+
+set -u
+
+SELF="${QUARTZ_UPDATE_SELF:-/usr/libexec/quartz-update}"
+OTA="${QUARTZ_OTA_CMD:-/usr/sbin/quartz-ota-update}"
+STATE_DIR=/tmp/quartz-update
+RELEASE_JSON="$STATE_DIR/release.json"
+META_JSON="$STATE_DIR/meta.json"
+STATUS_JSON="$STATE_DIR/status.json"
+OTA_LOG="$STATE_DIR/ota-check.log"
+APPLY_LOG="$STATE_DIR/apply.log"
+RUN_LOG="$STATE_DIR/run.log"
+CURL_ERR="$STATE_DIR/curl.err"
+LOCK_DIR="$STATE_DIR/apply.lock"
+LOCK_PID="$LOCK_DIR/pid"
+
+uci_get() { uci -q get "$1" 2>/dev/null || true; }
+
+json_escape() {
+	printf '%s' "$1" | tr -d '\r' | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '
+}
+
+file_first() {
+	[ -f "$1" ] || return 0
+	head -n 1 "$1" 2>/dev/null | tr -d '\r'
+}
+
+local_build_id() {
+	file_first /etc/quartz-build-id
+}
+
+local_description() {
+	sed -n "s/^QUARTZ_DESCRIPTION='\(.*\)'$/\1/p" /etc/quartz-release 2>/dev/null | head -n 1
+}
+
+ota_url() {
+	local u
+	u="$(uci_get quartz.ota.url)"
+	[ -n "$u" ] || u="$(file_first /etc/quartz-ota.url)"
+	printf '%s' "$u"
+}
+
+device_id() {
+	local d
+	d="$(file_first /tmp/sysinfo/board_name)"
+	[ -n "$d" ] || d="$(file_first /tmp/sysinfo/model)"
+	printf '%s' "$d" | tr 'A-Z' 'a-z' | sed 's/[, ]\+/_/g'
+}
+
+target_id() {
+	sed -n "s/^DISTRIB_TARGET='\(.*\)'$/\1/p" /etc/openwrt_release 2>/dev/null | head -n 1
+}
+
+arch_id() {
+	sed -n "s/^DISTRIB_ARCH='\(.*\)'$/\1/p" /etc/openwrt_release 2>/dev/null | head -n 1
+}
+
+conf() {
+	local key="$1" def="$2" val
+	val="$(uci_get "quartz.ota.$key")"
+	[ -n "$val" ] || val="$def"
+	printf '%s' "$val"
+}
+
+ensure_state_dir() {
+	mkdir -p "$STATE_DIR"
+	chmod 0755 "$STATE_DIR" 2>/dev/null || true
+}
+
+write_json_atomic() {
+	local dest="$1" tmp="$1.tmp.$$"
+	printf '%s\n' "$2" > "$tmp" && mv -f "$tmp" "$dest"
+}
+
+write_status() {
+	local state="$1" stage="$2" message="$3" now
+	now="$(date +%s)"
+	write_json_atomic "$STATUS_JSON" \
+		"{\"state\":\"$(json_escape "$state")\",\"stage\":\"$(json_escape "$stage")\",\"message\":\"$(json_escape "$message")\",\"keep_config\":${KEEP_CONFIG:-0},\"started_at\":${STARTED_AT:-$now},\"updated_at\":$now}"
+}
+
+meta_base() {
+	local now build desc target arch dev ota api repo mirror ttl err quartz
+	now="$(date +%s)"
+	build="$(local_build_id)"; [ -n "$build" ] || build=unknown
+	desc="$(local_description)"
+	target="$(target_id)"
+	arch="$(arch_id)"
+	dev="$(device_id)"
+	ota="$(ota_url)"
+	api="$(conf github_api https://api.github.com)"
+	repo="$(conf github_repo quartzwrt/QuartzWrt-Builder)"
+	mirror="$(conf github_mirror '')"
+	ttl="$(conf check_ttl 21600)"
+	case "$ttl" in ''|*[!0-9]*) ttl=21600 ;; esac
+	# 是否为 QuartzWrt 固件：/etc/quartz-release 或 build-id 是本发行版的标志；
+	# 非本发行版（例如误装本包）页面只提示去「备份与更新」，不提供签名 OTA。
+	quartz=0
+	if [ -f /etc/quartz-release ] || [ -f /etc/quartz-build-id ]; then
+		quartz=1
+	fi
+	printf '{"local":{"quartz":%s,"build_id":"%s","description":"%s","target":"%s","arch":"%s","device":"%s"},"config":{"github_api":"%s","github_repo":"%s","github_mirror":"%s","check_ttl":%s,"ota_url":"%s"},"now":%s}' \
+		"$quartz" "$(json_escape "$build")" "$(json_escape "$desc")" "$(json_escape "$target")" \
+		"$(json_escape "$arch")" "$(json_escape "$dev")" "$(json_escape "$api")" \
+		"$(json_escape "$repo")" "$(json_escape "$mirror")" "${ttl:-21600}" \
+		"$(json_escape "$ota")" "$now"
+}
+
+fetch_release() {
+	local api repo tmp tag
+	api="$(conf github_api https://api.github.com)"
+	repo="$(conf github_repo quartzwrt/QuartzWrt-Builder)"
+	api="${api%/}"
+	mkdir -p "$STATE_DIR"
+	tmp="$RELEASE_JSON.tmp.$$"
+	: > "$CURL_ERR"
+	if curl -fsSL --connect-timeout 10 --max-time 30 \
+		-H 'User-Agent: QuartzWrt-Update/1.0' \
+		-H 'Accept: application/vnd.github+json' \
+		-H 'X-GitHub-Api-Version: 2022-11-28' \
+		"$api/repos/$repo/releases/latest" -o "$tmp" 2>"$CURL_ERR"; then
+		tag="$(jsonfilter -i "$tmp" -e '@.tag_name' 2>/dev/null || true)"
+		if [ -n "$tag" ]; then
+			mv -f "$tmp" "$RELEASE_JSON"
+			return 0
+		fi
+		echo "GitHub 返回内容缺少 tag_name" > "$CURL_ERR"
+	fi
+	rm -f "$tmp"
+	return 1
+}
+
+ota_check() {
+	local rc=1 state=unavailable available=0 ok=0 configured=0 url pid wd
+	url="$(ota_url)"
+	[ -n "$url" ] && configured=1
+	: > "$OTA_LOG"
+	if [ "$configured" = 1 ] && [ -x "$OTA" ]; then
+		# 页面加载会同步等待本检查；给 OTA 检查加 30s 看门狗，避免 wget 卡死拖住 LuCI。
+		"$OTA" --check >"$OTA_LOG" 2>&1 &
+		pid=$!
+		( sleep 30; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+		wd=$!
+		wait "$pid"
+		rc=$?
+		kill "$wd" 2>/dev/null || true
+		if [ "$rc" -eq 137 ] || [ "$rc" -eq 143 ]; then
+			echo "OTA 检查超时（30s）" >>"$OTA_LOG"
+		fi
+		case "$rc" in
+			0) state=current; ok=1 ;;
+			10) state=available; available=1; ok=1 ;;
+			*) state=error ;;
+		esac
+	else
+		[ -n "$url" ] || echo "未配置 OTA 源（/etc/quartz-ota.url 或 uci quartz.ota.url）" >"$OTA_LOG"
+		[ -x "$OTA" ] || echo "此固件未携带 /usr/sbin/quartz-ota-update" >>"$OTA_LOG"
+	fi
+	printf '{"configured":%s,"helper":%s,"state":"%s","available":%s,"ok":%s,"rc":%s,"log":"%s"}' \
+		"$configured" "$([ -x "$OTA" ] && echo true || echo false)" "$state" \
+		"$available" "$ok" "$rc" "$(json_escape "$OTA_LOG")"
+}
+
+cmd_check() {
+	local force=0 meta cached=0 stale=0 fetched=0 fetch_ok=0 err="" mtime now age ttl
+	[ "${1:-}" = "--force" ] && force=1
+	ensure_state_dir
+
+	ttl="$(conf check_ttl 21600)"
+	case "$ttl" in ''|*[!0-9]*) ttl=21600 ;; esac
+
+	if [ -s "$RELEASE_JSON" ]; then
+		mtime="$(stat -c %Y "$RELEASE_JSON" 2>/dev/null || echo 0)"
+		now="$(date +%s)"
+		age=$((now - mtime))
+		if [ "$force" != 1 ] && [ "$age" -ge 0 ] && [ "$age" -lt "$ttl" ]; then
+			cached=1
+			fetched="$mtime"
+		fi
+	fi
+
+	if [ "$cached" != 1 ]; then
+		if fetch_release; then
+			fetched="$(stat -c %Y "$RELEASE_JSON" 2>/dev/null || date +%s)"
+			fetch_ok=1
+		else
+			fetch_ok=0
+			if [ -s "$RELEASE_JSON" ]; then
+				stale=1
+				fetched="$(stat -c %Y "$RELEASE_JSON" 2>/dev/null || echo 0)"
+			else
+				err="$(head -c 400 "$CURL_ERR" 2>/dev/null || true)"
+				[ -n "$err" ] || err="无法连接 GitHub API"
+			fi
+		fi
+	fi
+
+	meta="$(meta_base)"
+	# 在 meta 的 github 字段里补检测结果（先各自拼成完整对象，最后一次性闭合根对象）
+	if [ -s "$RELEASE_JSON" ]; then
+		github_json="{\"ok\":true,\"cached\":$([ "$cached" = 1 ] && echo true || echo false),\"stale\":$([ "$stale" = 1 ] && echo true || echo false),\"fetched_at\":${fetched:-0},\"release_file\":\"$(json_escape "$RELEASE_JSON")\",\"error\":\"\"}"
+	else
+		github_json="{\"ok\":false,\"cached\":false,\"stale\":false,\"fetched_at\":0,\"release_file\":\"$(json_escape "$RELEASE_JSON")\",\"error\":\"$(json_escape "$err")\"}"
+	fi
+	meta="${meta%\}},\"github\":${github_json},\"ota\":$(ota_check)}"
+	write_json_atomic "$META_JSON" "$meta"
+	printf '%s\n' "$meta"
+}
+
+lock_alive() {
+	local pid mtime now
+	[ -d "$LOCK_DIR" ] || return 1
+	pid="$(file_first "$LOCK_PID")"
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		return 0
+	fi
+	# 刚创建、runner 尚未写入 pid 的短窗口仍视为忙；超过 60s 视为陈旧锁。
+	mtime="$(stat -c %Y "$LOCK_DIR" 2>/dev/null || echo 0)"
+	now="$(date +%s)"
+	[ $((now - mtime)) -lt 60 ]
+}
+
+cmd_apply() {
+	local keep=0
+	case "${1:-}" in
+		--keep-config) keep=1 ;;
+		--no-keep-config) keep=0 ;;
+		*) echo '{"ok":false,"error":"bad_arguments"}'; exit 1 ;;
+	esac
+	ensure_state_dir
+
+	if lock_alive; then
+		echo '{"ok":false,"error":"busy","message":"已有升级任务在运行"}'
+		exit 1
+	fi
+	rm -rf "$LOCK_DIR"
+	mkdir -p "$LOCK_DIR" || { echo '{"ok":false,"error":"lock_failed"}'; exit 1; }
+
+	: > "$APPLY_LOG"
+	KEEP_CONFIG="$keep"
+	STARTED_AT="$(date +%s)"
+	write_status running starting "正在启动升级任务"
+	printf '%s\n' "$$" > "$LOCK_PID"
+
+	if command -v setsid >/dev/null 2>&1; then
+		setsid "$SELF" run "$keep" </dev/null >>"$RUN_LOG" 2>&1 &
+	else
+		nohup "$SELF" run "$keep" </dev/null >>"$RUN_LOG" 2>&1 &
+	fi
+	echo '{"ok":true,"state":"running","keep_config":'"$keep"'}'
+}
+
+stage_from_log() {
+	if grep -q '开始升级' "$APPLY_LOG" 2>/dev/null; then
+		echo rebooting
+	elif grep -q 'sysupgrade 预检' "$APPLY_LOG" 2>/dev/null; then
+		echo flashing
+	elif grep -q 'sha256 校验通过' "$APPLY_LOG" 2>/dev/null; then
+		echo verifying
+	elif grep -q '下载 ' "$APPLY_LOG" 2>/dev/null; then
+		echo downloading
+	else
+		echo checking
+	fi
+}
+
+cmd_run() {
+	local keep="$1" rc pid last stage
+	KEEP_CONFIG="$keep"
+	STARTED_AT="$(date +%s)"
+	trap 'rm -rf "$LOCK_DIR"' EXIT INT TERM
+
+	mkdir -p "$STATE_DIR"
+	printf '%s\n' "$$" > "$LOCK_PID"
+	: > "$APPLY_LOG"
+	: > "$RUN_LOG"
+
+	write_status running checking "正在检查官方 OTA 源"
+	if [ ! -x "$OTA" ]; then
+		write_status error error "此固件未携带 quartz-ota-update，无法执行升级"
+		exit 1
+	fi
+
+	"$OTA" --check >"$APPLY_LOG" 2>&1
+	rc=$?
+	if [ "$rc" -eq 0 ]; then
+		write_status no_update no_update "官方 OTA 源已是最新（可能尚未同步 GitHub Release）"
+		exit 0
+	elif [ "$rc" -ne 10 ]; then
+		write_status error error "官方 OTA 源检查失败（退出码 $rc），详见日志"
+		exit 1
+	fi
+
+	if [ "$keep" = 1 ]; then
+		"$OTA" --apply --keep-config >>"$APPLY_LOG" 2>&1 &
+	else
+		"$OTA" --apply >>"$APPLY_LOG" 2>&1 &
+	fi
+	pid=$!
+	last=""
+	while kill -0 "$pid" 2>/dev/null; do
+		stage="$(stage_from_log)"
+		if [ "$stage" != "$last" ]; then
+			write_status running "$stage" ""
+			last="$stage"
+		fi
+		sleep 1
+	done
+	wait "$pid"
+	rc=$?
+	if [ "$rc" -eq 0 ]; then
+		write_status success done "升级已开始，设备将重启；如未自动重启请手动重启"
+	else
+		write_status error error "OTA 升级失败（退出码 $rc），详见日志"
+	fi
+}
+
+cmd_status() {
+	if [ -s "$STATUS_JSON" ]; then
+		cat "$STATUS_JSON"
+		printf '\n'
+	else
+		echo '{"state":"idle","stage":"idle","message":"","keep_config":0,"started_at":0,"updated_at":0}'
+	fi
+}
+
+case "${1:-}" in
+	check)
+		shift
+		cmd_check "${1:-}"
+		;;
+	apply)
+		shift
+		cmd_apply "${1:-}"
+		;;
+	status)
+		cmd_status
+		;;
+	run)
+		shift
+		cmd_run "${1:-0}"
+		;;
+	*)
+		echo '{"ok":false,"error":"usage"}'
+		exit 1
+		;;
+esac
