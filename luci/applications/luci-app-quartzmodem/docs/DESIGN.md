@@ -541,6 +541,7 @@ qmodem 的 ubus 面是“厂商脚本直出”的形态：字段名、单位、�
 | `at_send` | `{modem, port, command}` | `{status, command, output}` | `send_at`；端口白名单 + 高危确认；允许写入 AT |
 | `reboot` | `{modem, method}` | qmodem result | `do_reboot`；soft/hard 能力门控；UI 二次确认/硬重启输入 `REBOOT` |
 | `imei_set` | `{modem, imei, confirm}` | `{imei_masked, reboot_required}` | `set_imei`；15 位数字 + 当前 IMEI 末 4 位确认 |
+| `network_restart` | `{modem}` | `{restarted, running}` | 重启 qmodem_init/qmodem_network，等 wwan 默认路由 |
 | `sim_slots` | `{modem}` | `{supported, slots[], current}` | `get_sim_switch_capabilities/get_sim_slot`；0-based |
 | `sim_set_slot` | `{modem, slot}` | `{slot, previous, redial}` | `set_sim_slot`；切换后 qmodem 自动重拨 |
 | `modems_available` | — | `{devices[]}` | `get_available_devices` |
@@ -577,7 +578,7 @@ qmodem 的 ubus 面是“厂商脚本直出”的形态：字段名、单位、�
 
 `/usr/share/rpcd/acl.d/luci-app-quartzmodem.json`：
 - read：`quartz-modem-api` 的 `info/snapshot/signal/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
-- write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/sim_set_slot/modems_scan/modem_remove`；
+- write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`；
 - 不直接给前端 `qmodem`/`qmodem.sms` 通配授权；AT/IMEI 等后续写方法仍只在适配层白名单里出现。
 - 文件读（如 `/var/run/quartz/status.json`）由适配层内部完成，前端不需要 file ACL；如果前端要直接读快照，再按 dashboard 先例同时授权 `/var/run` 与 `/tmp/run` 两个路径。
 
@@ -712,6 +713,7 @@ QuartzWrt-Packages/
 - 适配层新增 `reboot` / `imei_set`：
   - `reboot` 先读 `get_reboot_caps` 做 soft/hard 能力门控，再调 `do_reboot`；不支持的方法直接拒绝。
   - `imei_set` 要求 15 位数字，并校验当前 IMEI 末 4 位确认；返回掩码 IMEI + `reboot_required`，不返回完整 IMEI。
+  - 0.2.1 新增 `network_restart`：重启 qmodem_init/qmodem_network 并等待 wwan 默认路由，软重启后 UI 45s 自动恢复。
   - `go test ./...` 绿。
 - 前端系统页新增「模组操作」：软/硬重启按钮（按能力禁用）、IMEI 修改表单；硬重启需输入 `REBOOT`，IMEI 修改需输入当前末 4 位，均为红色危险确认。
 - NL68K 已实测软重启/IMEI 写入并恢复；软重启响应丢失时需恢复网络服务（0.2.1 起 `network_restart` 自动等待 wwan 默认路由）。
@@ -786,7 +788,7 @@ QuartzWrt-Packages/
 
 ## 12. 变更记录
 
-- **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 20s 自动恢复/手动按钮。
+- **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 45s 自动恢复/手动按钮。
 - **v0.8（2026-12-01）** M4c：SIM 槽位切换（0→1→0 真机实测并恢复网络）+ 模组扫描/可用设备/移除；系统页模组管理卡；未执行移除当前唯一模组。
 - **v0.7.1（2026-12-01）** 短信单条/整会话删除（DB id 批量 + 确认）+ 生产矩阵 30 张（1440/390 亮/暗 + 2560，0 溢出/0 error）。
 - **v0.7（2026-12-01）** M4b：`reboot`（soft/hard 能力门控）+ `imei_set`（15 位 + 当前末 4 位确认）；系统页模组操作卡，硬重启输入 `REBOOT`、IMEI 改红色确认。

@@ -38,7 +38,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - 依赖 `quartz-modem-api`（`utils/quartz-modem-api/`）与 qmodem core。
 - ACL：`root/usr/share/rpcd/acl.d/luci-app-quartzmodem.json`：
   - read：`info/snapshot/signal/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
-  - write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/sim_set_slot/modems_scan/modem_remove`。
+  - write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`。
 - 菜单：`admin/modem/qmodem`（沿用 qmodem-next 的路由），构建菜单 `2. Advanced`。
 - 包与 `luci-app-qmodem-next` 通过 `qmodem-luci-ui` 提供关系互斥（apk 会报 conflicts）；
   **安装前先移除 qmodem-next**，qmodem core/qmodem-smsd 保持不动。
@@ -105,7 +105,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 
 - WP-3/WP-18 抽出仓库级 `frontend-shared/`（operators/curve/format 原子），两个 app 经 `@shared` 引用；bundle 已重编，版本升到 0.2.1。
 - 新增 `network_restart`：重启 `qmodem_init` + `qmodem_network`，等待 wwan 默认路由恢复后才返回成功。
-- 系统页软重启后 20 秒自动调用恢复；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由。
+- 系统页软重启后 45 秒自动调用恢复（给模组 USB 重枚举留时间）；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由。
 
 ## 测试镜像验收（test-wp18-20261201，0.2.0 旧 bundle）
 

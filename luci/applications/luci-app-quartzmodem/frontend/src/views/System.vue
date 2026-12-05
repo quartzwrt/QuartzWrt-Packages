@@ -215,8 +215,8 @@ async function confirmDialog() {
       }
       dialog.open = false;
       if (method === 'soft') {
-        props.host.notify?.(rebootError ? '重启响应丢失，20 秒后自动恢复网络服务' : '已发起软重启，20 秒后自动恢复网络服务', 'warning');
-        setTimeout(() => recoverNetwork(true), 20000);
+        props.host.notify?.(rebootError ? '重启响应丢失，45 秒后自动恢复网络服务' : '已发起软重启，45 秒后自动恢复网络服务', 'warning');
+        setTimeout(() => recoverNetwork(true), 45000);
       } else {
         props.host.notify?.('已发起硬重启', 'info');
       }
