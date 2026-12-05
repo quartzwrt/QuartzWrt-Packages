@@ -788,7 +788,7 @@ QuartzWrt-Packages/
 
 ## 12. 变更记录
 
-- **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 45s 自动恢复/手动按钮。
+- **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 45s 自动恢复/手动按钮；NL68K 实测自动恢复后 wwan 路由与 ping 正常。
 - **v0.8（2026-12-01）** M4c：SIM 槽位切换（0→1→0 真机实测并恢复网络）+ 模组扫描/可用设备/移除；系统页模组管理卡；未执行移除当前唯一模组。
 - **v0.7.1（2026-12-01）** 短信单条/整会话删除（DB id 批量 + 确认）+ 生产矩阵 30 张（1440/390 亮/暗 + 2560，0 溢出/0 error）。
 - **v0.7（2026-12-01）** M4b：`reboot`（soft/hard 能力门控）+ `imei_set`（15 位 + 当前末 4 位确认）；系统页模组操作卡，硬重启输入 `REBOOT`、IMEI 改红色确认。

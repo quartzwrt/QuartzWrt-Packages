@@ -105,7 +105,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 
 - WP-3/WP-18 抽出仓库级 `frontend-shared/`（operators/curve/format 原子），两个 app 经 `@shared` 引用；bundle 已重编，版本升到 0.2.1。
 - 新增 `network_restart`：重启 `qmodem_init` + `qmodem_network`，等待 wwan 默认路由恢复后才返回成功。
-- 系统页软重启后 45 秒自动调用恢复（给模组 USB 重枚举留时间）；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由。
+- 系统页软重启后 45 秒自动调用恢复（给模组 USB 重枚举留时间）；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由；UI 软重启 45s 自动恢复流程也已实测成功（路由/wwan ping 恢复）。
 
 ## 测试镜像验收（test-wp18-20261201，0.2.0 旧 bundle）
 
