@@ -107,11 +107,11 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - 新增 `network_restart`：重启 `qmodem_init` + `qmodem_network`，等待 wwan 默认路由恢复后才返回成功。
 - 系统页软重启后 45 秒自动调用恢复（给模组 USB 重枚举留时间）；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由；UI 软重启 45s 自动恢复流程也已实测成功（路由/wwan ping 恢复）。
 
-## 测试镜像验收（test-wp18-20261201，0.2.0 旧 bundle）
+## 测试镜像验收
 
-镜像：
+**0.2.1b（test-wp18-0.2.1b-20261205，当前待刷）**：`artifacts-local/nlnet_xiguapi-v3-wp18-021b/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `c648879e…2c1bd0`），feed pin `a5279c1`；manifest 含 `luci-app-quartzmodem 0.2.1-r1`、`quartz-modem-api 0.2.1-r1`、无 `luci-app-qmodem-next`；bundle `7127c324`（含 45s 自动恢复）；Gate A/B 与签名一致性 PASS=14/0。
 
-镜像：`artifacts-local/nlnet_xiguapi-v3-wp18/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `6728468a…f3f0fde2`），manifest 含 app/adapter 0.2.0、无 qmodem-next。
+**0.2.0（test-wp18-20261201，已刷并验收）**：`artifacts-local/nlnet_xiguapi-v3-wp18/immortalwrt-rockchip-armv8-nlnet_xiguapi-v3-squashfs-sysupgrade.img.gz`（66M，sha256 `6728468a…f3f0fde2`），manifest 含 app/adapter 0.2.0、无 qmodem-next。
 
 已测：
 - 真实 LuCI 6 页签全部加载，1440/390 0 横向溢出。
