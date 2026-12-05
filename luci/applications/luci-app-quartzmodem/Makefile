@@ -23,7 +23,7 @@ LUCI_MAINTAINER:=QuartzWrt
 LUCI_URL:=https://github.com/quartzwrt/QuartzWrt-Packages
 
 PKG_VERSION:=0.2.1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_PO_VERSION:=0.2.1
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=QuartzWrt

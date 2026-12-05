@@ -1,17 +1,16 @@
+/* RSRP 五档评级：阈值与色调在 frontend-shared/format.js（与 dashboard 同源），
+ * 本 app 只保留中文文案映射。 */
+
+const QUALITY_TEXT = { 0: '无信号', 1: '优秀', 2: '良好', 3: '一般', 4: '较弱', 5: '差' };
+
 export function qualityOf(rsrp) {
-  if (rsrp == null || !Number.isFinite(Number(rsrp)))
-    return { key: 'err', text: '无信号', bars: 0 };
-  const v = Number(rsrp);
-  if (v >= -80) return { key: 'ok', text: '优秀', bars: 5 };
-  if (v >= -90) return { key: 'ok', text: '良好', bars: 4 };
-  if (v >= -100) return { key: 'warn', text: '一般', bars: 3 };
-  if (v >= -110) return { key: 'warn', text: '较弱', bars: 2 };
-  return { key: 'err', text: '差', bars: 1 };
+  const q = rsrpQuality(rsrp);
+  return { key: q.key, text: QUALITY_TEXT[q.grade], bars: q.bars };
 }
 
 /* 速率/字节/数值原子与 dashboard 共源：@shared/format.js（Byte/s 入参正名）。
  * '—' 展示语义（≤0/缺失 → '—'）是本 app 的版式决策，留在包装里。 */
-import { fmtNum, fmtRate as fmtRateOf, bytesParts } from '@shared/format.js';
+import { fmtNum, fmtRate as fmtRateOf, bytesParts, rsrpQuality } from '@shared/format.js';
 
 export { fmtNum as fmt };
 export { bytesParts as fmtBytes };
