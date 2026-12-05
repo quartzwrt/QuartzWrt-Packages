@@ -23,6 +23,10 @@ function pageHref(page) {
 /* 已知键：显示名 / 说明 / 深链；未知键用 title || id 兜底 */
 const KNOWN = ['openclash', 'bandix', 'tailscale', 'qmodem'];
 
+/* 停止态文案：enabled=false 是用户手动停用（契约 §3.6 加法字段），不算异常 */
+const stoppedText = (s) => (s.enabled === false ? t('Disabled') : t('stopped'));
+const runningValue = (s, v) => (s.running ? (v || t('running')) : stoppedText(s));
+
 const rows = computed(() => {
 	const p = props.payload;
 	const svc = services.value;
@@ -33,7 +37,7 @@ const rows = computed(() => {
 	if (d && d.available !== false) {
 		const unhealthy = Array.isArray(d.unhealthy) ? d.unhealthy.length : 0;
 		out.push({
-			id: 'docker', name: 'Docker', running: true,
+			id: 'docker', name: 'Docker', running: true, enabled: true,
 			value: d.running + ' / ' + d.total + ' ' + t('running'),
 			note: unhealthy ? unhealthy + ' ' + t('Unhealthy') : '',
 			noteTone: unhealthy ? 'warn' : '',
@@ -44,21 +48,21 @@ const rows = computed(() => {
 	const meta = {
 		openclash: {
 			name: 'OpenClash',
-			value: (s) => s.core || t(s.running ? 'running' : 'stopped'),
+			value: (s) => runningValue(s, s.core),
 			note: (s) => (s.core_update ? t('Core update available') + ' ' + s.core_update : ''),
 			noteTone: () => 'warn',
 			href: () => pageHref('admin/services/openclash')
 		},
 		bandix: {
 			name: 'Bandix',
-			value: (s) => s.core || t(s.running ? 'running' : 'stopped'),
+			value: (s) => runningValue(s, s.core),
 			note: () => (props.payload.bandix && props.payload.bandix.available === true ? '' : t('Traffic detail disabled')),
 			noteTone: () => 'warn',
 			href: () => pageHref('admin/network/bandix')
 		},
 		tailscale: {
 			name: 'Tailscale',
-			value: (s) => s.version || t(s.running ? 'running' : 'stopped'),
+			value: (s) => runningValue(s, s.version),
 			note: (s) => {
 				const parts = [];
 				if (s.peers_online != null) parts.push(s.peers_online + ' ' + t('Peers online'));
@@ -69,7 +73,7 @@ const rows = computed(() => {
 		},
 		qmodem: {
 			name: 'QuartzModem',
-			value: (s) => t(s.running ? 'running' : 'stopped'),
+			value: (s) => runningValue(s),
 			note: () => {
 				const parts = ['5G 模组'];
 				if (modemCount.value) parts.push(modemCount.value + ' ' + t(modemCount.value === 1 ? 'modem' : 'modems'));
@@ -87,6 +91,7 @@ const rows = computed(() => {
 			id: key,
 			name: m.name,
 			running: !!s.running,
+			enabled: s.enabled !== false,
 			value: m.value(s),
 			note: m.note(s),
 			noteTone: m.noteTone ? m.noteTone(s) : '',
@@ -103,7 +108,8 @@ const rows = computed(() => {
 			id: key,
 			name: s.title || key,
 			running: !!s.running,
-			value: t(s.running ? 'running' : 'stopped'),
+			enabled: s.enabled !== false,
+			value: runningValue(s),
 			note: '',
 			href: pageHref('admin/services/' + key)
 		});
@@ -113,7 +119,8 @@ const rows = computed(() => {
 
 const runningCount = computed(() => rows.value.filter((r) => r.running).length);
 const countText = computed(() => {
-	const total = rows.value.length;
+	/* 分母排除手动停用项：2 / 2 运行中，而不是 2 / 3 */
+	const total = rows.value.filter((r) => r.enabled !== false).length;
 	return runningCount.value === total
 		? runningCount.value + ' ' + t('services running')
 		: runningCount.value + ' / ' + total + ' ' + t('running');
@@ -128,7 +135,7 @@ const countText = computed(() => {
 	<div class="qzd-svc-list">
 		<div v-for="row in rows" :key="row.id" class="qzd-svc-row" :class="'qzd-svc-' + row.id">
 			<div class="qzd-svc-top">
-				<Dot :state="row.running ? 'ok' : 'err'" />
+				<Dot :state="row.running ? 'ok' : (row.enabled ? 'err' : '')" />
 				<span class="qzd-svc-name">{{ row.name }}</span>
 				<a v-if="row.href" class="qzd-svc-arrow" :href="row.href" :aria-label="t('Details') + ' · ' + row.name">&rarr;</a>
 			</div>

@@ -1,7 +1,7 @@
 {
   "v": 1,
   "ts": 1760000000,
-  "interval": 2,
+  "interval": 1,
   "collect_ms": 12,
   "host": {
     "hostname": "QuartzWrt-R4S",

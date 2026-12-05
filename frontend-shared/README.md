@@ -5,11 +5,11 @@ dashboard（`luci-app-dashboard`）与 quartzmodem（`luci-app-quartzmodem`）�
 
 ## 范围边界（重要）
 
-- **只共享「数据 / 数学 / 资产」**：运营商表+logo SVG、曲线数学、速率/字节格式化原子。
+- **只共享「数据 / 数学 / 资产」**：运营商表+logo SVG、曲线数学、速率/字节格式化原子、
+  **RSRP 五档评级**（`rsrpQuality()`——2026-12-05 用户要求两处评级一致后抽入）。
 - **不共享「视图」**：两个 app 的 CSS 体系（`qzd-*` / `qzm-*`）与版式（域规则、槽位、
   右对齐、面积闭合）是各自的设计决策，模板不进本层——避免视觉演进互相牵连。
-- 信号条**未抽**：dashboard 从 `quality_pct`、quartzmodem 从 RSRP 换算，口径各持、
-  各只有一个消费者，抽出来只有间接层没有复用价值。
+- 信号**条**（Bar 视觉/分档色块）仍未抽：阈值已共用，两边的 Bar 组件与文案映射各持。
 
 ## 接入方式（vite alias，两 app 一致）
 
@@ -22,7 +22,7 @@ resolve: { alias: { '@shared': fileURLToPath(new URL('../../../../frontend-share
 ```js
 import { operatorMeta, PLMN_NAMES } from '@shared/operators.js';
 import { ema, downsample, catmullPath } from '@shared/curve.js';
-import { fmtRate, fmtBytes, bytesParts, fmtNum } from '@shared/format.js';
+import { fmtRate, fmtBytes, bytesParts, fmtNum, rsrpQuality } from '@shared/format.js';
 ```
 
 ## 构建语义

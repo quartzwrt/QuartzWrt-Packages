@@ -3,29 +3,48 @@
  * 数据面 = daemon cellular 慢刷节（契约 §3.9）；敏感信息（IMEI/IMSI/ICCID）不进快照。
  * 前端接替为 luci-app-quartzmodem（路由仍 admin/modem/qmodem，core 仍是 qmodem）。 */
 import { computed } from 'vue';
-import { Dot, EmptyState, Sparkline, ErrorChip, IpValue } from '../primitives.js';
+import { Dot, EmptyState, ErrorChip, IpValue } from '../primitives.js';
 import { fmtRate, fmtBytes, fmtTemp } from '../../lib/format.js';
 import { operatorMeta } from '@shared/operators.js';
+import { rsrpQuality } from '@shared/format.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
 
-/* ---- 信号 ---- */
-const quality = computed(() => (sig.value && sig.value.quality_pct != null ? Number(sig.value.quality_pct) : null));
-const bars = computed(() => (quality.value == null ? 0 : Math.max(0, Math.min(5, Math.round(quality.value / 20)))));
-const tone = computed(() => (quality.value == null ? '' : quality.value >= 70 ? 'ok' : quality.value >= 40 ? 'warn' : 'err'));
-const qualityText = computed(() => {
-	if (quality.value == null) return t('Unavailable');
-	if (quality.value >= 70) return t('Good');
-	if (quality.value >= 40) return t('Fair');
-	return t('Poor');
-});
-const series = computed(() => (sig.value && sig.value.series && Array.isArray(sig.value.series.rsrp) ? sig.value.series.rsrp : null));
-const sigSub = computed(() => {
-	const s = sig.value || {};
-	const withUnit = (v, unit) => (v == null ? '—' : v + ' ' + unit);
-	return 'RSRQ ' + withUnit(s.rsrq, 'dB') + ' · SINR ' + withUnit(s.sinr, 'dB') + ' · RSSI ' + withUnit(s.rssi, 'dBm');
-});
+/* ---- 数据面（契约 §3.9；敏感字段不进快照） ---- */
+const c = computed(() => props.payload.cellular);
+const modems = computed(() => (c.value && Array.isArray(c.value.modems) ? c.value.modems : []));
+const m = computed(() => modems.value[0] || null);
+const sig = computed(() => (m.value && m.value.signal) || null);
+const ci = computed(() => (m.value && m.value.cell_info) || {});
+const cells = computed(() => (m.value && Array.isArray(m.value.serving_cells) ? m.value.serving_cells : []));
+/* 服务小区优先 NR（NSA 的辅载波）；没有 NR 时回退第一条 */
+const cell = computed(() => cells.value.find((x) => /NR/i.test(x.rat || '')) || cells.value[0] || {});
+const secondary = computed(() => cells.value.find((x) => x !== cell.value) || null);
+const dial = computed(() => (m.value && m.value.dial) || null);
+const traffic = computed(() => (m.value && m.value.traffic) || null);
+const sim = computed(() => (m.value && m.value.sim) || null);
+const settings = computed(() => (m.value && m.value.settings) || {});
+
+/* ---- 信号（RSRP 五档，阈值与 QuartzModem 同源 @shared/format.js） ---- */
+const quality = computed(() => rsrpQuality(sig.value && sig.value.rsrp));
+const bars = computed(() => quality.value.bars);
+const tone = computed(() => quality.value.key);
+const qualityText = computed(() => ({
+	0: t('No signal'),
+	1: t('Excellent'),
+	2: t('Good'),
+	3: t('Fair'),
+	4: t('Weak'),
+	5: t('Poor')
+}[quality.value.grade]));
+const sigVal = (k) => (sig.value && sig.value[k] != null ? sig.value[k] : '—');
+const rsrpText = computed(() => sigVal('rsrp'));
+const sinrText = computed(() => sigVal('sinr'));
+const rsrqText = computed(() => (sig.value && sig.value.rsrq != null ? sig.value.rsrq + ' dB' : '—'));
+const rssiText = computed(() => (sig.value && sig.value.rssi != null ? sig.value.rssi + ' dBm' : '—'));
+/* 服务小区：RAT 取服务小区 RAT，缺省回退网络类型（NR5G/LTE 等） */
+const ratText = computed(() => (cell.value && cell.value.rat) || (m.value && m.value.network_type) || '—');
 
 /* ---- 运营商 ---- */
 const operator = computed(() => {
@@ -111,7 +130,17 @@ const vendorText = computed(() => {
 });
 const cellPick = (a, b) => ci.value[a] || (cell.value && cell.value[b]) || '—';
 const mccMnc = computed(() => (ci.value.mcc ? ci.value.mcc + ' / ' + (ci.value.mnc || '—') : '—'));
-const swText = computed(() => (sim.value ? (sim.value.switchable ? t('Yes') : t('No')) : '—'));
+const tacText = computed(() => cellPick('tac', 'tac'));
+const cellIdText = computed(() => cellPick('cell_id', 'cell_id'));
+/* SIM 槽位：Fibocom GTDUALSIM 为 0 基（App 侧同一判据），展示统一 1 基；非数字原样 */
+const simSlotText = computed(() => {
+	const s = sim.value && sim.value.slot;
+	if (s == null || s === '') return '—';
+	const n = Number(s);
+	if (!Number.isFinite(n)) return String(s);
+	return String(/fibocom/i.test((m.value && m.value.vendor) || '') ? n + 1 : n);
+});
+const swText = computed(() => (!sim.value ? '—' : t(sim.value.switchable ? 'Switchable' : 'Not supported')));
 const lockText = computed(() => {
 	const v = settings.value.lockband;
 	if (Array.isArray(v)) return v.length ? v.join(', ') : t('None');
@@ -131,6 +160,7 @@ const lockText = computed(() => {
 			</span>
 			<span v-if="m.network_mode" class="qzd-chip">{{ m.network_mode }}</span>
 			<span v-if="m.network_type" class="qzd-chip qzd-muted">{{ m.network_type }}</span>
+			<span v-if="m.temp_c != null" class="qzd-chip qzd-muted">{{ fmtTemp(m.temp_c) }}</span>
 		</div>
 
 		<div class="qzd-cell-grid">
@@ -140,16 +170,31 @@ const lockText = computed(() => {
 					<Dot :state="tone" />{{ qualityText }}
 					<span class="qzd-meter" :class="tone" aria-hidden="true"><i v-for="n in 5" :key="n" :class="{ on: n <= bars }"></i></span>
 				</div>
-				<div class="qzd-sig-v">{{ sig && sig.rsrp != null ? sig.rsrp : '—' }}<small>dBm</small></div>
-				<div class="qzd-sig-sub">{{ sigSub }}</div>
-				<Sparkline v-if="series" :values="series" fill :height="46" class="qzd-sig-chart" />
+				<div class="qzd-sig-pair">
+					<div class="qzd-sig-metric">
+						<div class="v">{{ rsrpText }}<small v-if="sig && sig.rsrp != null">dBm</small></div>
+						<div class="k">RSRP</div>
+					</div>
+					<div class="qzd-sig-metric">
+						<div class="v">{{ sinrText }}<small v-if="sig && sig.sinr != null">dB</small></div>
+						<div class="k">SINR</div>
+					</div>
+				</div>
+				<div class="qzd-sig-sub">RSRQ {{ rsrqText }} · RSSI {{ rssiText }}</div>
 			</div>
 
 			<div class="qzd-cell-block">
-				<div class="qzd-cell-label">{{ t('Serving cell') }}</div>
+				<div class="qzd-cell-label">{{ t('Serving cell') }}<span class="qzd-cell-role">{{ roleText }}</span></div>
 				<div class="qzd-cell-big">{{ bandText }}<small v-if="bwValue">{{ bwValue }} MHz</small></div>
-				<div class="qzd-cell-line">{{ roleText }} · PCI <span class="qz-mono">{{ pciText }}</span> · ARFCN <span class="qz-mono">{{ arfcnText }}</span></div>
-				<div class="qzd-cell-line">SCS <span class="qz-mono">{{ scsText }}</span><template v-if="cell.rat"> · {{ cell.rat }}</template></div>
+				<div class="qzd-cell-kv2">
+					<div><span class="k">PCI</span><span class="v">{{ pciText }}</span></div>
+					<div><span class="k">ARFCN</span><span class="v">{{ arfcnText }}</span></div>
+					<div><span class="k">SCS</span><span class="v">{{ scsText }}</span></div>
+					<div><span class="k">RAT</span><span class="v">{{ ratText }}</span></div>
+				</div>
+				<div v-if="tacText !== '—' || cellIdText !== '—'" class="qzd-cell-line">
+					TAC <span class="qz-mono">{{ tacText }}</span> · Cell ID <span class="qz-mono">{{ cellIdText }}</span>
+				</div>
 				<div v-if="secondaryText" class="qzd-cell-sep"></div>
 				<div v-if="secondaryText" class="qzd-cell-line">{{ secondaryText }}</div>
 			</div>
@@ -175,8 +220,7 @@ const lockText = computed(() => {
 				</template>
 				<div v-else class="qzd-cell-big qzd-muted">{{ t('Not supported') }}</div>
 				<div v-if="sim" class="qzd-cell-sep"></div>
-				<div v-if="sim" class="qzd-cell-line">SIM {{ sim.status || '—' }} · {{ t('slot') }} <span class="qz-mono">{{ sim.slot || '—' }}</span> · {{ t(swText === t('Yes') ? 'Switchable' : 'Not supported') }}</div>
-				<div v-if="m.temp_c != null" class="qzd-cell-line">{{ t('Temperature') }} <span class="qz-mono">{{ fmtTemp(m.temp_c) }}</span></div>
+				<div v-if="sim" class="qzd-cell-line">SIM {{ sim.status || '—' }} · {{ t('slot') }} <span class="qz-mono">{{ simSlotText }}</span> · {{ swText }}</div>
 			</div>
 		</div>
 
@@ -190,8 +234,6 @@ const lockText = computed(() => {
 				<div><div class="k">{{ t('Network Type') }}</div><div class="v">{{ m.network_type || '—' }}</div></div>
 				<div><div class="k">{{ t('Duplex') }}</div><div class="v">{{ cellPick('duplex', 'duplex') }}</div></div>
 				<div><div class="k">{{ t('MCC / MNC') }}</div><div class="v">{{ mccMnc }}</div></div>
-				<div><div class="k">{{ t('TAC') }}</div><div class="v">{{ cellPick('tac', 'tac') }}</div></div>
-				<div><div class="k">{{ t('Cell ID') }}</div><div class="v">{{ cellPick('cell_id', 'cell_id') }}</div></div>
 				<div><div class="k">{{ t('CQI UL / DL') }}</div><div class="v">{{ cqiText }}</div></div>
 				<div><div class="k">{{ t('AMBR UL / DL') }}</div><div class="v">{{ ambrText }}</div></div>
 				<div><div class="k">{{ t('USB speed') }}</div><div class="v">{{ usbSpeedText }}</div></div>
@@ -203,7 +245,7 @@ const lockText = computed(() => {
 		<ErrorChip v-if="c.errors && c.errors.length" :msg="c.errors.join('; ')" />
 		<div class="qzd-cell-foot">
 			<span>{{ t('IMEI / IMSI / ICCID stay on the QuartzModem page') }}</span>
-			<span class="qzd-muted">{{ t('Cellular slow lane · 10s') }}</span>
+			<span class="qzd-muted">{{ t('Rates 1s · modem data 10s') }}</span>
 		</div>
 	</template>
 	<EmptyState v-else :msg="t('No cellular modem')" />

@@ -4,6 +4,7 @@
 import { computed } from 'vue';
 import { Dot } from './primitives.js';
 import { maskIp, fmtRate, fmtAgo } from '../lib/format.js';
+import { bandixActiveCount } from '../lib/layout.js';
 
 const props = defineProps({
 	payload: { type: Object, required: true },
@@ -35,7 +36,7 @@ const cellularSub = computed(() => {
 });
 
 const clients = computed(() => p.value.clients || null);
-const bandix = computed(() => (p.value.bandix && p.value.bandix.available === true) ? p.value.bandix : null);
+const bandixActive = computed(() => bandixActiveCount(p.value));
 const recent = computed(() => {
 	const items = (clients.value && Array.isArray(clients.value.items)) ? clients.value.items : [];
 	if (!items.length) return '';
@@ -55,7 +56,8 @@ const issues = computed(() => {
 	Object.keys(p.value.services || {}).forEach((key) => {
 		if (key === 'dockerd') return;
 		const s = p.value.services[key];
-		if (s && s.running === false)
+		/* 手动停用（enabled=false，如 OpenClash 开关关掉）不是异常，不进"注意" */
+		if (s && s.running === false && s.enabled !== false)
 			out.push({ text: (SVC_NAMES[key] || s.title || key) + ' ' + t('stopped'), href: props.hasServices ? '#services' : null });
 	});
 	(p.value.errors || []).forEach((e) => out.push({ text: e, href: props.hasServices ? '#services' : null }));
@@ -112,7 +114,7 @@ const wanRate = computed(() => {
 			</div>
 			<div class="qzd-status-v">
 				<span class="main">{{ deviceLabel(clients ? clients.total : 0) }}</span>
-				<span v-if="bandix">{{ bandix.online || 0 }} {{ t('active') }}</span>
+				<span v-if="bandixActive != null">{{ bandixActive }} {{ t('active') }}</span>
 			</div>
 			<div class="qzd-status-sub">{{ recent || t('No devices connected yet') }}</div>
 		</a>

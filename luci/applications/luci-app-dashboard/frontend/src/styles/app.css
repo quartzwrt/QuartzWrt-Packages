@@ -219,7 +219,7 @@ a.qzd-status-attention { cursor: pointer; }
 /* ==========================================================================
  * 系统：三条仪表 + 负载/交换 + 脚注
  * ========================================================================== */
-.qzd-gauge { margin-bottom: 11px; }
+.qzd-gauge { margin-bottom: 13px; }
 .qzd-gauge:last-of-type { margin-bottom: 0; }
 .qzd-gauge-top { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--qz-text-2); }
 .qzd-gauge-top .v {
@@ -227,8 +227,8 @@ a.qzd-status-attention { cursor: pointer; }
 	white-space: nowrap;
 }
 .qzd-gauge-top .pct { margin-left: 5px; font-size: 12px; color: var(--qz-text-2); }
-.qzd-track { height: 4px; margin-top: 5px; overflow: hidden; border-radius: 2px; background: var(--qz-active); }
-.qzd-track > i { display: block; height: 100%; border-radius: 2px; background: var(--qz-accent); }
+.qzd-track { height: 6px; margin-top: 6px; overflow: hidden; border-radius: 3px; background: var(--qz-active); }
+.qzd-track > i { display: block; height: 100%; border-radius: 3px; background: var(--qz-accent); }
 .qzd-track > i.is-warn { background: var(--qz-warn); }
 .qzd-track > i.is-err { background: var(--qz-err); }
 .qzd-gauge-sub {
@@ -257,17 +257,27 @@ a.qzd-status-attention { cursor: pointer; }
 .qzd-cell-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 24px; }
 .qzd-cell-block { min-width: 0; }
 .qzd-cell-block + .qzd-cell-block { padding-left: 18px; border-left: 1px solid var(--qz-border); }
-.qzd-cell-label { margin-bottom: 5px; font-size: 12px; color: var(--qz-text-2); }
+.qzd-cell-label { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 12px; color: var(--qz-text-2); }
+.qzd-cell-role {
+	margin-left: auto; padding: 0 6px; border-radius: 4px;
+	background: var(--qz-bg-well); color: var(--qz-text-2);
+	font-family: var(--qz-font-mono); font-size: 10.5px; line-height: 16px; letter-spacing: .04em; text-transform: uppercase;
+}
 .qzd-sig-quality { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
 .qzd-meter { display: inline-flex; gap: 3px; margin-left: auto; }
 .qzd-meter i { width: 13px; height: 6px; border-radius: 2px; background: var(--qz-text-3); opacity: .22; }
 .qzd-meter i.on { opacity: 1; background: var(--qz-ok); }
 .qzd-meter.warn i.on { background: var(--qz-warn); }
 .qzd-meter.err i.on { background: var(--qz-err); }
-.qzd-sig-v { display: flex; align-items: baseline; gap: 4px; font-family: var(--qz-font-mono); font-size: 25px; line-height: 1.2; }
-.qzd-sig-v small { font-size: 12px; font-weight: 400; color: var(--qz-text-2); }
-.qzd-sig-sub { margin-top: 2px; font-size: 12px; color: var(--qz-text-2); }
-.qzd-sig-chart { width: 100%; height: 46px; margin-top: 6px; }
+.qzd-sig-pair { display: flex; align-items: flex-end; gap: 26px; margin-top: 2px; }
+.qzd-sig-metric .v { display: flex; align-items: baseline; gap: 4px; font-family: var(--qz-font-mono); font-size: 24px; font-weight: 500; line-height: 1.2; }
+.qzd-sig-metric .v small { font-size: 11px; font-weight: 400; color: var(--qz-text-2); }
+.qzd-sig-metric .k { margin-top: 1px; font-size: 11px; color: var(--qz-text-3); letter-spacing: .04em; }
+.qzd-sig-sub { margin-top: 4px; font-size: 12px; color: var(--qz-text-2); }
+.qzd-cell-kv2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; margin-top: 4px; }
+.qzd-cell-kv2 > div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; line-height: 1.5; }
+.qzd-cell-kv2 .k { color: var(--qz-text-2); }
+.qzd-cell-kv2 .v { font-family: var(--qz-font-mono); color: var(--qz-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qzd-cell-big { font-family: var(--qz-font-mono); font-size: 19px; font-weight: 500; line-height: 1.25; letter-spacing: .01em; }
 .qzd-cell-big small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--qz-text-2); letter-spacing: 0; }
 .qzd-cell-line {

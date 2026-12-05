@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>QuartzWrt Dashboard · 网络叙事版 v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* ==========================================================================
+ * QuartzWrt Dashboard · v3「网络叙事」布局（dev/，不进安装包）
+ * 结构：链路(01) → 流量(02) → 设备(03) 的连续主栏 + 系统/蜂窝/服务/事件仪表栏
+ * 目标：一屏读完；不再有 KPI 磁贴、拓扑大卡、摘要条和重复数值
+ * ========================================================================== */
+
+:root {
+	--bg: #ececf0;
+	--panel: #ffffff;
+	--well: #f2f2f7;
+	--chrome: rgba(242, 242, 247, .80);
+	--border: rgba(0, 0, 0, .08);
+	--border-strong: rgba(0, 0, 0, .14);
+	--text: rgba(0, 0, 0, .86);
+	--text-2: rgba(0, 0, 0, .55);
+	--text-3: rgba(0, 0, 0, .34);
+	--accent: #007aff;
+	--accent-soft: rgba(0, 122, 255, .10);
+	--ok: #34c759;
+	--ok-soft: rgba(52, 199, 89, .13);
+	--warn: #ff9500;
+	--warn-soft: rgba(255, 149, 0, .14);
+	--err: #ff3b30;
+	--err-soft: rgba(255, 59, 48, .12);
+	--hover: rgba(0, 0, 0, .04);
+	--radius: 12px;
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 1px rgba(0, 0, 0, .02);
+	--shadow: 0 2px 8px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .04);
+	--font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	--font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
+	--font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+	color-scheme: light;
+}
+html[data-theme="dark"] {
+	--bg: #1c1c1e;
+	--panel: #2c2c2e;
+	--well: #242426;
+	--chrome: rgba(28, 28, 30, .84);
+	--border: rgba(255, 255, 255, .10);
+	--border-strong: rgba(255, 255, 255, .17);
+	--text: rgba(255, 255, 255, .88);
+	--text-2: rgba(255, 255, 255, .58);
+	--text-3: rgba(255, 255, 255, .36);
+	--accent: #0a84ff;
+	--accent-soft: rgba(10, 132, 255, .16);
+	--ok: #30d158;
+	--ok-soft: rgba(48, 209, 88, .16);
+	--warn: #ff9f0a;
+	--warn-soft: rgba(255, 159, 10, .16);
+	--err: #ff453a;
+	--err-soft: rgba(255, 69, 58, .16);
+	--hover: rgba(255, 255, 255, .06);
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+	--shadow: 0 2px 10px rgba(0, 0, 0, .35);
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+	min-height: 100vh;
+	background:
+		radial-gradient(900px 620px at 12% -8%, rgba(0, 122, 255, .065), transparent 62%),
+		radial-gradient(1000px 720px at 100% 108%, rgba(52, 199, 89, .055), transparent 62%),
+		var(--bg);
+	background-attachment: fixed;
+	color: var(--text);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+}
+html[data-theme="dark"] body {
+	background:
+		radial-gradient(900px 620px at 12% -8%, rgba(10, 132, 255, .12), transparent 62%),
+		radial-gradient(1000px 720px at 100% 108%, rgba(48, 209, 88, .075), transparent 62%),
+		var(--bg);
+	background-attachment: fixed;
+}
+a { color: inherit; text-decoration: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+svg { flex: 0 0 auto; }
+[hidden] { display: none !important; }
+
+.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-3); }
+.sep { color: var(--text-3); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); display: inline-block; flex: 0 0 auto; }
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.dot.err { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+.dot.muted { background: var(--text-3); box-shadow: 0 0 0 3px var(--well); }
+.chip {
+	display: inline-flex; align-items: center; gap: 4px; height: 19px; padding: 0 7px;
+	border-radius: 5px; background: var(--well); color: var(--text-2);
+	font-size: 9.5px; white-space: nowrap;
+}
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.link { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--accent); white-space: nowrap; }
+.link .i { width: 11px; height: 11px; }
+.link:hover { text-decoration: underline; }
+
+/* ---------- shell：当前主题外壳 ---------- */
+.app { display: flex; min-height: 100vh; }
+.sidebar {
+	width: 248px; flex: 0 0 248px;
+	background: var(--chrome);
+	-webkit-backdrop-filter: blur(20px);
+	backdrop-filter: blur(20px);
+	border-right: 1px solid var(--border);
+	display: flex; flex-direction: column;
+	position: sticky; top: 0; height: 100vh;
+	z-index: 40;
+}
+.brand {
+	height: 56px; flex: 0 0 56px;
+	display: flex; align-items: center; gap: 10px;
+	padding: 0 18px;
+	border-bottom: 1px solid var(--border);
+	font-size: 15px; font-weight: 650; letter-spacing: -.01em;
+}
+.brand svg { width: 23px; height: 23px; color: var(--accent); }
+.nav { flex: 1; overflow-y: auto; padding: 12px 10px 10px; }
+.nav-item {
+	display: flex; align-items: center; gap: 10px;
+	height: 33px; padding: 0 10px; border-radius: 8px;
+	color: var(--text-2); font-size: 12.5px;
+}
+.nav-item:hover { background: var(--hover); color: var(--text); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav-item .i { width: 17px; height: 17px; }
+.nav-section { margin-top: 13px; }
+.nav-title { padding: 4px 10px 3px; color: var(--text-3); font-size: 10px; font-weight: 650; letter-spacing: .05em; }
+.nav-list { display: flex; flex-direction: column; gap: 1px; }
+.nav-list .nav-item { height: 29px; padding-left: 37px; font-size: 12px; }
+.sidebar-foot { flex: 0 0 auto; border-top: 1px solid var(--border); padding: 11px 18px; display: flex; align-items: center; font-size: 10.5px; color: var(--text-2); }
+.sidebar-foot .collapse { color: var(--text-3); font-family: var(--font-mono); font-size: 15px; line-height: 1; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+	height: 52px; flex: 0 0 52px;
+	position: sticky; top: 0; z-index: 30;
+	display: flex; align-items: center; gap: 12px;
+	padding: 0 24px;
+	background: var(--chrome);
+	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
+	border-bottom: 1px solid var(--border);
+}
+.breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.breadcrumb .current { color: var(--text); font-weight: 600; }
+.preview-chip {
+	display: inline-flex; align-items: center; gap: 5px;
+	height: 22px; padding: 0 7px; border-radius: 6px;
+	border: 1px dashed var(--border-strong); color: var(--text-3);
+	font-size: 9.5px; white-space: nowrap;
+}
+.topbar-spacer { flex: 1; }
+.icon-btn {
+	width: 31px; height: 31px; display: inline-flex; align-items: center; justify-content: center;
+	border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text-2);
+}
+.icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.icon-btn .i { width: 16px; height: 16px; }
+#menuBtn { display: none; }
+html[data-theme="light"] .only-dark { display: none; }
+html[data-theme="dark"] .only-light { display: none; }
+.content { width: 100%; max-width: 1440px; margin: 0 auto; padding: 18px 26px 34px; }
+
+/* ---------- masthead：透明页眉，不再是一张 hero 卡 ---------- */
+.masthead {
+	position: relative;
+	display: flex; align-items: flex-end; gap: 16px;
+	padding: 2px 2px 14px;
+	border-bottom: 1px solid var(--border);
+	margin-bottom: 16px;
+}
+.mast-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mast-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hostname { margin: 0; font-family: var(--font-serif); font-size: 30px; font-weight: 600; letter-spacing: -.025em; line-height: 1.05; }
+.status-chip {
+	display: inline-flex; align-items: center; gap: 5px;
+	height: 23px; padding: 0 8px; border-radius: 6px;
+	background: var(--ok-soft); color: var(--ok);
+	font-size: 10px; font-weight: 650; white-space: nowrap;
+}
+.status-chip .dot { width: 6px; height: 6px; box-shadow: none; background: var(--ok); }
+.mast-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; font-size: 11px; color: var(--text-2); }
+.mast-meta .mono { font-size: 10.5px; }
+.mast-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.live {
+	display: inline-flex; align-items: center; gap: 7px; height: 29px; padding: 0 11px;
+	border-radius: 999px; border: 1px solid var(--border); background: var(--well);
+	font-size: 10.5px; color: var(--text-2); white-space: nowrap;
+}
+.live .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.btn {
+	display: inline-flex; align-items: center; gap: 6px; height: 29px; padding: 0 11px;
+	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+	font-size: 11px; color: var(--text-2); white-space: nowrap;
+}
+.btn:hover { color: var(--text); border-color: var(--border-strong); }
+.btn .i { width: 14px; height: 14px; }
+.btn.spinning .i { animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- console：主栏 + 仪表栏 ---------- */
+.console {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(330px, 1fr);
+	gap: 14px;
+	align-items: start;
+}
+.console.full { grid-template-columns: 1fr; }
+.panel {
+	background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+	box-shadow: var(--shadow-sm); min-width: 0;
+}
+.network-panel { padding: 0; }
+.np-section { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.np-section:last-child { border-bottom: 0; }
+.sec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 20px; }
+.sec-idx { font-family: var(--font-mono); font-size: 9px; color: var(--text-3); letter-spacing: .05em; }
+.sec-title { font-size: 11px; font-weight: 650; letter-spacing: .02em; }
+.sec-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.sec-note { font-size: 9px; color: var(--text-3); white-space: nowrap; }
+
+/* ---------- 01 链路：面包屑式路径，不是拓扑大卡 ---------- */
+.pathline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pnode {
+	display: inline-flex; align-items: center; gap: 7px;
+	padding: 6px 9px; border-radius: 8px;
+	background: var(--well); border: 1px solid var(--border);
+	cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.pnode:hover, .pnode:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.pnode.router { background: var(--panel); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.picon {
+	width: 23px; height: 23px; border-radius: 6px;
+	display: flex; align-items: center; justify-content: center;
+	background: var(--accent-soft); color: var(--accent);
+}
+.picon .i { width: 13px; height: 13px; }
+.ptxt { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.ptxt .t { font-size: 9px; color: var(--text-2); white-space: nowrap; }
+.ptxt .v { margin-top: 1px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.ptxt .s { margin-top: 1px; font-size: 8.5px; color: var(--text-3); white-space: nowrap; }
+.pflow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 40px; padding: 0 2px; }
+.pflow .arrow { width: 34px; height: 1.5px; background: var(--accent); opacity: .55; position: relative; }
+.pflow .arrow::after {
+	content: ""; position: absolute; right: -1px; top: -3.5px;
+	border-left: 5px solid var(--accent); border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent;
+	opacity: .8;
+}
+.pflow .rate { font-family: var(--font-mono); font-size: 9px; color: var(--text-3); white-space: nowrap; }
+.flow-rates { display: flex; align-items: baseline; gap: 9px; margin-left: 6px; white-space: nowrap; }
+.flow-down { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 620; letter-spacing: -.02em; color: var(--accent); }
+.flow-up { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--text-2); }
+.flow-rates .u { font-family: var(--font-sans); font-size: 9px; color: var(--text-2); margin-left: 1px; }
+.pstandby {
+	margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
+	padding: 5px 8px; border: 1px dashed var(--border-strong); border-radius: 6px;
+	font-size: 9px; color: var(--text-2); white-space: nowrap;
+}
+.pstandby .dot { width: 6px; height: 6px; box-shadow: none; background: var(--ok); }
+
+/* ---------- 02 流量：图表放进 well，成为视觉主体 ---------- */
+.chart-well {
+	background: var(--well); border: 1px solid var(--border); border-radius: 9px;
+	padding: 8px 8px 3px;
+}
+.chart-wrap { height: 196px; }
+.chart-wrap svg { display: block; width: 100%; height: 100%; }
+.chart-foot { display: flex; align-items: center; gap: 14px; margin-top: 7px; font-size: 9px; color: var(--text-3); }
+.chart-foot .legend { display: inline-flex; align-items: center; gap: 5px; }
+.chart-foot .legend .sw { width: 13px; height: 2px; border-radius: 2px; background: var(--accent); }
+.chart-foot .legend .sw.tx { background: var(--text-3); }
+.chart-foot .right { margin-left: auto; font-family: var(--font-mono); white-space: nowrap; }
+.grid-line { stroke: var(--border); stroke-dasharray: 2 3; }
+.axis-text { fill: var(--text-3); font-size: 9px; font-family: var(--font-mono); }
+.line-rx { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.line-tx { fill: none; stroke: var(--text-3); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+.area-rx { fill: var(--accent); opacity: .07; }
+.last-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.last-halo { fill: var(--accent); opacity: .15; }
+
+/* ---------- 03 设备：表格直接并入网络主栏 ---------- */
+.table-search {
+	display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px;
+	border: 1px solid var(--border); border-radius: 7px; background: var(--well); color: var(--text-3);
+}
+.table-search input { width: 104px; border: 0; outline: none; background: transparent; font-size: 10px; color: var(--text); }
+.table-search input::placeholder { color: var(--text-3); }
+.table-search .i { width: 12px; height: 12px; }
+.table-wrap { overflow-x: auto; margin: 0 -2px; }
+table.devices { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.devices th { padding: 0 7px 6px; text-align: left; font-size: 9px; font-weight: 500; color: var(--text-3); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.devices th:nth-child(1) { width: 24%; }
+.devices th:nth-child(2) { width: 16%; }
+.devices th:nth-child(3), .devices th:nth-child(4) { width: 12%; }
+.devices th:nth-child(5) { width: 16%; }
+.devices th:nth-child(6) { width: 9%; }
+.devices th:nth-child(7) { width: 11%; }
+.devices td { padding: 6px 7px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.devices tbody tr:last-child td { border-bottom: 0; }
+.devices tr:hover td { background: var(--hover); }
+.devices .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.devices .host { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.devices .mac { margin-top: 1px; font-family: var(--font-mono); font-size: 8.5px; color: var(--text-3); white-space: nowrap; }
+.devices .ip { font-family: var(--font-mono); font-size: 10px; color: var(--text-2); white-space: nowrap; }
+.devices .ago { font-size: 9px; color: var(--text-3); white-space: nowrap; }
+.usage { display: block; width: 100%; max-width: 90px; margin-left: auto; text-align: right; }
+.usage .bar { margin-top: 3px; height: 3px; }
+.usage .bar > span { background: var(--accent); opacity: .45; }
+.devices .empty-row td { padding: 16px 7px; text-align: center; color: var(--text-3); font-size: 10px; }
+.table-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 7px; font-size: 9px; color: var(--text-3); }
+.table-foot .count { color: var(--text-2); white-space: nowrap; }
+
+/* ---------- 仪表栏 ---------- */
+.rail { display: flex; flex-direction: column; gap: 12px; }
+.rail-panel { padding: 13px 15px; }
+.rail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; min-height: 19px; }
+.rail-title { font-size: 12px; font-weight: 650; letter-spacing: -.01em; }
+.rail-head .link { margin-left: auto; }
+.rail-head .chip { margin-left: 2px; }
+.vital { display: grid; grid-template-columns: 33px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 0; }
+.vital .k { font-size: 10px; color: var(--text-2); }
+.vital .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 9px; color: var(--text-2); text-align: right; white-space: nowrap; }
+.bar { display: block; height: 5px; border-radius: 999px; background: var(--well); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.rail-foot {
+	margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+	font-family: var(--font-mono); font-size: 8.5px; color: var(--text-3); line-height: 1.55;
+}
+.cell-signal { display: flex; align-items: baseline; gap: 4px; margin-top: 1px; }
+.cell-big { font-family: var(--font-mono); font-size: 26px; font-weight: 620; letter-spacing: -.03em; line-height: 1.05; }
+.cell-unit { font-size: 9.5px; color: var(--text-2); }
+.cell-signal .chip { margin-left: 5px; }
+.cell-sub { margin-top: 2px; font-size: 9.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.signal-spark { display: block; width: 100%; height: 27px; margin-top: 6px; }
+.spark-line { fill: none; stroke: var(--ok); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark-area { fill: var(--ok); opacity: .10; }
+.spark-dot { fill: var(--ok); stroke: var(--panel); stroke-width: 1.2; }
+.cell-grid {
+	display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px;
+	margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border);
+}
+.cell-grid .k { font-size: 8.5px; color: var(--text-3); }
+.cell-grid .v { margin-top: 1px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.svc-list { display: flex; flex-direction: column; }
+.svc-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); min-width: 0; }
+.svc-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.svc-name { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.svc-detail { font-size: 9px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-row .link { margin-left: auto; }
+.event-row { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--text-2); }
+.event-row .muted { margin-left: auto; font-family: var(--font-mono); font-size: 8.5px; }
+.page-footer {
+	display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+	margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+	font-size: 9px; color: var(--text-3);
+}
+.page-footer .right { margin-left: auto; font-family: var(--font-mono); }
+
+/* ---------- layout popover / toast ---------- */
+.layout-pop {
+	position: absolute; top: 48px; right: 2px; z-index: 60;
+	width: 210px; padding: 10px;
+	background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px;
+	box-shadow: var(--shadow);
+}
+.layout-pop .lp-title { font-size: 10px; color: var(--text-3); font-weight: 650; letter-spacing: .03em; padding: 2px 5px 7px; }
+.layout-pop label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 11px; color: var(--text-2); cursor: pointer; }
+.layout-pop label:hover { background: var(--hover); color: var(--text); }
+.layout-pop input { accent-color: var(--accent); }
+.layout-pop .lp-foot { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+.layout-pop .lp-reset { border: 0; background: none; color: var(--accent); font-size: 10px; padding: 2px 5px; }
+.toast {
+	position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px);
+	z-index: 100; padding: 8px 13px; border-radius: 8px;
+	background: var(--text); color: var(--panel);
+	font-size: 10.5px; opacity: 0; pointer-events: none;
+	transition: opacity .16s ease, transform .16s ease;
+	box-shadow: var(--shadow);
+}
+.toast.show { opacity: .94; transform: translate(-50%, 0); }
+#sidebarVeil { display: none; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+	.console { grid-template-columns: 1fr; }
+	.rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	#sec-services { grid-column: span 2; }
+	#sec-events { grid-column: span 2; }
+}
+@media (max-width: 1000px) {
+	.sidebar {
+		position: fixed; left: 0; top: 0; bottom: 0; height: 100vh;
+		transform: translateX(-100%); transition: transform .18s ease;
+		box-shadow: 12px 0 30px rgba(0, 0, 0, .12);
+	}
+	body.sidebar-open .sidebar { transform: translateX(0); }
+	body.sidebar-open #sidebarVeil { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .26); }
+	#menuBtn { display: inline-flex; }
+	.topbar { padding: 0 16px; }
+	.content { padding: 16px 16px 30px; }
+	.breadcrumb { display: none; }
+}
+@media (max-width: 800px) {
+	.preview-chip { display: none; }
+	.rail { grid-template-columns: 1fr; }
+	#sec-services, #sec-events { grid-column: auto; }
+	table.devices { table-layout: auto; }
+	.devices th:nth-child(2), .devices td:nth-child(2),
+	.devices th:nth-child(6), .devices td:nth-child(6) { display: none; }
+	.devices .host { font-size: 11px; }
+	.devices .mac { font-size: 9px; }
+}
+@media (max-width: 700px) {
+	.topbar { gap: 8px; height: 50px; flex-basis: 50px; }
+	.content { padding: 12px 12px 26px; }
+	.masthead { flex-wrap: wrap; align-items: flex-start; gap: 10px; padding-bottom: 12px; }
+	.hostname { font-size: 25px; }
+	.mast-actions { margin-left: 0; width: 100%; justify-content: flex-start; }
+	.mast-meta { font-size: 10px; }
+	.np-section { padding: 12px 13px; }
+	.sec-note { display: none; }
+	.sec-head { flex-wrap: wrap; row-gap: 6px; }
+	.flow-rates { margin-left: 0; }
+	.pathline { flex-direction: column; align-items: stretch; gap: 4px; }
+	.pnode { width: auto; }
+	.pflow { flex-direction: row; align-items: center; gap: 8px; min-height: 20px; padding: 0 0 0 10px; }
+	.pflow .arrow { width: 1px; height: 16px; }
+	.pflow .arrow::after {
+		right: auto; left: -3px; top: auto; bottom: -1px;
+		border-left: 3px solid transparent; border-right: 3px solid transparent;
+		border-top: 5px solid var(--accent); border-bottom: 0;
+	}
+	.pstandby { margin-left: 0; align-self: flex-start; }
+	.chart-wrap { height: 160px; }
+	#sec-devices .sec-head { flex-wrap: wrap; row-gap: 7px; }
+	#sec-devices .sec-right { width: 100%; margin-left: 0; justify-content: space-between; }
+	#sec-devices .table-search { flex: 1; }
+	#sec-devices .table-search input { width: 100%; }
+	.devices th:nth-child(7), .devices td:nth-child(7) { display: none; }
+	.rail { gap: 10px; }
+	.rail-panel { padding: 12px 13px; }
+	.layout-pop { left: 12px; right: 12px; width: auto; top: 46px; }
+	.toast { width: calc(100% - 24px); text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.7 12 3l9 7.7V21a1 1 0 0 1-1 1h-5.2v-6.4H9.2V22H4a1 1 0 0 1-1-1z"/></symbol>
+	<symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+	<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+	<symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="17" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></symbol>
+	<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4.2 4.2"/></symbol>
+	<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 6.8v5h-5"/><path d="M4 17.2v-5h5"/><path d="M6.1 9.2A7 7 0 0 1 18.8 7.4L20 11.8M4 12.2l1.2 4.4a7 7 0 0 0 12.7-1.8"/></symbol>
+	<symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></symbol>
+	<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5S14.4 18.2 12 20.5M12 3.5C9.6 5.8 8.4 8.7 8.4 12s1.2 6.2 3.6 8.5"/></symbol>
+	<symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h6"/><path d="M7 10a7 7 0 0 1 10 0M9.5 7.5a11 11 0 0 1 5 0"/><path d="M12 13V6"/></symbol>
+	<symbol id="i-signal" viewBox="0 0 24 24"><path d="M5 20v-4M9.5 20v-8M14 20V8M18.5 20V4"/></symbol>
+	<symbol id="i-lan" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="5" rx="1.2"/><rect x="3" y="16" width="6" height="5" rx="1.2"/><rect x="15" y="16" width="6" height="5" rx="1.2"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+	<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+	<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+	<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
+	<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5Z"/></symbol>
+	<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5M12 17.5h.01"/></symbol>
+	<symbol id="i-docker" viewBox="0 0 24 24"><rect x="3" y="11" width="4" height="4" rx=".7"/><rect x="8" y="11" width="4" height="4" rx=".7"/><rect x="13" y="11" width="4" height="4" rx=".7"/><rect x="8" y="6.5" width="4" height="4" rx=".7"/><rect x="13" y="6.5" width="4" height="4" rx=".7"/><path d="M3 15h17c0 3-2.2 5-5.5 5H8.5C5.2 20 3 18 3 15Z"/></symbol>
+</svg>
+
+<div class="app">
+	<aside class="sidebar" id="sidebar">
+		<div class="brand">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 2 20 6.6v10.8L12 22l-8-4.6V6.6Z"/>
+				<path d="M4 6.6 12 11.6l8-5M12 11.6V22" opacity=".45"/>
+			</svg>
+			<span>QuartzWrt</span>
+		</div>
+		<nav class="nav" aria-label="主导航">
+			<a class="nav-item active" href="#"><svg class="i"><use href="#i-home"/></svg>Dashboard</a>
+			<div class="nav-section">
+				<div class="nav-title">状态</div>
+				<div class="nav-list">
+					<a class="nav-item" href="#">概览</a>
+					<a class="nav-item" href="#">路由</a>
+					<a class="nav-item" href="#">防火墙</a>
+					<a class="nav-item" href="#">系统日志</a>
+					<a class="nav-item" href="#">进程</a>
+					<a class="nav-item" href="#">信道分析</a>
+					<a class="nav-item" href="#">实时图表</a>
+				</div>
+			</div>
+			<div class="nav-section">
+				<div class="nav-title">系统</div>
+				<div class="nav-list">
+					<a class="nav-item" href="#">系统</a>
+					<a class="nav-item" href="#">软件包</a>
+					<a class="nav-item" href="#">启动项</a>
+					<a class="nav-item" href="#">计划任务</a>
+					<a class="nav-item" href="#">挂载点</a>
+					<a class="nav-item" href="#">备份 / 升级</a>
+				</div>
+			</div>
+			<div class="nav-section">
+				<div class="nav-title">服务</div>
+				<div class="nav-list">
+					<a class="nav-item" href="#">Docker</a>
+					<a class="nav-item" href="#">OpenClash</a>
+					<a class="nav-item" href="#">Bandix</a>
+					<a class="nav-item" href="#">QModem</a>
+				</div>
+			</div>
+			<div class="nav-section">
+				<div class="nav-title">网络</div>
+				<div class="nav-list">
+					<a class="nav-item" href="#">接口</a>
+					<a class="nav-item" href="#">DHCP / DNS</a>
+					<a class="nav-item" href="#">无线</a>
+					<a class="nav-item" href="#">防火墙</a>
+				</div>
+			</div>
+		</nav>
+		<div class="sidebar-foot" aria-hidden="true"><span class="collapse">&laquo;</span></div>
+	</aside>
+	<div id="sidebarVeil"></div>
+
+	<div class="main">
+		<header class="topbar">
+			<button class="icon-btn" id="menuBtn" type="button" aria-label="打开菜单">
+				<svg class="i"><use href="#i-menu"/></svg>
+			</button>
+			<div class="breadcrumb"><span>状态</span><span class="sep">/</span><span class="current">Dashboard</span></div>
+			<span class="preview-chip">内容区预览 · 网络叙事 v3</span>
+			<div class="topbar-spacer"></div>
+			<button class="icon-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+				<svg class="i only-light"><use href="#i-moon"/></svg>
+				<svg class="i only-dark"><use href="#i-sun"/></svg>
+			</button>
+		</header>
+
+		<main class="content">
+			<!-- 页眉：serif hostname + 状态 chip；不是 hero 卡 -->
+			<section class="masthead" id="sec-mast">
+				<div class="mast-main">
+					<div class="mast-line">
+						<h1 class="hostname">ImmortalWrt</h1>
+						<span class="status-chip"><span class="dot"></span>运行正常</span>
+					</div>
+					<div class="mast-meta">
+						<span>Hiveton H5000M</span><span class="sep">·</span>
+						<span class="mono">QuartzWrt v0.2.0</span><span>(ImmortalWrt 25.12)</span><span class="sep">·</span>
+						<span>内核 <span class="mono">6.12.112</span></span>
+					</div>
+				</div>
+				<div class="mast-actions">
+					<span class="live"><span class="pulse"></span><span id="liveText">实时 · 2 秒前</span></span>
+					<button class="btn" id="refreshBtn" type="button"><svg class="i"><use href="#i-refresh"/></svg>刷新</button>
+					<button class="btn" id="layoutBtn" type="button" aria-expanded="false" aria-controls="layoutPop"><svg class="i"><use href="#i-layout"/></svg>布局</button>
+				</div>
+				<div class="layout-pop" id="layoutPop" hidden>
+					<div class="lp-title">显示区块</div>
+					<label><input type="checkbox" checked data-target="sec-chart">流量图</label>
+					<label><input type="checkbox" checked data-target="sec-devices">设备表</label>
+					<label><input type="checkbox" checked data-target="sec-cellular">蜂窝</label>
+					<label><input type="checkbox" checked data-target="sec-services">服务</label>
+					<label><input type="checkbox" checked data-target="sec-system">系统</label>
+					<label><input type="checkbox" checked data-target="sec-events">事件</label>
+					<div class="lp-foot"><button class="lp-reset" id="layoutReset" type="button">恢复默认</button></div>
+				</div>
+			</section>
+
+			<div class="console">
+				<!-- 主栏：01 链路 → 02 流量 → 03 设备 -->
+				<section class="panel network-panel" id="sec-network">
+					<div class="np-section" id="sec-path">
+						<div class="sec-head">
+							<span class="sec-idx">01</span><span class="sec-title">链路</span>
+							<span class="sec-right"><span class="sec-note">点击节点查看详情</span></span>
+						</div>
+						<div class="pathline">
+							<div class="pnode" tabindex="0" role="button" data-page="状态 → 路由">
+								<span class="picon"><svg class="i"><use href="#i-globe"/></svg></span>
+								<span class="ptxt"><span class="t">互联网</span><span class="v">10.7.*.*</span><span class="s">eth0 · DHCP</span></span>
+							</div>
+							<div class="pflow" aria-hidden="true">
+								<span class="arrow"></span>
+								<span class="rate">主用</span>
+							</div>
+							<div class="pnode router" tabindex="0" role="button" data-page="系统 → 系统">
+								<span class="picon"><svg class="i"><use href="#i-router"/></svg></span>
+								<span class="ptxt"><span class="t">本机</span><span class="v">网关</span><span class="s">QuartzWrt</span></span>
+							</div>
+							<div class="pflow" aria-hidden="true">
+								<span class="arrow"></span>
+								<span class="rate">LAN</span>
+							</div>
+							<div class="pnode" tabindex="0" role="button" data-page="网络 → 接口">
+								<span class="picon"><svg class="i"><use href="#i-lan"/></svg></span>
+								<span class="ptxt"><span class="t">局域网</span><span class="v">br-lan</span><span class="s">下游</span></span>
+							</div>
+							<div class="pstandby"><span class="dot"></span>5G 备用 · 已注册</div>
+						</div>
+					</div>
+
+					<div class="np-section" id="sec-chart">
+						<div class="sec-head">
+							<span class="sec-idx">02</span><span class="sec-title">流量</span>
+							<span class="flow-rates"><span class="flow-down">↓ <span id="flowDownNum">25.4</span><span class="u" id="flowDownUnit">Mbps</span></span><span class="flow-up">↑ <span id="flowUpNum">398</span><span class="u" id="flowUpUnit">Kbps</span></span></span>
+							<span class="sec-right"><a class="link" href="#" onclick="return toast('演示：打开实时图表')">实时流量<svg class="i"><use href="#i-arrow"/></svg></a></span>
+						</div>
+						<div class="chart-well"><div class="chart-wrap" id="chart"></div></div>
+						<div class="chart-foot">
+							<span class="legend"><span class="sw"></span>下行</span>
+							<span class="legend"><span class="sw tx"></span>上行</span>
+							<span>最近 2 分钟 · 每 2 秒采样</span>
+							<span class="right" id="chartPeak">峰值 31.8 Mbps</span>
+						</div>
+					</div>
+
+					<div class="np-section" id="sec-devices">
+						<div class="sec-head">
+							<span class="sec-idx">03</span><span class="sec-title">设备</span>
+							<span class="chip ok">7 台在线</span>
+							<span class="sec-right">
+								<label class="table-search"><svg class="i"><use href="#i-search"/></svg><input id="deviceSearch" type="search" placeholder="设备 / IP / MAC" aria-label="搜索设备"></label>
+								<a class="link" href="#" onclick="return toast('演示：打开 Bandix 设备页')">Bandix<svg class="i"><use href="#i-arrow"/></svg></a>
+							</span>
+						</div>
+						<div class="table-wrap">
+							<table class="devices">
+								<thead><tr><th>设备</th><th>IP 地址</th><th style="text-align:right">下行</th><th style="text-align:right">上行</th><th style="text-align:right">累计</th><th>策略</th><th>最近活跃</th></tr></thead>
+								<tbody id="deviceBody">
+									<tr data-search="quartzboat 192.168.1.221 18:c0:4d:af:32:23">
+										<td><div class="host">quartzboat</div><div class="mac">18:c0:4d:af:32:23</div></td>
+										<td class="ip">192.168.1.221</td>
+										<td class="num">51 Kbps</td><td class="num">20 Kbps</td>
+										<td class="num"><div class="usage">13.70 GB<span class="bar"><span style="width:100%"></span></span></div></td>
+										<td><span class="chip">默认</span></td><td class="ago">12 秒前</td>
+									</tr>
+									<tr data-search="azuma 192.168.1.219 bc:03:58:bd:00:69">
+										<td><div class="host">Azuma</div><div class="mac">bc:03:58:bd:00:69</div></td>
+										<td class="ip">192.168.1.219</td>
+										<td class="num">8.4 Kbps</td><td class="num">3.3 Kbps</td>
+										<td class="num"><div class="usage">7.54 GB<span class="bar"><span style="width:55%"></span></span></div></td>
+										<td><span class="chip">默认</span></td><td class="ago">1 分钟前</td>
+									</tr>
+									<tr data-search="xiaomi-13 192.168.1.142 0e:fc:b0:05:16:67">
+										<td><div class="host">Xiaomi-13</div><div class="mac">0e:fc:b0:05:16:67</div></td>
+										<td class="ip">192.168.1.142</td>
+										<td class="num">347 Kbps</td><td class="num">170 Kbps</td>
+										<td class="num"><div class="usage">5.50 GB<span class="bar"><span style="width:40%"></span></span></div></td>
+										<td><span class="chip ok">白名单</span></td><td class="ago">8 秒前</td>
+									</tr>
+									<tr data-search="redmi-k80 10.139.80.38 42:3e:74:ad:36:82">
+										<td><div class="host">REDMI-K80</div><div class="mac">42:3e:74:ad:36:82</div></td>
+										<td class="ip">10.139.80.38</td>
+										<td class="num">53 Kbps</td><td class="num">9.8 Kbps</td>
+										<td class="num"><div class="usage">4.58 GB<span class="bar"><span style="width:33%"></span></span></div></td>
+										<td><span class="chip warn">限速 3</span></td><td class="ago">35 秒前</td>
+									</tr>
+									<tr data-search="未知设备 192.168.1.147 c2:0e:d9:ce:82:96">
+										<td><div class="host">未知设备</div><div class="mac">c2:0e:d9:ce:82:96</div></td>
+										<td class="ip">192.168.1.147</td>
+										<td class="num">0 Kbps</td><td class="num">0 Kbps</td>
+										<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+										<td><span class="chip">默认</span></td><td class="ago">2 分钟前</td>
+									</tr>
+									<tr data-search="未知设备 192.168.1.166 62:fe:60:c6:92:10">
+										<td><div class="host">未知设备</div><div class="mac">62:fe:60:c6:92:10</div></td>
+										<td class="ip">192.168.1.166</td>
+										<td class="num">0 Kbps</td><td class="num">0 Kbps</td>
+										<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+										<td><span class="chip">默认</span></td><td class="ago">4 分钟前</td>
+									</tr>
+									<tr data-search="未知设备 192.168.1.243 d2:ca:f0:fc:97:72">
+										<td><div class="host">未知设备</div><div class="mac">d2:ca:f0:fc:97:72</div></td>
+										<td class="ip">192.168.1.243</td>
+										<td class="num">0 Kbps</td><td class="num">0 Kbps</td>
+										<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+										<td><span class="chip">默认</span></td><td class="ago">9 分钟前</td>
+									</tr>
+									<tr class="empty-row" id="noMatch" hidden><td colspan="7">没有匹配的设备</td></tr>
+								</tbody>
+							</table>
+						</div>
+						<div class="table-foot">
+							<span class="count" id="deviceCount" hidden>显示 7 / 7 台</span>
+							<span>按累计流量排序 · 未知主机名来自 DHCP 租约</span>
+						</div>
+					</div>
+				</section>
+
+				<!-- 仪表栏：系统 / 蜂窝 / 服务 / 事件 -->
+				<aside class="rail">
+					<section class="panel rail-panel" id="sec-system">
+						<div class="rail-head">
+							<span class="rail-title">系统</span>
+							<span class="chip ok" title="温度正常（阈值 75 °C）">52.4 °C</span>
+							<a class="link" href="#" onclick="return toast('演示：打开系统页')">系统<svg class="i"><use href="#i-arrow"/></svg></a>
+						</div>
+						<div class="vital"><span class="k">CPU</span><span class="bar"><span style="width:33.3%"></span></span><span class="v">33.3%</span></div>
+						<div class="vital"><span class="k">内存</span><span class="bar"><span style="width:14%"></span></span><span class="v">271 MiB / 1.94 GiB</span></div>
+						<div class="vital"><span class="k">存储</span><span class="bar"><span style="width:2.9%"></span></span><span class="v">209 MiB / 7.15 GiB</span></div>
+						<div class="rail-foot">负载 0.87 / 0.70 / 0.60<br>179 进程 · 运行 3d 22h</div>
+					</section>
+
+					<section class="panel rail-panel" id="sec-cellular">
+						<div class="rail-head">
+							<span class="rail-title">蜂窝</span>
+							<span class="chip">备用 WAN</span>
+							<a class="link" href="#" onclick="return toast('演示：打开 QModem')">QModem<svg class="i"><use href="#i-arrow"/></svg></a>
+						</div>
+						<div class="cell-signal"><span class="cell-big">-70</span><span class="cell-unit">dBm</span><span class="chip ok">良好</span></div>
+						<div class="cell-sub">中国联通 · 5G SA · n78 · PCI 161</div>
+						<div class="signal-spark" id="signalSpark"></div>
+						<div class="cell-grid">
+							<div><div class="k">下行</div><div class="v">4.3 Mbps</div></div>
+							<div><div class="k">上行</div><div class="v">111 Kbps</div></div>
+							<div><div class="k">本月用量</div><div class="v">82.83 GB</div></div>
+							<div><div class="k">服务小区</div><div class="v">n78 · 100 MHz</div></div>
+						</div>
+					</section>
+
+					<section class="panel rail-panel" id="sec-services">
+						<div class="rail-head">
+							<span class="rail-title">服务</span>
+							<a class="link" href="#" onclick="return toast('演示：打开服务列表')">全部<svg class="i"><use href="#i-arrow"/></svg></a>
+						</div>
+						<div class="svc-list">
+							<div class="svc-row"><span class="dot muted"></span><span class="svc-name">OpenClash</span><span class="svc-detail">未启用</span><a class="link" href="#" onclick="return toast('演示：打开 OpenClash')">配置<svg class="i"><use href="#i-arrow"/></svg></a></div>
+							<div class="svc-row"><span class="dot ok"></span><span class="svc-name">Bandix</span><span class="svc-detail">0.12.11</span><a class="link" href="#" onclick="return toast('演示：打开 Bandix')">详情<svg class="i"><use href="#i-arrow"/></svg></a></div>
+							<div class="svc-row"><span class="dot ok"></span><span class="svc-name">QModem</span><span class="svc-detail">运行中</span><a class="link" href="#" onclick="return toast('演示：打开 QModem')">详情<svg class="i"><use href="#i-arrow"/></svg></a></div>
+							<div class="svc-row"><span class="dot ok"></span><span class="svc-name">quartz-daemon</span><span class="svc-detail">采集 2s · 8ms</span><a class="link" href="#" onclick="return toast('演示：打开守护进程')">状态<svg class="i"><use href="#i-arrow"/></svg></a></div>
+							<div class="svc-row"><span class="dot ok"></span><span class="svc-name">Docker</span><span class="svc-detail">运行中 · 0 容器 · 3 网络</span><a class="link" href="#" onclick="return toast('演示：打开容器列表')">容器<svg class="i"><use href="#i-arrow"/></svg></a></div>
+						</div>
+					</section>
+
+					<section class="panel rail-panel" id="sec-events">
+						<div class="rail-head">
+							<span class="rail-title">事件</span>
+							<span class="chip">0 条</span>
+							<a class="link" href="#" onclick="return toast('演示：打开系统日志')">日志<svg class="i"><use href="#i-arrow"/></svg></a>
+						</div>
+						<div class="event-row"><span class="dot ok"></span><span>本次采集无错误 · 无服务告警</span><span class="muted">errors[] 空</span></div>
+					</section>
+				</aside>
+			</div>
+
+			<footer class="page-footer">
+				<span>Powered by LuCI 25.12 · ImmortalWrt 25.12</span>
+				<span class="right">内容区设计预览 v3 · mock 数据（H5000M 实机快照）</span>
+			</footer>
+		</main>
+	</div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+	'use strict';
+
+	var q = new URLSearchParams(location.search);
+	document.documentElement.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+
+	function fmtRate(bps) {
+		var bits = (bps || 0) * 8;
+		if (bits < 1e6) return (bits / 1e3).toFixed(bits < 1e4 ? 1 : 0) + ' Kbps';
+		var mbps = bits / 1e6;
+		return (mbps >= 100 ? mbps.toFixed(0) : mbps.toFixed(1)) + ' Mbps';
+	}
+	function splitRate(bps) {
+		var s = fmtRate(bps), i = s.lastIndexOf(' ');
+		return { n: s.slice(0, i), u: s.slice(i + 1) };
+	}
+	function fmtAgo(sec) {
+		if (sec < 5) return '刚刚';
+		if (sec < 60) return sec + ' 秒前';
+		if (sec < 3600) return Math.round(sec / 60) + ' 分钟前';
+		return Math.round(sec / 3600) + ' 小时前';
+	}
+
+	var state = { lastUpdate: 2, rxBps: 3175000, txBps: 49750, rx: [], tx: [], signal: [] };
+
+	function seed() {
+		for (var i = 0; i < 60; i++) {
+			var wave = Math.sin(i / 7) * 0.18 + Math.sin(i / 3.1) * 0.07;
+			var burst = (i > 36 && i < 47) ? 0.32 : 0;
+			var rx = state.rxBps * (0.82 + wave + burst + (Math.random() - 0.5) * 0.05);
+			var tx = state.txBps * (0.84 + Math.sin(i / 5 + 1) * 0.22 + (Math.random() - 0.5) * 0.08);
+			state.rx.push(Math.max(0, rx)); state.tx.push(Math.max(0, tx));
+		}
+		for (var j = 0; j < 22; j++)
+			state.signal.push(-70 + Math.sin(j / 3.2) * 1.8 + (Math.random() - 0.5) * 1.1);
+	}
+
+	function renderChart() {
+		var el = document.getElementById('chart');
+		if (!el || el.clientWidth < 80) return;
+		var w = Math.floor(el.clientWidth), h = 196;
+		var pad = { l: 46, r: 12, t: 10, b: 20 };
+		var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+		var n = state.rx.length;
+		var max = Math.max.apply(null, state.rx.concat(state.tx)) * 1.15;
+		if (!isFinite(max) || max <= 0) max = 1;
+		function x(i) { return pad.l + (i / (n - 1)) * pw; }
+		function y(v) { return pad.t + ph - (v / max) * ph; }
+		function path(arr) {
+			var d = '';
+			for (var i = 0; i < arr.length; i++) d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(arr[i]).toFixed(1);
+			return d;
+		}
+		var rxPath = path(state.rx), txPath = path(state.tx);
+		var area = rxPath + ' L ' + x(n - 1).toFixed(1) + ' ' + (pad.t + ph) + ' L ' + x(0).toFixed(1) + ' ' + (pad.t + ph) + ' Z';
+		var grid = '';
+		for (var g = 0; g <= 2; g++) {
+			var yy = pad.t + ph - (g / 2) * ph;
+			grid += '<line class="grid-line" x1="' + pad.l + '" y1="' + yy.toFixed(1) + '" x2="' + (w - pad.r) + '" y2="' + yy.toFixed(1) + '"/>' +
+				'<text class="axis-text" x="' + (pad.l - 6) + '" y="' + (yy + 3).toFixed(1) + '" text-anchor="end">' + fmtRate(max * (g / 2)) + '</text>';
+		}
+		var xlabels = [
+			{ x: pad.l, t: '2 分钟前', a: 'start' },
+			{ x: pad.l + pw / 2, t: '1 分钟前', a: 'middle' },
+			{ x: w - pad.r, t: '现在', a: 'end' }
+		].map(function (l) {
+			return '<text class="axis-text" x="' + l.x.toFixed(1) + '" y="' + (h - 4) + '" text-anchor="' + l.a + '">' + l.t + '</text>';
+		}).join('');
+		var lx = x(n - 1).toFixed(1), ly = y(state.rx[n - 1]).toFixed(1);
+		el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="最近两分钟网络吞吐">' +
+			grid + xlabels + '<path class="area-rx" d="' + area + '"/><path class="line-tx" d="' + txPath + '"/>' +
+			'<path class="line-rx" d="' + rxPath + '"/><circle class="last-halo" cx="' + lx + '" cy="' + ly + '" r="7"/>' +
+			'<circle class="last-dot" cx="' + lx + '" cy="' + ly + '" r="3"/></svg>';
+		var peakEl = document.getElementById('chartPeak');
+		if (peakEl) peakEl.textContent = '峰值 ' + fmtRate(Math.max.apply(null, state.rx));
+	}
+
+	function renderSignal() {
+		var el = document.getElementById('signalSpark');
+		if (!el) return;
+		var w = Math.floor(el.clientWidth) || 300, h = 27, pad = 3;
+		var vals = state.signal;
+		var min = Math.min.apply(null, vals) - 2, max = Math.max.apply(null, vals) + 2;
+		var span = Math.max(1, max - min);
+		function x(i) { return (i / (vals.length - 1)) * (w - 2) + 1; }
+		function y(v) { return pad + (1 - (v - min) / span) * (h - pad * 2); }
+		var d = '';
+		for (var i = 0; i < vals.length; i++) d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(vals[i]).toFixed(1);
+		var area = d + ' L ' + x(vals.length - 1).toFixed(1) + ' ' + h + ' L ' + x(0).toFixed(1) + ' ' + h + ' Z';
+		el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+			'<path class="spark-area" d="' + area + '"/><path class="spark-line" d="' + d + '"/>' +
+			'<circle class="spark-dot" cx="' + x(vals.length - 1).toFixed(1) + '" cy="' + y(vals[vals.length - 1]).toFixed(1) + '" r="2"/></svg>';
+	}
+
+	function updateLive() {
+		var el = document.getElementById('liveText');
+		if (el) el.textContent = '实时 · ' + fmtAgo(state.lastUpdate);
+	}
+	function refreshData() {
+		var rx = state.rxBps * (0.88 + Math.random() * 0.24);
+		var tx = state.txBps * (0.88 + Math.random() * 0.24);
+		state.rx.shift(); state.rx.push(rx);
+		state.tx.shift(); state.tx.push(tx);
+		state.signal.shift(); state.signal.push(-70 + (Math.random() - 0.5) * 2.2);
+		state.lastUpdate = 0;
+		var a = splitRate(rx), b = splitRate(tx);
+		document.getElementById('flowDownNum').textContent = a.n;
+		document.getElementById('flowDownUnit').textContent = a.u;
+		document.getElementById('flowUpNum').textContent = b.n;
+		document.getElementById('flowUpUnit').textContent = b.u;
+		updateLive(); renderChart(); renderSignal();
+	}
+	document.getElementById('refreshBtn').addEventListener('click', function () {
+		var btn = this;
+		btn.classList.add('spinning');
+		setTimeout(function () { btn.classList.remove('spinning'); }, 640);
+		refreshData();
+		toast('已刷新 · 下一次采集 2s');
+	});
+	setInterval(function () { state.lastUpdate++; updateLive(); }, 1000);
+
+	document.getElementById('themeBtn').addEventListener('click', function () {
+		var root = document.documentElement;
+		root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+		renderChart(); renderSignal();
+	});
+
+	var deviceSearch = document.getElementById('deviceSearch');
+	var deviceBody = document.getElementById('deviceBody');
+	var noMatch = document.getElementById('noMatch');
+	var deviceCount = document.getElementById('deviceCount');
+	deviceSearch.addEventListener('input', function () {
+		var qq = this.value.trim().toLowerCase();
+		var rows = deviceBody.querySelectorAll('tr[data-search]');
+		var shown = 0;
+		rows.forEach(function (r) {
+			var ok = !qq || r.getAttribute('data-search').indexOf(qq) !== -1;
+			r.hidden = !ok;
+			if (ok) shown++;
+		});
+		noMatch.hidden = shown !== 0;
+		deviceCount.hidden = !qq;
+		deviceCount.textContent = '显示 ' + shown + ' / ' + rows.length + ' 台';
+	});
+
+	var layoutBtn = document.getElementById('layoutBtn');
+	var layoutPop = document.getElementById('layoutPop');
+	var boxes = layoutPop.querySelectorAll('input[data-target]');
+	function applyLayout() {
+		var railPanels = document.querySelectorAll('.rail > .panel');
+		var railVisible = 0;
+		railPanels.forEach(function (p) { if (!p.hidden) railVisible++; });
+		document.querySelector('.console').classList.toggle('full', railVisible === 0);
+		renderChart(); renderSignal();
+	}
+	boxes.forEach(function (b) {
+		b.addEventListener('change', function () {
+			var target = document.getElementById(this.getAttribute('data-target'));
+			if (target) target.hidden = !this.checked;
+			applyLayout();
+		});
+	});
+	layoutBtn.addEventListener('click', function (e) {
+		e.stopPropagation();
+		var open = !layoutPop.hidden;
+		layoutPop.hidden = open;
+		layoutBtn.setAttribute('aria-expanded', String(!open));
+	});
+	layoutPop.addEventListener('click', function (e) { e.stopPropagation(); });
+	document.addEventListener('click', function () {
+		if (!layoutPop.hidden) {
+			layoutPop.hidden = true;
+			layoutBtn.setAttribute('aria-expanded', 'false');
+		}
+	});
+	document.getElementById('layoutReset').addEventListener('click', function () {
+		boxes.forEach(function (b) {
+			b.checked = true;
+			var target = document.getElementById(b.getAttribute('data-target'));
+			if (target) target.hidden = false;
+		});
+		applyLayout();
+	});
+
+	document.getElementById('menuBtn').addEventListener('click', function () {
+		document.body.classList.add('sidebar-open');
+	});
+	document.getElementById('sidebarVeil').addEventListener('click', function () {
+		document.body.classList.remove('sidebar-open');
+	});
+	document.querySelectorAll('.sidebar .nav-item').forEach(function (a) {
+		a.addEventListener('click', function () { document.body.classList.remove('sidebar-open'); });
+	});
+
+	var toastEl = document.getElementById('toast');
+	var toastTimer = null;
+	function toast(msg) {
+		toastEl.textContent = msg;
+		toastEl.classList.add('show');
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1900);
+		return false;
+	}
+	window.toast = toast;
+	document.querySelectorAll('.pnode').forEach(function (node) {
+		function open() { toast('演示：打开「' + node.getAttribute('data-page') + '」'); }
+		node.addEventListener('click', open);
+		node.addEventListener('keydown', function (e) {
+			if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+		});
+	});
+
+	var rt = null;
+	window.addEventListener('resize', function () {
+		clearTimeout(rt);
+		rt = setTimeout(function () { renderChart(); renderSignal(); }, 120);
+	});
+
+	seed();
+	updateLive();
+	renderChart();
+	renderSignal();
+	applyLayout();
+})();
+</script>
+</body>
+</html>

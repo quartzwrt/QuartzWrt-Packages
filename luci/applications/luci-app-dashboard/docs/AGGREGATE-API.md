@@ -14,9 +14,9 @@
 | 文件（Dashboard 主通路） | `/var/run/quartz/status.json` | daemon **原子写**（临时文件 + `rename`），权限 0644；浏览器经 rpcd `file.read`（LuCI `fs.read`）读取，注册会话鉴权 + 路径级 ACL | WP-3 |
 | HTTP | `GET /api/v1/status`（同一 payload） | 监听与认证由 WP-5 定义（当前计划 127.0.0.1） | WP-5 / App |
 
-- **采集周期**：默认 2s（uci 归 WP-4 定义）；`interval` 字段必须与实际周期一致。
-- **上限（硬约束）**：整文件 **≤32KB**；`clients.items` **≤32** 条；`net.series` 每数组 **≤60** 点。
-- **新鲜度预期**：文件内容滞后 ≤ `interval` + 写耗时；Dashboard 轮询 5s（见 §5）。
+- **采集周期**：默认 1s（2026-12-05 用户指令统一 1 秒；uci 归 WP-4 定义，范围 1–300）；`interval` 字段必须与实际周期一致。
+- **上限（硬约束）**：整文件 **≤32KB**；`clients.items` **≤32** 条；`net.series` 每数组 **≤120** 点（1s × 120 = 2 分钟窗口）。
+- **新鲜度预期**：文件内容滞后 ≤ `interval` + 写耗时；Dashboard 轮询 **1s**（2026-12-05 起，见 §5）。
 
 ## 2. 顶层结构
 
@@ -72,7 +72,7 @@
 | `wan.ifname` / `wan.proto` / `wan.ipv4` | string | 接口名 / 协议 / IPv4（无地址时可为空串） |
 | `wan.ipv6` | string\|省略 | 首个**公网 GUA**（跳过 fe80/ULA/temporary/deprecated；2026-10-19 加法，IA v2 D9′）；无 GUA 时省略 |
 | `wan.rx_bps` / `wan.tx_bps` | int | 瞬时速率（字节/秒，按 `interval` 窗口计） |
-| `series` | object | 可空。`{ step, rx[], tx[] }`：环形缓冲，各 ≤60 点，`step` 秒/点；缺失时前端自累积（§5） |
+| `series` | object | 可空。`{ step, rx[], tx[] }`：环形缓冲，各 ≤120 点，`step` 秒/点；缺失时前端自累积（§5） |
 
 ### 3.4 `docker`（可空；2026-10-19 增补信息字段）
 
@@ -97,7 +97,8 @@
 
 ### 3.6 `services`（可空，开放映射）
 
-- 键 = 服务/包 id（如 `openclash`、`passwall`、`dockerd`、`ddns`、`bandix`、`tailscale`）；值为 `{ "running": bool, ... }`，其余字段由该服务自定义（如 `openclash.core`、`openclash.core_update`）。
+- 键 = 服务/包 id（如 `openclash`、`passwall`、`dockerd`、`ddns`、`bandix`、`tailscale`）；值为 `{ "running": bool, "enabled"?: bool, ... }`，其余字段由该服务自定义（如 `openclash.core`、`openclash.core_update`）。
+- `enabled`（可选，2026-12-05 加法）：服务是否"应当运行"（描述文件 `enabled` 探针：uci 开关或 rc.d 自启）。`false` + `running:false` = 用户手动停用，**不是异常**；缺失 = 无法判定（消费方按"应运行"处理）。
 - 新增服务状态 = **新增键**，不改契约版本（§6.2 加法优先）。
 - 消费者义务：未知键/未知字段忽略；值为 `null` 视为不可用。
 
@@ -117,6 +118,7 @@
 
 - 整节缺失（`null`）= 上游暂不可用，`errors` 记 `"bandix: …"`；下轮自动重试。
 - 消费方义务：`available !== true` 或整节缺失 → 不渲染卡片。
+- *2026-12-05 注（不升版）*：`top`/`devices`/`online` **包含路由器自身**（上游设备表 `conn=router`，daemon 不转发该字段）。需要「仅客户端」口径的消费方在界面侧识别（Dashboard 按「LuCI 访问地址 = 行 IP」或「host 首段 = host.hostname」判定并从表格/计数中剔除）。
 
 ### 3.9 `cellular`（可空；慢刷 10s；2026-10-18 加法，W6.12 蜂窝轮）
 
@@ -142,7 +144,7 @@
 | `cell_info` | object（可选） | qmodem 首页 Cell Information（单服务小区）：`{network_mode,duplex,mcc,mnc,tac,cell_id,pci,arfcn,band,ul_bandwidth,dl_bandwidth,scs}`；PCI/ARFCN/带宽优先取 `get_current_band` 补齐（2026-10-19 加法） |
 | `signal` | object\|省略 | `{rsrp, rsrq, sinr, rssi, quality_pct, series}`——四指标取上游 `progress_bar` 条目的值；`quality_pct` 用**同一条目的 min/max** 归一并 clamp 0–100（无标尺时回退 RSRP -140…-44）；`series{step,rsrp[]}` = **daemon 侧累积**的 RSRP 环形（≤60 点，10s/点 → 10 分钟窗口，三端同源曲线） |
 | `serving_cells` | array\|省略 | **≤4 条**，源自 `get_current_band.cells`：`{role, rat, band, channel, channel_type, pci, dl_bandwidth, ul_bandwidth, scs}` |
-| `dial` | object\|省略 | `{running, ipv4?, rx_bps?, tx_bps?}`；`running` 由上游**字符串布尔** `"true"/"false"` 归一；速率字符串（`"18.2 MB/s"`/`"150 Mbps"`）解析为 Byte/s（bit/byte 按大小写区分） |
+| `dial` | object\|省略 | `{running, ipv4?, rx_bps?, tx_bps?}`；`running` 由上游**字符串布尔** `"true"/"false"` 归一；速率字符串（`"18.2 MB/s"`/`"150 Mbps"`）解析为 Byte/s（bit/byte 按大小写区分）。**2026-12-05 起**：默认路由为 `wwan*` 且仅单模组时，`rx_bps/tx_bps` 由快车道（1s）用接口计数器覆盖、`ipv4` 缺失时回填 WAN IPv4——不含 AT；其余 AT 字段仍 10s |
 | `traffic` | object\|省略 | `{available, updated_at, rx_bytes, tx_bytes, reset{enabled,type,hour,day}}`；**宿主视角**：`rx_bytes`=下行、`tx_bytes`=上行。`available=false` = 本模组不支持统计（上游 generic 桩恒 `0`）→ 消费方**不得展示 0 值**。Quectel/QGDNRCNT 上游为模组视角（`total_rx≈宿主上行`），daemon 已交换归一 |
 | `sim` | object\|省略 | `{status, slot, switchable, isp?}`；`switchable` 来自 `get_sim_switch_capabilities.supportSwitch`（字符串 `"0"/"1"`）；`isp` = `sim_info.ISP`（如 `46001`；2026-10-19 加法）。存储容量、未读数、IMEI/IMSI/ICCID **不在本节**（页面级读/敏感值） |
 | `settings` | object\|省略 | `{usb_mode?, prefer?, lockband[]?}` 当前设置回显（尽力取，取不到即省略）。**语义**（读上游源码核实）：`usb_mode` = `get_mode` 的 **USB 拨号模式**（qmi/ecm/mbim/rndis/ncm，AT+QCFG="usbnet"）——**不是** 5G/4G 网络模式；`get_mode` 的对象形态（`{"mode":{"qmi":"1",...}}`）已解析为字符串；网络偏好在 `prefer`（`get_network_prefer` 的 3G/4G/5G 标志位归一，如 `"4G+5G"`）；`lockband` 为条目串（如 `"NR:41,78,79"`） |
@@ -240,7 +242,7 @@
 
 1. **原子写**：临时文件 + `rename`；权限 0644；路径固定 `/var/run/quartz/status.json`。
 2. **单节失败不中断**：该节置 `null`（或叶片字段置 `null`），`errors` 记一条；其余节照常。
-3. **上限自守**：≤32KB / `clients.items` ≤32 / `series` ≤60（超出时截断，不超发）。
+3. **上限自守**：≤32KB / `clients.items` ≤32 / `series` ≤120（超出时截断，不超发）。
 4. **字段一致**：`interval`、`series.step` 与实际采集周期一致；`ts` 为采样完成时刻。
 5. **契约只增**：改契约走 §0 的变更流程并同步 `dev/mock/` 基准样例。
 6. **battery 采集失败不阻塞**：pcat-mgr 未运行/节点缺失时输出 `available=false`，不记 `errors`（属正常无电池态）。
@@ -252,3 +254,7 @@
 *2026-10-18 加法三（W6.12 蜂窝轮，IA v2 定案）：新增可选节 `cellular`（§3.9——qmodem 读面经 daemon 慢车道，三端〔Dashboard 卡 / App 概览卡 / App 蜂窝 tab〕同源；含 daemon 侧累积的 RSRP 环形序列 `signal.series`）；`errors` 顺延为 §3.8、`cellular` 为 §3.9。*
 *2026-10-17 加法二（限速策略轮，用户指令）：`bandix.limits`（总体限速策略摘要）+ `top[]` 增 `rx_r/tx_r/wl/sch/q`；`wan` 保留但内置卡片/App 不再展示（与网络卡重复）。*
 *2026-11-09 加法（不升版）：新增可选节 `battery`（§3.10，Photonicat 一代 pcat-mgr/FUSE 电池数据；`available` 隐藏谓词）；§4 示例与 `dev/mock/` 同步。*
+
+*2026-12-05 加法四（用户指令，不升版）：`interval` 默认 2s→**1s**、`net.series` 上限 60→**120** 点（保持 2 分钟窗口）；`services.<id>.enabled`（可选）标注手动停用，避免 "停用" 被消费方误报为异常；dashboard 轮询 5s→1s。*
+
+*2026-12-05 加法五（不升版）：`cellular.modems[].dial` 的速率/IPv4 在默认路由为 `wwan*`（单模组）时随快车道 1s 刷新（接口计数器，不发 AT）；信号/服务小区/流量/SIM 等 AT 字段保持 10s 慢车道。dashboard 蜂窝卡移除 RSRP 折线图（`signal.series` 保留给 App）。*

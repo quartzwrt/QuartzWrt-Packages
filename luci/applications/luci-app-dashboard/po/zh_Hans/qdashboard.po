@@ -302,10 +302,10 @@ msgid "last 10 min"
 msgstr "最近 10 分钟"
 
 msgid "Good"
-msgstr "良"
+msgstr "良好"
 
 msgid "Fair"
-msgstr "中"
+msgstr "一般"
 
 msgid "Poor"
 msgstr "差"
@@ -633,8 +633,8 @@ msgstr "1 分钟前"
 msgid "now"
 msgstr "现在"
 
-msgid "Last 2 minutes · every 2 seconds · daemon ring buffer"
-msgstr "最近 2 分钟 · 每 2 秒采样 · daemon 环形缓冲"
+msgid "Last 2 minutes · every 1 second · daemon ring buffer"
+msgstr "最近 2 分钟 · 每 1 秒采样 · daemon 环形缓冲"
 
 msgid "Devices & traffic"
 msgstr "设备与流量"
@@ -657,8 +657,11 @@ msgstr "配额"
 msgid "Policy"
 msgstr "策略"
 
-msgid "Top 3 share"
-msgstr "前 3 台占"
+msgid "Top %d share"
+msgstr "前 %d 台占"
+
+msgid "Bandix slow lane · 10s"
+msgstr "Bandix 慢车道 · 10 秒"
 
 msgid "Sorted by last seen"
 msgstr "按最近活跃排序"
@@ -705,8 +708,8 @@ msgstr "是"
 msgid "QuartzModem"
 msgstr "QuartzModem"
 
-msgid "Cellular slow lane · 10s"
-msgstr "蜂窝慢车道 · 10 秒"
+msgid "Rates 1s · modem data 10s"
+msgstr "速率 1 秒 · 模组数据 10 秒"
 
 msgid "IMEI / IMSI / ICCID stay on the QuartzModem page"
 msgstr "敏感信息（IMEI/IMSI/ICCID）仅在 QuartzModem 页面显示"
@@ -749,3 +752,21 @@ msgstr "15 分钟"
 
 msgid "Total count"
 msgstr "总数"
+
+msgid "Excellent"
+msgstr "优秀"
+
+msgid "Weak"
+msgstr "较弱"
+
+msgid "No signal"
+msgstr "无信号"
+
+msgid "Disabled"
+msgstr "已停用"
+
+msgid "CPU freq"
+msgstr "主频"
+
+msgid "Max"
+msgstr "最高"

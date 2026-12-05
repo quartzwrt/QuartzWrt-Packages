@@ -9,15 +9,21 @@ const props = defineProps({ payload: { type: Object, required: true }, host: { t
 const t = (s) => (props.host.t ? props.host.t(s) : s);
 const sys = computed(() => props.payload.system || null);
 
-const cpuSub = computed(() => {
-	const s = sys.value;
-	if (!s) return '';
+const cpuSub = computed(() => (sys.value && sys.value.cpu_model) || '—');
+/* CPU 频率独立仪表：当前频率 / 最高频率（无 cpufreq 的设备只显示"—"与核数） */
+const freqPct = computed(() => {
+	const s = sys.value || {};
+	const cur = Number(s.cpu_mhz) || 0;
+	const max = Number(s.cpu_max_mhz) || 0;
+	return max > 0 ? Math.min(100, Math.max(0, Math.round(cur / max * 100))) : 0;
+});
+const freqValue = computed(() => fmtMHz(sys.value && sys.value.cpu_mhz) || '—');
+const freqSub = computed(() => {
+	const s = sys.value || {};
 	const parts = [];
-	if (s.cpu_model) parts.push(s.cpu_model);
 	if (s.cores) parts.push(s.cores + 'C');
-	const cur = fmtMHz(s.cpu_mhz);
 	const max = fmtMHz(s.cpu_max_mhz);
-	if (cur) parts.push(max ? cur + ' / ' + max : cur);
+	if (max) parts.push(t('Max') + ' ' + max);
 	return parts.join(' · ');
 });
 const memFree = computed(() => {
@@ -53,6 +59,12 @@ const swapText = computed(() => {
 			<div class="qzd-gauge-top"><span>{{ t('CPU') }}</span><span class="v">{{ fmtPct(sys.cpu_pct) }}</span></div>
 			<div class="qzd-track"><i :class="tone(sys.cpu_pct)" :style="{ width: Math.min(100, Math.max(0, sys.cpu_pct || 0)) + '%' }"></i></div>
 			<div class="qzd-gauge-sub" :title="cpuSub">{{ cpuSub || '—' }}</div>
+		</div>
+
+		<div class="qzd-gauge">
+			<div class="qzd-gauge-top"><span>{{ t('CPU freq') }}</span><span class="v">{{ freqValue }}</span></div>
+			<div class="qzd-track"><i :style="{ width: freqPct + '%' }"></i></div>
+			<div class="qzd-gauge-sub">{{ freqSub || '—' }}</div>
 		</div>
 
 		<div class="qzd-gauge">

@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>QuartzWrt Dashboard · 重设计预览</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* ==========================================================================
+ * QuartzWrt Dashboard 重设计预览（dev/，不进安装包）
+ * 目标：首屏结论化 / 状态化 KPI / 网络路径 / 空卡折叠 / 设备与流量合并
+ * 视觉沿用 luci-theme-quartz 的 token 与字体栈；数据取自 H5000M 实机快照。
+ * ========================================================================== */
+
+:root {
+	--bg: #ececf0;
+	--panel: #ffffff;
+	--well: #f2f2f7;
+	--side: rgba(255, 255, 255, .86);
+	--topbar: rgba(255, 255, 255, .82);
+	--border: rgba(0, 0, 0, .08);
+	--border-strong: rgba(0, 0, 0, .14);
+	--text: rgba(0, 0, 0, .86);
+	--text-2: rgba(0, 0, 0, .55);
+	--text-3: rgba(0, 0, 0, .34);
+	--accent: #007aff;
+	--accent-soft: rgba(0, 122, 255, .10);
+	--ok: #34c759;
+	--ok-soft: rgba(52, 199, 89, .14);
+	--warn: #ff9500;
+	--warn-soft: rgba(255, 149, 0, .14);
+	--err: #ff3b30;
+	--err-soft: rgba(255, 59, 48, .12);
+	--hover: rgba(0, 0, 0, .04);
+	--radius: 12px;
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 1px rgba(0, 0, 0, .02);
+	--shadow: 0 2px 8px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .04);
+	--font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	--font-serif: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", SimSun, Georgia, serif;
+	--font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+	color-scheme: light;
+}
+
+html[data-theme="dark"] {
+	--bg: #1c1c1e;
+	--panel: #2c2c2e;
+	--well: #242426;
+	--side: rgba(28, 28, 30, .88);
+	--topbar: rgba(28, 28, 30, .84);
+	--border: rgba(255, 255, 255, .10);
+	--border-strong: rgba(255, 255, 255, .17);
+	--text: rgba(255, 255, 255, .88);
+	--text-2: rgba(255, 255, 255, .58);
+	--text-3: rgba(255, 255, 255, .36);
+	--accent: #0a84ff;
+	--accent-soft: rgba(10, 132, 255, .16);
+	--ok: #30d158;
+	--ok-soft: rgba(48, 209, 88, .16);
+	--warn: #ff9f0a;
+	--warn-soft: rgba(255, 159, 10, .16);
+	--err: #ff453a;
+	--err-soft: rgba(255, 69, 58, .16);
+	--hover: rgba(255, 255, 255, .06);
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+	--shadow: 0 2px 10px rgba(0, 0, 0, .35);
+	color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+svg { flex: 0 0 auto; }
+[hidden] { display: none !important; }
+
+.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-3); }
+.sep { color: var(--text-3); }
+
+/* ---------- app shell ---------- */
+.app { display: flex; min-height: 100vh; }
+
+.sidebar {
+	width: 248px; flex: 0 0 248px;
+	background: var(--side);
+	-webkit-backdrop-filter: blur(18px);
+	backdrop-filter: blur(18px);
+	border-right: 1px solid var(--border);
+	display: flex; flex-direction: column;
+	position: sticky; top: 0; height: 100vh;
+	z-index: 40;
+}
+.brand {
+	height: 56px; flex: 0 0 56px;
+	display: flex; align-items: center; gap: 10px;
+	padding: 0 18px;
+	border-bottom: 1px solid var(--border);
+	font-size: 15px; font-weight: 650; letter-spacing: -.01em;
+}
+.brand svg { width: 23px; height: 23px; color: var(--accent); }
+.brand .ver { margin-left: auto; font-size: 10px; font-weight: 500; color: var(--text-3); font-family: var(--font-mono); }
+.nav { flex: 1; overflow-y: auto; padding: 12px 10px 10px; }
+.nav-item {
+	display: flex; align-items: center; gap: 10px;
+	height: 34px; padding: 0 10px; border-radius: 8px;
+	color: var(--text-2); font-size: 13px;
+}
+.nav-item:hover { background: var(--hover); color: var(--text); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav-item .i { width: 17px; height: 17px; }
+.nav-group { margin-top: 10px; }
+.nav-title {
+	width: 100%; display: flex; align-items: center; justify-content: space-between;
+	border: 0; background: none; padding: 6px 10px;
+	color: var(--text-3); font-size: 10.5px; font-weight: 650; letter-spacing: .05em;
+}
+.nav-title .i { width: 13px; height: 13px; transition: transform .15s ease; }
+.nav-group.collapsed .nav-title .i { transform: rotate(-90deg); }
+.nav-group.collapsed .nav-list { display: none; }
+.nav-list { display: flex; flex-direction: column; gap: 1px; }
+.nav-list .nav-item { height: 30px; padding-left: 37px; font-size: 12.5px; }
+.sidebar-foot {
+	flex: 0 0 auto; border-top: 1px solid var(--border);
+	padding: 11px 18px; display: flex; align-items: center; gap: 7px;
+	font-size: 11px; color: var(--text-2);
+}
+.sidebar-foot .qz-ver { margin-left: auto; color: var(--text-3); font-family: var(--font-mono); font-size: 10px; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.topbar {
+	height: 56px; flex: 0 0 56px;
+	position: sticky; top: 0; z-index: 30;
+	display: flex; align-items: center; gap: 12px;
+	padding: 0 24px;
+	background: var(--topbar);
+	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
+	border-bottom: 1px solid var(--border);
+}
+.breadcrumb { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.breadcrumb .current { color: var(--text); font-weight: 600; }
+.preview-chip {
+	display: inline-flex; align-items: center; gap: 5px;
+	height: 22px; padding: 0 7px; border-radius: 6px;
+	border: 1px dashed var(--border-strong); color: var(--text-3);
+	font-size: 10px; letter-spacing: .02em;
+}
+.topbar-spacer { flex: 1; }
+.search {
+	display: flex; align-items: center; gap: 8px;
+	width: 250px; height: 32px; padding: 0 10px;
+	border: 1px solid var(--border); border-radius: 8px;
+	background: var(--well); color: var(--text-3);
+}
+.search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 12.5px; color: var(--text); }
+.search input::placeholder { color: var(--text-3); }
+.search kbd {
+	font-family: var(--font-mono); font-size: 9.5px; color: var(--text-3);
+	border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; background: var(--panel);
+}
+.icon-btn {
+	width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+	border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text-2);
+}
+.icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.icon-btn .i { width: 16px; height: 16px; }
+.device-pill {
+	display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px;
+	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+	font-size: 11.5px; white-space: nowrap;
+}
+.device-pill .model { color: var(--text-3); }
+.device-pill .i { width: 14px; height: 14px; color: var(--text-3); }
+#menuBtn { display: none; }
+html[data-theme="light"] .only-dark { display: none; }
+html[data-theme="dark"] .only-light { display: none; }
+
+.content { width: 100%; max-width: 1440px; margin: 0 auto; padding: 20px 26px 40px; }
+
+/* ---------- hero ---------- */
+.hero {
+	position: relative;
+	display: flex; align-items: flex-start; gap: 14px;
+	padding: 17px 19px;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow-sm);
+	margin-bottom: 12px;
+}
+.hero-icon {
+	width: 42px; height: 42px; border-radius: 50%;
+	display: flex; align-items: center; justify-content: center;
+	background: var(--ok-soft); color: var(--ok);
+}
+.hero-icon .i { width: 22px; height: 22px; stroke-width: 2; }
+.hero-main { min-width: 0; padding-top: 1px; }
+.hero-title { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.hero-meta {
+	margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px;
+	font-size: 11.5px; color: var(--text-2);
+}
+.hero-meta .mono { font-size: 11px; }
+.hero-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.live {
+	display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
+	border-radius: 999px; border: 1px solid var(--border); background: var(--well);
+	font-size: 11px; color: var(--text-2); white-space: nowrap;
+}
+.live .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.btn {
+	display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+	font-size: 11.5px; color: var(--text-2); white-space: nowrap;
+}
+.btn:hover { color: var(--text); border-color: var(--border-strong); }
+.btn .i { width: 14px; height: 14px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.04); color: #fff; }
+.btn.spinning .i { animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- KPI ---------- */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kpi {
+	position: relative; min-width: 0;
+	background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+	box-shadow: var(--shadow-sm);
+	padding: 12px 14px 11px;
+}
+.kpi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kpi-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.kpi-label .i { width: 14px; height: 14px; color: var(--text-3); }
+.kpi-status {
+	width: 16px; height: 16px; border-radius: 50%;
+	display: inline-flex; align-items: center; justify-content: center;
+	background: var(--ok-soft); color: var(--ok);
+}
+.kpi-status .i { width: 10px; height: 10px; stroke-width: 2.6; }
+.kpi-value {
+	margin-top: 7px; display: flex; align-items: baseline; gap: 3px;
+	font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+	font-size: 24px; font-weight: 620; letter-spacing: -.03em; line-height: 1.05;
+	white-space: nowrap;
+}
+.kpi-value .unit { font-family: var(--font-sans); font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--text-2); }
+.kpi-value .dir { font-family: var(--font-sans); font-size: 13px; color: var(--accent); margin-right: 1px; }
+.kpi-sub {
+	margin-top: 5px; font-size: 10.5px; color: var(--text-3);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kpi-sub .up { color: var(--text-2); }
+
+/* ---------- panels ---------- */
+.panel {
+	background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+	box-shadow: var(--shadow-sm);
+	padding: 15px 17px; min-width: 0;
+}
+.panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; min-height: 22px; }
+.panel-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.panel-title .i { width: 16px; height: 16px; color: var(--text-2); }
+.panel-head .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.link { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--accent); white-space: nowrap; }
+.link .i { width: 12px; height: 12px; }
+.link:hover { text-decoration: underline; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.col-4 { grid-column: span 4; }
+.col-5 { grid-column: span 5; }
+.col-7 { grid-column: span 7; }
+.col-8 { grid-column: span 8; }
+.grid > .single { grid-column: span 12; }
+
+/* ---------- topology ---------- */
+.topo {
+	display: grid; align-items: center; padding: 2px 0 0;
+	grid-template-columns:
+		minmax(190px, .9fr) minmax(70px, .55fr) minmax(210px, 1fr)
+		minmax(70px, .55fr) minmax(300px, 1.55fr);
+}
+.topo-node {
+	width: 100%;
+	background: var(--well); border: 1px solid var(--border); border-radius: 10px;
+	padding: 9px 11px; cursor: pointer;
+	transition: border-color .15s ease, box-shadow .15s ease;
+}
+.topo-node:hover, .topo-node:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+.topo-node.primary { background: var(--panel); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.topo-node .node-top { display: flex; align-items: center; gap: 7px; }
+.node-icon {
+	width: 26px; height: 26px; border-radius: 7px;
+	display: flex; align-items: center; justify-content: center;
+	background: var(--accent-soft); color: var(--accent);
+}
+.node-icon .i { width: 14px; height: 14px; }
+.node-title { font-size: 10.5px; color: var(--text-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-main { margin-top: 5px; font-family: var(--font-mono); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-sub { margin-top: 2px; font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-edge {
+	min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+	gap: 4px; padding: 0 8px; position: relative;
+}
+.topo-edge .line { width: 100%; height: 1px; background: var(--border-strong); position: relative; }
+.topo-edge .line::after {
+	content: ""; position: absolute; right: -1px; top: -3px;
+	border-left: 5px solid var(--border-strong);
+	border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+}
+.topo-edge .rates { font-family: var(--font-mono); font-size: 9px; color: var(--text-3); white-space: nowrap; text-align: center; }
+.topo-fork { width: 100%; display: flex; flex-direction: column; gap: 9px; position: relative; padding-left: 26px; }
+.topo-fork::before {
+	content: ""; position: absolute; left: 12px; top: 31px; bottom: 31px;
+	width: 1px; background: var(--border-strong);
+}
+.topo-fork::after {
+	content: ""; position: absolute; left: 0; top: 50%; width: 12px; height: 1px;
+	background: var(--border-strong);
+}
+.topo-branch { position: relative; display: flex; align-items: center; }
+.topo-branch::before {
+	content: ""; position: absolute; left: -14px; top: 50%; width: 14px; height: 1px;
+	background: var(--border-strong);
+}
+.topo-branch::after {
+	content: ""; position: absolute; left: -2px; top: calc(50% - 2px);
+	width: 4px; height: 4px; border-radius: 50%; background: var(--border-strong);
+}
+.topo-branch .topo-node { width: 100%; }
+.topo-summary {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	border-top: 1px solid var(--border); margin-top: 13px; padding-top: 12px;
+}
+.topo-summary .item { padding: 0 15px; border-left: 1px solid var(--border); min-width: 0; }
+.topo-summary .item:first-child { border-left: 0; padding-left: 0; }
+.topo-summary .k { font-size: 10px; color: var(--text-3); }
+.topo-summary .v { margin-top: 2px; font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo-summary .s { margin-top: 1px; font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- system ---------- */
+.kv {
+	display: grid; grid-template-columns: 66px minmax(0, 1fr) auto;
+	align-items: center; gap: 9px; padding: 5.5px 0;
+	border-bottom: 1px dashed var(--border);
+}
+.kv:last-child { border-bottom: 0; padding-bottom: 0; }
+.kv .k { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.kv .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11.5px; text-align: right; white-space: nowrap; }
+.bar { display: block; height: 5px; border-radius: 999px; background: var(--well); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.bar.warn > span { background: var(--warn); }
+.bar.err > span { background: var(--err); }
+.chip {
+	display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+	border-radius: 5px; background: var(--well); color: var(--text-2);
+	font-size: 9.5px; white-space: nowrap;
+}
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.info { background: var(--accent-soft); color: var(--accent); }
+.chip.muted { background: var(--well); color: var(--text-3); }
+
+/* ---------- network chart ---------- */
+.net-rates { display: flex; align-items: flex-end; gap: 28px; }
+.net-rate .k { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--text-3); }
+.net-rate .k .dot { width: 6px; height: 6px; }
+.net-rate .v { margin-top: 2px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 620; letter-spacing: -.02em; line-height: 1.1; }
+.net-rate .v.down { color: var(--accent); }
+.net-wan { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--text-2); }
+.net-wan .mono { font-size: 10px; color: var(--text-3); }
+.chart-wrap { margin-top: 8px; height: 166px; }
+.chart-wrap svg { display: block; width: 100%; height: 100%; }
+.chart-foot { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: 9.5px; color: var(--text-3); }
+.chart-foot .legend { display: inline-flex; align-items: center; gap: 6px; }
+.chart-foot .legend .sw { width: 13px; height: 2px; border-radius: 2px; background: var(--accent); }
+.chart-foot .legend .sw.tx { background: var(--text-3); }
+.chart-foot .right { margin-left: auto; font-family: var(--font-mono); white-space: nowrap; }
+.grid-line { stroke: var(--border); stroke-dasharray: 2 3; }
+.axis-text { fill: var(--text-3); font-size: 9px; font-family: var(--font-mono); }
+.line-rx { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.line-tx { fill: none; stroke: var(--text-3); stroke-width: 1.25; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+.area-rx { fill: var(--accent); opacity: .07; }
+.last-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; }
+.last-halo { fill: var(--accent); opacity: .15; }
+.spark-line { fill: none; stroke: var(--ok); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark-area { fill: var(--ok); opacity: .10; }
+.spark-dot { fill: var(--ok); stroke: var(--panel); stroke-width: 1.2; }
+
+/* ---------- cellular ---------- */
+.cell-head-badge { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 8px; border-radius: 6px; font-size: 10px; font-weight: 650; background: var(--ok-soft); color: var(--ok); }
+.cell-kpis {
+	display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr 1.2fr;
+	border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+	margin-top: 2px;
+}
+.cell-kpi { padding: 10px 15px; border-left: 1px solid var(--border); min-width: 0; }
+.cell-kpi:first-child { border-left: 0; padding-left: 0; }
+.cell-kpi .k { font-size: 10px; color: var(--text-3); }
+.cell-kpi .v { margin-top: 3px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 620; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
+.cell-kpi .v .u { font-family: var(--font-sans); font-size: 10px; font-weight: 500; letter-spacing: 0; color: var(--text-2); margin-left: 2px; }
+.cell-kpi .s { margin-top: 2px; font-size: 9.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.signal-spark { display: block; margin-top: 3px; width: 124px; height: 24px; }
+.cell-toggle {
+	width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
+	margin-top: 9px; height: 27px; border: 1px dashed var(--border-strong);
+	border-radius: 7px; background: transparent; color: var(--text-2); font-size: 10.5px;
+}
+.cell-toggle:hover { background: var(--hover); color: var(--text); }
+.cell-toggle .i { width: 13px; height: 13px; transition: transform .15s ease; }
+.cell-toggle[aria-expanded="true"] .i { transform: rotate(180deg); }
+.cell-advanced {
+	display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 18px; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.cell-col h5 { margin: 0 0 7px; font-size: 10px; font-weight: 650; letter-spacing: .04em; color: var(--text-3); }
+.cell-row { display: flex; justify-content: space-between; gap: 10px; padding: 2.5px 0; font-size: 10.5px; }
+.cell-row .k { color: var(--text-3); white-space: nowrap; }
+.cell-row .v { font-family: var(--font-mono); color: var(--text-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell-note { grid-column: 1 / -1; font-size: 9.5px; color: var(--text-3); padding-top: 2px; }
+
+/* ---------- services / docker ---------- */
+.svc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; }
+.svc {
+	display: flex; align-items: flex-start; gap: 9px;
+	padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--well);
+	min-width: 0;
+}
+.svc .dot { margin-top: 4px; }
+.svc .name { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.svc .detail { margin-top: 1px; font-size: 10px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc .link { margin-top: 3px; font-size: 10px; }
+.docker-line { display: flex; align-items: baseline; gap: 7px; margin-top: 2px; }
+.docker-num { font-family: var(--font-mono); font-size: 26px; font-weight: 620; letter-spacing: -.03em; line-height: 1; }
+.docker-unit { font-size: 11px; color: var(--text-2); }
+.docker-meta { margin-top: 5px; font-size: 11px; color: var(--text-2); }
+.docker-sub { margin-top: 8px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.docker-empty {
+	margin-top: 9px; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: 8px;
+	font-size: 10.5px; color: var(--text-3);
+}
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 9.5px; font-weight: 650; white-space: nowrap; }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.muted { background: var(--well); color: var(--text-3); }
+
+/* ---------- devices ---------- */
+.table-search {
+	display: flex; align-items: center; gap: 6px; height: 27px; padding: 0 8px;
+	border: 1px solid var(--border); border-radius: 7px; background: var(--well); color: var(--text-3);
+}
+.table-search input { width: 116px; border: 0; outline: none; background: transparent; font-size: 11px; color: var(--text); }
+.table-search input::placeholder { color: var(--text-3); }
+.table-search .i { width: 13px; height: 13px; }
+.table-wrap { overflow-x: auto; margin: 0 -2px; }
+table.devices { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.devices th {
+	padding: 0 8px 7px; text-align: left; font-size: 9.5px; font-weight: 500; color: var(--text-3);
+	border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.devices th:nth-child(1) { width: 22%; }
+.devices th:nth-child(2) { width: 14%; }
+.devices th:nth-child(3) { width: 9%; }
+.devices th:nth-child(4), .devices th:nth-child(5) { width: 11%; }
+.devices th:nth-child(6) { width: 14%; }
+.devices th:nth-child(7) { width: 8%; }
+.devices th:nth-child(8) { width: 11%; }
+.devices td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.devices tbody tr:last-child td { border-bottom: 0; }
+.devices tr:hover td { background: var(--hover); }
+.devices .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.devices .host { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.devices .mac { margin-top: 1px; font-family: var(--font-mono); font-size: 9px; color: var(--text-3); white-space: nowrap; }
+.devices .ip, .devices .iface { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
+.devices .ago { font-size: 10px; color: var(--text-3); white-space: nowrap; }
+.usage { display: block; width: 100%; max-width: 104px; margin-left: auto; text-align: right; }
+.usage .bar { margin-top: 4px; height: 3px; }
+.usage .bar > span { background: var(--accent); opacity: .45; }
+.devices .empty-row td { padding: 18px 8px; text-align: center; color: var(--text-3); font-size: 11px; }
+.devices .name-cell { min-width: 150px; }
+.devices .num-cell { min-width: 66px; }
+.table-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 9px; font-size: 9.5px; color: var(--text-3); }
+.table-foot .count { color: var(--text-2); white-space: nowrap; }
+
+/* ---------- misc ---------- */
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); display: inline-block; flex: 0 0 auto; }
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.dot.err { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+.dot.muted { background: var(--text-3); box-shadow: 0 0 0 3px var(--well); }
+.page-footer {
+	display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+	margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
+	font-size: 9.5px; color: var(--text-3);
+}
+.page-footer .right { margin-left: auto; font-family: var(--font-mono); }
+
+/* ---------- layout popover / toast ---------- */
+.layout-pop {
+	position: absolute; top: 54px; right: 18px; z-index: 60;
+	width: 218px; padding: 10px;
+	background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px;
+	box-shadow: var(--shadow);
+}
+.layout-pop .lp-title { font-size: 10.5px; color: var(--text-3); font-weight: 650; letter-spacing: .03em; padding: 2px 5px 7px; }
+.layout-pop label {
+	display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px;
+	font-size: 11.5px; color: var(--text-2); cursor: pointer;
+}
+.layout-pop label:hover { background: var(--hover); color: var(--text); }
+.layout-pop input { accent-color: var(--accent); }
+.layout-pop .lp-foot { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+.layout-pop .lp-reset { border: 0; background: none; color: var(--accent); font-size: 10.5px; padding: 2px 5px; }
+.toast {
+	position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px);
+	z-index: 100; padding: 8px 13px; border-radius: 8px;
+	background: var(--text); color: var(--panel);
+	font-size: 11px; opacity: 0; pointer-events: none;
+	transition: opacity .16s ease, transform .16s ease;
+	box-shadow: var(--shadow);
+}
+.toast.show { opacity: .94; transform: translate(-50%, 0); }
+#sidebarVeil { display: none; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1280px) {
+	.kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1180px) {
+	.topo { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+	.topo-node, .topo-node.primary { width: auto; }
+	.topo-edge { flex-direction: row; min-height: 34px; padding: 0 0 0 9px; justify-content: flex-start; gap: 8px; }
+	.topo-edge .line { width: 1px; height: 24px; flex: 0 0 auto; background: var(--border-strong); }
+	.topo-edge .line::after {
+		right: auto; left: -3px; top: auto; bottom: -1px;
+		border-left: 3px solid transparent; border-right: 3px solid transparent;
+		border-top: 5px solid var(--border-strong); border-bottom: 0;
+	}
+	.topo-edge .rates { text-align: left; }
+	.topo-fork { padding-left: 21px; gap: 4px; }
+	.topo-fork::before { top: 26px; bottom: 26px; left: 9px; }
+	.topo-fork::after { left: 9px; top: 0; width: 1px; height: 26px; }
+	.topo-branch::before { left: -12px; width: 12px; }
+	.topo-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; }
+	.topo-summary .item:nth-child(3) { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 1100px) {
+	.col-4, .col-5, .col-7, .col-8 { grid-column: span 12; }
+	.cell-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.cell-kpi:nth-child(4) { border-left: 0; padding-left: 0; }
+	.cell-kpi:nth-child(n+4) { border-top: 1px solid var(--border); }
+	.cell-advanced { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
+	.sidebar {
+		position: fixed; left: 0; top: 0; bottom: 0; height: 100vh;
+		transform: translateX(-100%); transition: transform .18s ease;
+		box-shadow: 12px 0 30px rgba(0, 0, 0, .12);
+	}
+	body.sidebar-open .sidebar { transform: translateX(0); }
+	body.sidebar-open #sidebarVeil { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0, 0, 0, .26); }
+	#menuBtn { display: inline-flex; }
+	.topbar { padding: 0 16px; }
+	.content { padding: 16px 16px 34px; }
+	.breadcrumb { display: none; }
+	.device-pill .model { display: none; }
+}
+@media (max-width: 800px) {
+	.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.search { width: 190px; }
+	.device-pill { display: none; }
+	.svc-grid { grid-template-columns: 1fr; }
+	table.devices { table-layout: auto; }
+	.devices th:nth-child(2), .devices td:nth-child(2),
+	.devices th:nth-child(3), .devices td:nth-child(3) { display: none; }
+	.devices .name-cell { min-width: 128px; }
+	.devices .num-cell { min-width: 58px; }
+	.cell-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.cell-kpi:nth-child(3), .cell-kpi:nth-child(5) { border-left: 0; padding-left: 0; }
+	.cell-kpi:nth-child(n+3) { border-top: 1px solid var(--border); }
+	.cell-kpi:last-child { grid-column: 1 / -1; }
+	.cell-advanced { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (max-width: 700px) {
+	.topbar { gap: 8px; height: 52px; flex-basis: 52px; }
+	.search { display: none; }
+	.preview-chip { display: none; }
+	.content { padding: 12px 12px 30px; }
+	.hero { flex-wrap: wrap; padding: 14px 14px; }
+	.hero-title { font-size: 20px; }
+	.hero-actions { margin-left: 0; width: 100%; justify-content: flex-start; padding-left: 56px; }
+	.hero-icon { width: 38px; height: 38px; }
+	.hero-meta { font-size: 10.5px; }
+	.panel { padding: 13px 13px; }
+	.topo-summary { grid-template-columns: 1fr; gap: 9px; }
+	.topo-summary .item { border-left: 0; padding-left: 0; }
+	.net-rates { flex-wrap: wrap; gap: 8px 20px; }
+	.net-wan { flex-basis: 100%; margin-left: 0; }
+	#sec-devices .panel-head { flex-wrap: wrap; row-gap: 8px; }
+	#sec-devices .panel-head .right { width: 100%; margin-left: 0; justify-content: space-between; }
+	#sec-devices .table-search { flex: 1; }
+	#sec-devices .table-search input { width: 100%; }
+	.devices th:nth-child(7), .devices td:nth-child(7),
+	.devices th:nth-child(8), .devices td:nth-child(8) { display: none; }
+	.table-search input { width: 86px; }
+	.page-footer .right { margin-left: 0; }
+	.layout-pop { left: 12px; right: 12px; width: auto; top: 52px; }
+	.toast { width: calc(100% - 24px); text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<!-- 图标精灵：沿用主题的 1.7px 线性图标风格 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.7 12 3l9 7.7V21a1 1 0 0 1-1 1h-5.2v-6.4H9.2V22H4a1 1 0 0 1-1-1z"/></symbol>
+	<symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+	<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+	<symbol id="i-package" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+	<symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6" rx="1.5"/><rect x="3.5" y="14" width="17" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></symbol>
+	<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.2a13.5 13.5 0 0 1 17 0M6.5 12.6a9 9 0 0 1 11 0M9.5 16a4.5 4.5 0 0 1 5 0"/><circle cx="12" cy="19.2" r=".8" fill="currentColor" stroke="none"/></symbol>
+	<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4.2 4.2"/></symbol>
+	<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 6.8v5h-5"/><path d="M4 17.2v-5h5"/><path d="M6.1 9.2A7 7 0 0 1 18.8 7.4L20 11.8M4 12.2l1.2 4.4a7 7 0 0 0 12.7-1.8"/></symbol>
+	<symbol id="i-layout" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></symbol>
+	<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+	<symbol id="i-check" viewBox="0 0 24 24"><path d="m20 6.5-11 11-5-5"/></symbol>
+	<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 9h16.4M3.8 15h16.4M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5S14.4 18.2 12 20.5M12 3.5C9.6 5.8 8.4 8.7 8.4 12s1.2 6.2 3.6 8.5"/></symbol>
+	<symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h6"/><path d="M7 10a7 7 0 0 1 10 0M9.5 7.5a11 11 0 0 1 5 0"/><path d="M12 13V6"/></symbol>
+	<symbol id="i-signal" viewBox="0 0 24 24"><path d="M5 20v-4M9.5 20v-8M14 20V8M18.5 20V4"/></symbol>
+	<symbol id="i-lan" viewBox="0 0 24 24"><rect x="8.5" y="3" width="7" height="5" rx="1.2"/><rect x="3" y="16" width="6" height="5" rx="1.2"/><rect x="15" y="16" width="6" height="5" rx="1.2"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+	<symbol id="i-docker" viewBox="0 0 24 24"><rect x="3" y="11" width="4" height="4" rx=".7"/><rect x="8" y="11" width="4" height="4" rx=".7"/><rect x="13" y="11" width="4" height="4" rx=".7"/><rect x="8" y="6.5" width="4" height="4" rx=".7"/><rect x="13" y="6.5" width="4" height="4" rx=".7"/><path d="M3 15h17c0 3-2.2 5-5.5 5H8.5C5.2 20 3 18 3 15Z"/></symbol>
+	<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+	<symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+	<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+	<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></symbol>
+	<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 13.5A8 8 0 1 1 10.5 4a6.5 6.5 0 0 0 9.5 9.5Z"/></symbol>
+	<symbol id="i-device" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="12" rx="2"/><path d="M9 20h6M12 15.5V20"/></symbol>
+	<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6M4.5 11.5v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/></symbol>
+	<symbol id="i-temp" viewBox="0 0 24 24"><path d="M10 14.8V5a2 2 0 0 1 4 0v9.8a4 4 0 1 1-4 0Z"/><path d="M12 8v8.2"/></symbol>
+	<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.4 2"/></symbol>
+</svg>
+
+<div class="app">
+	<!-- ===== 侧边栏 ===== -->
+	<aside class="sidebar" id="sidebar">
+		<div class="brand">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 2 20 6.6v10.8L12 22l-8-4.6V6.6Z"/>
+				<path d="M4 6.6 12 11.6l8-5M12 11.6V22" opacity=".45"/>
+			</svg>
+			<span>QuartzWrt</span>
+			<span class="ver">v0.2.0</span>
+		</div>
+		<nav class="nav" aria-label="主导航">
+			<a class="nav-item active" href="#"><svg class="i"><use href="#i-home"/></svg>Dashboard</a>
+
+			<div class="nav-group">
+				<button class="nav-title" type="button" aria-expanded="true">状态<svg class="i"><use href="#i-chevron"/></svg></button>
+				<div class="nav-list">
+					<a class="nav-item" href="#">概览</a>
+					<a class="nav-item" href="#">路由</a>
+					<a class="nav-item" href="#">防火墙</a>
+					<a class="nav-item" href="#">系统日志</a>
+					<a class="nav-item" href="#">进程</a>
+					<a class="nav-item" href="#">信道分析</a>
+					<a class="nav-item" href="#">实时图表</a>
+				</div>
+			</div>
+
+			<div class="nav-group">
+				<button class="nav-title" type="button" aria-expanded="true">系统<svg class="i"><use href="#i-chevron"/></svg></button>
+				<div class="nav-list">
+					<a class="nav-item" href="#">系统</a>
+					<a class="nav-item" href="#">软件包</a>
+					<a class="nav-item" href="#">启动项</a>
+					<a class="nav-item" href="#">计划任务</a>
+					<a class="nav-item" href="#">挂载点</a>
+					<a class="nav-item" href="#">备份 / 升级</a>
+				</div>
+			</div>
+
+			<div class="nav-group">
+				<button class="nav-title" type="button" aria-expanded="true">服务<svg class="i"><use href="#i-chevron"/></svg></button>
+				<div class="nav-list">
+					<a class="nav-item" href="#">Docker</a>
+					<a class="nav-item" href="#">OpenClash</a>
+					<a class="nav-item" href="#">Bandix</a>
+					<a class="nav-item" href="#">QModem</a>
+				</div>
+			</div>
+
+			<div class="nav-group">
+				<button class="nav-title" type="button" aria-expanded="true">网络<svg class="i"><use href="#i-chevron"/></svg></button>
+				<div class="nav-list">
+					<a class="nav-item" href="#">接口</a>
+					<a class="nav-item" href="#">DHCP / DNS</a>
+					<a class="nav-item" href="#">无线</a>
+					<a class="nav-item" href="#">防火墙</a>
+				</div>
+			</div>
+		</nav>
+		<div class="sidebar-foot">
+			<span class="dot ok"></span>
+			<span>daemon 运行中</span>
+			<span class="qz-ver">2s / 8ms</span>
+		</div>
+	</aside>
+	<div id="sidebarVeil"></div>
+
+	<div class="main">
+		<!-- ===== 顶栏 ===== -->
+		<header class="topbar">
+			<button class="icon-btn" id="menuBtn" type="button" aria-label="打开菜单">
+				<svg class="i"><use href="#i-menu"/></svg>
+			</button>
+			<div class="breadcrumb">
+				<span>状态</span><span class="sep">/</span><span class="current">Dashboard</span>
+			</div>
+			<span class="preview-chip">设计预览 · mock</span>
+			<div class="topbar-spacer"></div>
+			<div class="search">
+				<svg class="i"><use href="#i-search"/></svg>
+				<input id="pageSearch" type="search" placeholder="搜索页面…" aria-label="搜索页面">
+				<kbd>Ctrl K</kbd>
+			</div>
+			<div class="device-pill">
+				<svg class="i"><use href="#i-router"/></svg>
+				<span>ImmortalWrt</span>
+				<span class="model">H5000M</span>
+			</div>
+			<button class="icon-btn" id="themeBtn" type="button" aria-label="切换深浅色">
+				<svg class="i only-light"><use href="#i-moon"/></svg>
+				<svg class="i only-dark"><use href="#i-sun"/></svg>
+			</button>
+		</header>
+
+		<main class="content">
+			<!-- ===== 结论条 ===== -->
+			<section class="hero" id="sec-hero">
+				<div class="hero-icon" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></div>
+				<div class="hero-main">
+					<div class="hero-title">运行正常</div>
+					<div class="hero-meta">
+						<span class="mono">ImmortalWrt</span>
+						<span class="sep">·</span>
+						<span>Hiveton H5000M</span>
+						<span class="sep">·</span>
+						<span>QuartzWrt v0.2.0 (ImmortalWrt 25.12)</span>
+						<span class="sep">·</span>
+						<span>内核 6.12.112</span>
+						<span class="sep">·</span>
+						<span>已运行 3 天 22 小时 44 分</span>
+					</div>
+				</div>
+				<div class="hero-actions">
+					<span class="live"><span class="pulse"></span><span id="liveText">实时 · 2 秒前</span></span>
+					<button class="btn" id="refreshBtn" type="button">
+						<svg class="i"><use href="#i-refresh"/></svg>刷新
+					</button>
+					<button class="btn" id="layoutBtn" type="button" aria-expanded="false" aria-controls="layoutPop">
+						<svg class="i"><use href="#i-layout"/></svg>布局
+					</button>
+				</div>
+
+				<div class="layout-pop" id="layoutPop" hidden>
+					<div class="lp-title">显示卡片</div>
+					<label><input type="checkbox" checked data-target="sec-topo">网络路径</label>
+					<label><input type="checkbox" checked data-target="sec-system">系统资源</label>
+					<label><input type="checkbox" checked data-target="sec-network">网络吞吐</label>
+					<label><input type="checkbox" checked data-target="sec-cellular">蜂窝</label>
+					<label><input type="checkbox" checked data-target="sec-services">服务与核心</label>
+					<label><input type="checkbox" checked data-target="sec-docker">Docker</label>
+					<label><input type="checkbox" checked data-target="sec-devices">设备与流量</label>
+					<div class="lp-foot"><button class="lp-reset" id="layoutReset" type="button">恢复默认</button></div>
+				</div>
+			</section>
+
+			<!-- ===== KPI ===== -->
+			<section class="kpis" aria-label="关键指标">
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-globe"/></svg>上行链路</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value"><span class="dir">↓</span><span id="kpiWanNum">25.4</span><span class="unit" id="kpiWanUnit">Mbps</span></div>
+					<div class="kpi-sub" id="kpiWanSub">↑ 398 Kbps · eth0 · DHCP</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-cpu"/></svg>CPU</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value">33<span class="unit">%</span></div>
+					<div class="kpi-sub">负载 0.87 / 0.70 / 0.60 · 4 核</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-db"/></svg>内存</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value">86<span class="unit">% 可用</span></div>
+					<div class="kpi-sub">271 MiB / 1.94 GiB 已用</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-server"/></svg>存储</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value">97<span class="unit">% 可用</span></div>
+					<div class="kpi-sub">209 MiB / 7.15 GiB 已用</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-lan"/></svg>客户端</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value">7<span class="unit">台</span></div>
+					<div class="kpi-sub">全部在线 · 最近活跃 8 秒前</div>
+				</div>
+				<div class="kpi">
+					<div class="kpi-head">
+						<span class="kpi-label"><svg class="i"><use href="#i-signal"/></svg>蜂窝信号</span>
+						<span class="kpi-status"><svg class="i"><use href="#i-check"/></svg></span>
+					</div>
+					<div class="kpi-value">-70<span class="unit">dBm</span></div>
+					<div class="kpi-sub">良好 · 中国联通 5G SA</div>
+				</div>
+			</section>
+
+			<!-- ===== 网络路径 ===== -->
+			<section class="panel" id="sec-topo" style="margin-bottom:12px">
+				<div class="panel-head">
+					<span class="panel-title"><svg class="i"><use href="#i-activity"/></svg>网络路径</span>
+					<span class="right muted" style="font-size:10px">点击任意节点查看详情</span>
+				</div>
+				<div class="topo">
+					<div class="topo-node" tabindex="0" role="button" data-page="状态 → 路由">
+						<div class="node-top">
+							<span class="node-icon"><svg class="i"><use href="#i-globe"/></svg></span>
+							<span class="node-title">互联网</span>
+							<span class="dot ok" style="margin-left:auto"></span>
+						</div>
+						<div class="node-main">10.7.*.*</div>
+						<div class="node-sub">DHCP · eth0 · WAN 在线</div>
+					</div>
+					<div class="topo-edge" aria-hidden="true">
+						<div class="line"></div>
+						<div class="rates">↓ 25.4 Mbps · ↑ 398 Kbps</div>
+					</div>
+					<div class="topo-node primary" tabindex="0" role="button" data-page="系统 → 系统">
+						<div class="node-top">
+							<span class="node-icon"><svg class="i"><use href="#i-router"/></svg></span>
+							<span class="node-title">此接入点</span>
+							<span class="dot ok" style="margin-left:auto"></span>
+						</div>
+						<div class="node-main">ImmortalWrt</div>
+						<div class="node-sub">Hiveton H5000M · 已运行 3d 22h</div>
+					</div>
+					<div class="topo-edge" aria-hidden="true"><div class="line"></div></div>
+					<div class="topo-fork">
+						<div class="topo-branch">
+							<div class="topo-node" tabindex="0" role="button" data-page="网络 → QModem">
+								<div class="node-top">
+									<span class="node-icon"><svg class="i"><use href="#i-signal"/></svg></span>
+									<span class="node-title">5G 蜂窝</span>
+									<span class="dot ok" style="margin-left:auto"></span>
+								</div>
+								<div class="node-main">中国联通 · 5G SA</div>
+								<div class="node-sub">n78 · -70 dBm · ↓ 4.3 Mbps</div>
+							</div>
+						</div>
+						<div class="topo-branch">
+							<div class="topo-node" tabindex="0" role="button" data-page="网络 → 接口">
+								<div class="node-top">
+									<span class="node-icon"><svg class="i"><use href="#i-lan"/></svg></span>
+									<span class="node-title">局域网</span>
+									<span class="dot ok" style="margin-left:auto"></span>
+								</div>
+								<div class="node-main">br-lan · 7 台在线</div>
+								<div class="node-sub">最近活跃 8 秒前 · 0 个离线</div>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="topo-summary">
+					<div class="item">
+						<div class="k">客户端</div>
+						<div class="v">7</div>
+						<div class="s">全部在线 · br-lan</div>
+					</div>
+					<div class="item">
+						<div class="k">当前流量</div>
+						<div class="v">↓ 25.4 Mbps</div>
+						<div class="s">↑ 398 Kbps · 经 eth0</div>
+					</div>
+					<div class="item">
+						<div class="k">蜂窝链路</div>
+						<div class="v">5G 蜂窝</div>
+						<div class="s">中国联通 · 5G SA</div>
+					</div>
+					<div class="item">
+						<div class="k">信号</div>
+						<div class="v">-70 dBm <span class="chip ok" style="margin-left:4px">良好</span></div>
+						<div class="s">RSRQ -11 dB · SINR 25 dB</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- ===== 系统 + 网络 ===== -->
+			<div class="grid" data-row>
+				<section class="panel col-4" id="sec-system">
+					<div class="panel-head">
+						<span class="panel-title"><svg class="i"><use href="#i-cpu"/></svg>系统资源</span>
+						<span class="right"><a class="link" href="#" onclick="return toast('演示：打开系统页')">系统<svg class="i"><use href="#i-arrow"/></svg></a></span>
+					</div>
+					<div class="kv"><span class="k">CPU</span><span class="bar"><span style="width:33.3%"></span></span><span class="v">33.3%</span></div>
+					<div class="kv"><span class="k">内存</span><span class="bar"><span style="width:14%"></span></span><span class="v">271 MiB / 1.94 GiB</span></div>
+					<div class="kv"><span class="k">存储 /</span><span class="bar"><span style="width:2.9%"></span></span><span class="v">209 MiB / 7.15 GiB</span></div>
+					<div class="kv"><span class="k">负载</span><span></span><span class="v">0.87 / 0.70 / 0.60</span></div>
+					<div class="kv"><span class="k">温度</span><span><span class="chip ok">正常</span> <span class="muted" style="font-size:9.5px">阈值 75 °C</span></span><span class="v">52.4 °C</span></div>
+					<div class="kv"><span class="k">进程</span><span></span><span class="v">179</span></div>
+					<div class="kv"><span class="k">运行时间</span><span></span><span class="v">3d 22h 44m</span></div>
+				</section>
+
+				<section class="panel col-8" id="sec-network">
+					<div class="panel-head">
+						<span class="panel-title"><svg class="i"><use href="#i-activity"/></svg>网络吞吐</span>
+						<span class="right"><a class="link" href="#" onclick="return toast('演示：打开实时图表')">实时流量<svg class="i"><use href="#i-arrow"/></svg></a></span>
+					</div>
+					<div class="net-rates">
+						<div class="net-rate">
+							<div class="k"><span class="dot ok"></span>下行</div>
+							<div class="v down" id="netDown">25.4 Mbps</div>
+						</div>
+						<div class="net-rate">
+							<div class="k"><span class="dot muted"></span>上行</div>
+							<div class="v" id="netUp">398 Kbps</div>
+						</div>
+						<div class="net-wan">
+							<span class="dot ok"></span><span>eth0 · DHCP</span><span class="mono">10.7.*.*</span>
+						</div>
+					</div>
+					<div class="chart-wrap" id="chart"></div>
+					<div class="chart-foot">
+						<span class="legend"><span class="sw"></span>下行</span>
+						<span class="legend"><span class="sw tx"></span>上行</span>
+						<span>最近 2 分钟 · 每 2 秒采样</span>
+						<span class="right" id="chartPeak">峰值 36.8 Mbps</span>
+					</div>
+				</section>
+			</div>
+
+			<!-- ===== 蜂窝 ===== -->
+			<section class="panel" id="sec-cellular" style="margin-bottom:12px">
+				<div class="panel-head">
+					<span class="panel-title"><svg class="i"><use href="#i-signal"/></svg>蜂窝</span>
+					<span class="cell-head-badge"><span class="dot ok" style="width:5px;height:5px;box-shadow:none"></span>已注册</span>
+					<span class="muted" style="font-size:10px">Quectel RM520N-EU · 5G SA</span>
+					<span class="right"><a class="link" href="#" onclick="return toast('演示：打开 QModem')">QModem<svg class="i"><use href="#i-arrow"/></svg></a></span>
+				</div>
+				<div class="cell-kpis">
+					<div class="cell-kpi">
+						<div class="k">信号 · RSRP</div>
+						<div class="v">-70 <span class="u">dBm</span></div>
+						<div class="s">良好 · RSRQ -11 · SINR 25</div>
+						<div id="signalSpark"></div>
+					</div>
+					<div class="cell-kpi">
+						<div class="k">下行</div>
+						<div class="v">4.3 <span class="u">Mbps</span></div>
+						<div class="s">蜂窝拨号速率</div>
+					</div>
+					<div class="cell-kpi">
+						<div class="k">上行</div>
+						<div class="v">111 <span class="u">Kbps</span></div>
+						<div class="s">蜂窝拨号速率</div>
+					</div>
+					<div class="cell-kpi">
+						<div class="k">本月用量</div>
+						<div class="v">82.83 <span class="u">GB</span></div>
+						<div class="s">重置：每月 1 日</div>
+					</div>
+					<div class="cell-kpi">
+						<div class="k">服务小区</div>
+						<div class="v">n78 <span class="u">PCI 161</span></div>
+						<div class="s">100 MHz · ARFCN 627264</div>
+					</div>
+				</div>
+				<button class="cell-toggle" id="cellToggle" type="button" aria-expanded="false" aria-controls="cellAdvanced">
+					展开高级参数（射频 / 小区 / 连接 / 硬件）
+					<svg class="i"><use href="#i-chevron"/></svg>
+				</button>
+				<div class="cell-advanced" id="cellAdvanced" hidden>
+					<div class="cell-col">
+						<h5>射频</h5>
+						<div class="cell-row"><span class="k">Band</span><span class="v">n78</span></div>
+						<div class="cell-row"><span class="k">ARFCN</span><span class="v">627264</span></div>
+						<div class="cell-row"><span class="k">PCI</span><span class="v">161</span></div>
+						<div class="cell-row"><span class="k">带宽</span><span class="v">100 MHz</span></div>
+						<div class="cell-row"><span class="k">SCS</span><span class="v">30 kHz</span></div>
+						<div class="cell-row"><span class="k">双工</span><span class="v">TDD</span></div>
+					</div>
+					<div class="cell-col">
+						<h5>小区与 SIM</h5>
+						<div class="cell-row"><span class="k">MCC / MNC</span><span class="v">460 / 01</span></div>
+						<div class="cell-row"><span class="k">TAC</span><span class="v">785300</span></div>
+						<div class="cell-row"><span class="k">Cell ID</span><span class="v">785688002</span></div>
+						<div class="cell-row"><span class="k">SIM 状态</span><span class="v">ready</span></div>
+						<div class="cell-row"><span class="k">槽位</span><span class="v">1</span></div>
+						<div class="cell-row"><span class="k">可切换</span><span class="v">是</span></div>
+					</div>
+					<div class="cell-col">
+						<h5>连接</h5>
+						<div class="cell-row"><span class="k">IPv4</span><span class="v">10.7.*.*</span></div>
+						<div class="cell-row"><span class="k">CQI</span><span class="v">6 / 6</span></div>
+						<div class="cell-row"><span class="k">AMBR</span><span class="v">200 / 500 Mbps</span></div>
+						<div class="cell-row"><span class="k">USB 模式</span><span class="v">QMI</span></div>
+						<div class="cell-row"><span class="k">USB 链路</span><span class="v">3.20 · 5000 Mbps</span></div>
+						<div class="cell-row"><span class="k">偏好</span><span class="v">5G</span></div>
+					</div>
+					<div class="cell-col">
+						<h5>硬件</h5>
+						<div class="cell-row"><span class="k">厂商</span><span class="v">Quectel</span></div>
+						<div class="cell-row"><span class="k">型号</span><span class="v">RM520N-EU</span></div>
+						<div class="cell-row"><span class="k">固件</span><span class="v">RM520NEUDAR03A09M4G</span></div>
+						<div class="cell-row"><span class="k">AT 端口</span><span class="v">/dev/ttyUSB2</span></div>
+						<div class="cell-row"><span class="k">电压</span><span class="v">4049 mV</span></div>
+						<div class="cell-row"><span class="k">温度</span><span class="v">42.0 °C</span></div>
+					</div>
+					<div class="cell-note">IMEI / IMSI / ICCID 不在概览快照中显示；敏感值仅在 QModem 页面按需读取。</div>
+				</div>
+			</section>
+
+			<!-- ===== 服务 + Docker ===== -->
+			<div class="grid" data-row>
+				<section class="panel col-7" id="sec-services">
+					<div class="panel-head">
+						<span class="panel-title"><svg class="i"><use href="#i-server"/></svg>服务与核心</span>
+						<span class="right"><a class="link" href="#" onclick="return toast('演示：打开服务列表')">全部服务<svg class="i"><use href="#i-arrow"/></svg></a></span>
+					</div>
+					<div class="svc-grid">
+						<div class="svc">
+							<span class="dot muted"></span>
+							<div style="min-width:0">
+								<div class="name">OpenClash</div>
+								<div class="detail">未启用</div>
+								<a class="link" href="#" onclick="return toast('演示：打开 OpenClash 配置')">配置<svg class="i"><use href="#i-arrow"/></svg></a>
+							</div>
+						</div>
+						<div class="svc">
+							<span class="dot ok"></span>
+							<div style="min-width:0">
+								<div class="name">Bandix</div>
+								<div class="detail">0.12.11 · 运行中</div>
+								<a class="link" href="#" onclick="return toast('演示：打开 Bandix')">详情<svg class="i"><use href="#i-arrow"/></svg></a>
+							</div>
+						</div>
+						<div class="svc">
+							<span class="dot ok"></span>
+							<div style="min-width:0">
+								<div class="name">QModem</div>
+								<div class="detail">运行中 · 2 个模组能力正常</div>
+								<a class="link" href="#" onclick="return toast('演示：打开 QModem')">详情<svg class="i"><use href="#i-arrow"/></svg></a>
+							</div>
+						</div>
+						<div class="svc">
+							<span class="dot ok"></span>
+							<div style="min-width:0">
+								<div class="name">quartz-daemon</div>
+								<div class="detail">采集 2s · 上次 8ms</div>
+								<a class="link" href="#" onclick="return toast('演示：打开守护进程状态')">状态<svg class="i"><use href="#i-arrow"/></svg></a>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<section class="panel col-5" id="sec-docker">
+					<div class="panel-head">
+						<span class="panel-title"><svg class="i"><use href="#i-docker"/></svg>Docker</span>
+						<span class="badge ok"><span class="dot ok" style="width:5px;height:5px;box-shadow:none"></span>运行中</span>
+						<span class="right"><a class="link" href="#" onclick="return toast('演示：打开容器列表')">容器<svg class="i"><use href="#i-arrow"/></svg></a></span>
+					</div>
+					<div class="docker-line">
+						<span class="docker-num">0</span>
+						<span class="docker-unit">个容器</span>
+						<span class="muted" style="font-size:10px;margin-left:2px">0 镜像 · 3 网络 · 0 卷</span>
+					</div>
+					<div class="docker-meta">引擎 29.6.1 · overlayfs</div>
+					<div class="docker-sub">/opt/docker · 4 CPU · 1.94 GiB</div>
+					<div class="docker-empty">没有运行中的容器。有容器时这里显示名称、镜像与状态，不再占整行。</div>
+				</section>
+			</div>
+
+			<!-- ===== 设备与流量 ===== -->
+			<section class="panel" id="sec-devices">
+				<div class="panel-head">
+					<span class="panel-title"><svg class="i"><use href="#i-lan"/></svg>设备与流量</span>
+					<span class="chip ok">7 台在线</span>
+					<span class="right">
+						<label class="table-search">
+							<svg class="i"><use href="#i-search"/></svg>
+							<input id="deviceSearch" type="search" placeholder="设备 / IP / MAC" aria-label="搜索设备">
+						</label>
+						<a class="link" href="#" onclick="return toast('演示：打开 Bandix 设备页')">Bandix<svg class="i"><use href="#i-arrow"/></svg></a>
+					</span>
+				</div>
+				<div class="table-wrap">
+					<table class="devices">
+						<thead>
+							<tr>
+								<th class="name-cell">设备</th>
+								<th>IP 地址</th>
+								<th>接口</th>
+								<th class="num-cell" style="text-align:right">下行</th>
+								<th class="num-cell" style="text-align:right">上行</th>
+								<th class="num-cell" style="text-align:right">累计</th>
+								<th>策略</th>
+								<th>最近活跃</th>
+							</tr>
+						</thead>
+						<tbody id="deviceBody">
+							<tr data-search="quartzboat 192.168.1.221 18:c0:4d:af:32:23 br-lan">
+								<td class="name-cell"><div class="host">quartzboat</div><div class="mac">18:c0:4d:af:32:23</div></td>
+								<td class="ip">192.168.1.221</td>
+								<td class="iface">br-lan</td>
+								<td class="num">51 Kbps</td>
+								<td class="num">20 Kbps</td>
+								<td class="num"><div class="usage">13.70 GB<span class="bar"><span style="width:100%"></span></span></div></td>
+								<td><span class="chip muted">默认</span></td>
+								<td class="ago">12 秒前</td>
+							</tr>
+							<tr data-search="azuma 192.168.1.219 bc:03:58:bd:00:69 br-lan">
+								<td class="name-cell"><div class="host">Azuma</div><div class="mac">bc:03:58:bd:00:69</div></td>
+								<td class="ip">192.168.1.219</td>
+								<td class="iface">br-lan</td>
+								<td class="num">8.4 Kbps</td>
+								<td class="num">3.3 Kbps</td>
+								<td class="num"><div class="usage">7.54 GB<span class="bar"><span style="width:55%"></span></span></div></td>
+								<td><span class="chip muted">默认</span></td>
+								<td class="ago">1 分钟前</td>
+							</tr>
+							<tr data-search="xiaomi-13 192.168.1.142 0e:fc:b0:05:16:67 br-lan">
+								<td class="name-cell"><div class="host">Xiaomi-13</div><div class="mac">0e:fc:b0:05:16:67</div></td>
+								<td class="ip">192.168.1.142</td>
+								<td class="iface">br-lan</td>
+								<td class="num">347 Kbps</td>
+								<td class="num">170 Kbps</td>
+								<td class="num"><div class="usage">5.50 GB<span class="bar"><span style="width:40%"></span></span></div></td>
+								<td><span class="chip ok">白名单</span></td>
+								<td class="ago">8 秒前</td>
+							</tr>
+							<tr data-search="redmi-k80 10.139.80.38 42:3e:74:ad:36:82 br-lan">
+								<td class="name-cell"><div class="host">REDMI-K80</div><div class="mac">42:3e:74:ad:36:82</div></td>
+								<td class="ip">10.139.80.38</td>
+								<td class="iface">br-lan</td>
+								<td class="num">53 Kbps</td>
+								<td class="num">9.8 Kbps</td>
+								<td class="num"><div class="usage">4.58 GB<span class="bar"><span style="width:33%"></span></span></div></td>
+								<td><span class="chip warn">限速 3</span></td>
+								<td class="ago">35 秒前</td>
+							</tr>
+							<tr data-search="未知设备 192.168.1.147 c2:0e:d9:ce:82:96 br-lan">
+								<td class="name-cell"><div class="host">未知设备</div><div class="mac">c2:0e:d9:ce:82:96</div></td>
+								<td class="ip">192.168.1.147</td>
+								<td class="iface">br-lan</td>
+								<td class="num">0 Kbps</td>
+								<td class="num">0 Kbps</td>
+								<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+								<td><span class="chip muted">默认</span></td>
+								<td class="ago">2 分钟前</td>
+							</tr>
+							<tr data-search="未知设备 192.168.1.166 62:fe:60:c6:92:10 br-lan">
+								<td class="name-cell"><div class="host">未知设备</div><div class="mac">62:fe:60:c6:92:10</div></td>
+								<td class="ip">192.168.1.166</td>
+								<td class="iface">br-lan</td>
+								<td class="num">0 Kbps</td>
+								<td class="num">0 Kbps</td>
+								<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+								<td><span class="chip muted">默认</span></td>
+								<td class="ago">4 分钟前</td>
+							</tr>
+							<tr data-search="未知设备 192.168.1.243 d2:ca:f0:fc:97:72 br-lan">
+								<td class="name-cell"><div class="host">未知设备</div><div class="mac">d2:ca:f0:fc:97:72</div></td>
+								<td class="ip">192.168.1.243</td>
+								<td class="iface">br-lan</td>
+								<td class="num">0 Kbps</td>
+								<td class="num">0 Kbps</td>
+								<td class="num"><div class="usage">0 B<span class="bar"><span style="width:0"></span></span></div></td>
+								<td><span class="chip muted">默认</span></td>
+								<td class="ago">9 分钟前</td>
+							</tr>
+							<tr class="empty-row" id="noMatch" hidden><td colspan="8">没有匹配的设备</td></tr>
+						</tbody>
+					</table>
+				</div>
+				<div class="table-foot">
+					<span class="count" id="deviceCount">显示 7 / 7 台</span>
+					<span>累计流量自上次重置 · 速率来自 Bandix 设备表 · 未知主机名来自 DHCP 租约</span>
+				</div>
+			</section>
+
+			<footer class="page-footer">
+				<span>QuartzWrt v0.2.0 · LuCI 25.12 · ImmortalWrt 25.12</span>
+				<span class="right">设计预览 · mock 数据（H5000M 实机快照）</span>
+			</footer>
+		</main>
+	</div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+	'use strict';
+
+	/* ---------- 初始主题：默认浅色，?theme=dark 可强制 ---------- */
+	var q = new URLSearchParams(location.search);
+	document.documentElement.dataset.theme = q.get('theme') === 'dark' ? 'dark' : 'light';
+
+	/* ---------- 格式化 ---------- */
+	function fmtRate(bps) {
+		var bits = (bps || 0) * 8;
+		if (bits < 1e6) return (bits / 1e3).toFixed(bits < 1e4 ? 1 : 0) + ' Kbps';
+		var mbps = bits / 1e6;
+		return (mbps >= 100 ? mbps.toFixed(0) : mbps.toFixed(1)) + ' Mbps';
+	}
+	function splitRate(bps) {
+		var s = fmtRate(bps);
+		var i = s.lastIndexOf(' ');
+		return { n: s.slice(0, i), u: s.slice(i + 1) };
+	}
+	function fmtAgo(sec) {
+		if (sec < 5) return '刚刚';
+		if (sec < 60) return sec + ' 秒前';
+		if (sec < 3600) return Math.round(sec / 60) + ' 分钟前';
+		return Math.round(sec / 3600) + ' 小时前';
+	}
+
+	/* ---------- 状态 ---------- */
+	var state = {
+		lastUpdate: 2,
+		rxBps: 3175000,
+		txBps: 49750,
+		rx: [],
+		tx: [],
+		signal: []
+	};
+
+	function seed() {
+		for (var i = 0; i < 60; i++) {
+			var wave = Math.sin(i / 7) * 0.18 + Math.sin(i / 3.1) * 0.07;
+			var burst = (i > 36 && i < 47) ? 0.32 : 0;
+			var rx = state.rxBps * (0.82 + wave + burst + (Math.random() - 0.5) * 0.05);
+			var tx = state.txBps * (0.84 + Math.sin(i / 5 + 1) * 0.22 + (Math.random() - 0.5) * 0.08);
+			state.rx.push(Math.max(0, rx));
+			state.tx.push(Math.max(0, tx));
+		}
+		for (var j = 0; j < 22; j++)
+			state.signal.push(-70 + Math.sin(j / 3.2) * 1.8 + (Math.random() - 0.5) * 1.1);
+	}
+
+	/* ---------- 网络图 ---------- */
+	function renderChart() {
+		var el = document.getElementById('chart');
+		if (!el || el.clientWidth < 80) return;
+		var w = Math.floor(el.clientWidth);
+		var h = 166;
+		var pad = { l: 47, r: 12, t: 12, b: 21 };
+		var pw = w - pad.l - pad.r;
+		var ph = h - pad.t - pad.b;
+		var n = state.rx.length;
+		var max = Math.max.apply(null, state.rx.concat(state.tx)) * 1.15;
+		if (!isFinite(max) || max <= 0) max = 1;
+		var x = function (i) { return pad.l + (i / (n - 1)) * pw; };
+		var y = function (v) { return pad.t + ph - (v / max) * ph; };
+		function path(arr) {
+			var d = '';
+			for (var i = 0; i < arr.length; i++)
+				d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(arr[i]).toFixed(1);
+			return d;
+		}
+		var rxPath = path(state.rx);
+		var txPath = path(state.tx);
+		var area = rxPath + ' L ' + x(n - 1).toFixed(1) + ' ' + (pad.t + ph) +
+			' L ' + x(0).toFixed(1) + ' ' + (pad.t + ph) + ' Z';
+		var grid = '';
+		for (var g = 0; g <= 2; g++) {
+			var yy = pad.t + ph - (g / 2) * ph;
+			grid += '<line class="grid-line" x1="' + pad.l + '" y1="' + yy.toFixed(1) +
+				'" x2="' + (w - pad.r) + '" y2="' + yy.toFixed(1) + '"/>' +
+				'<text class="axis-text" x="' + (pad.l - 6) + '" y="' + (yy + 3).toFixed(1) +
+				'" text-anchor="end">' + fmtRate(max * (g / 2)) + '</text>';
+		}
+		var xlabels = [
+			{ x: pad.l, t: '2 分钟前', a: 'start' },
+			{ x: pad.l + pw / 2, t: '1 分钟前', a: 'middle' },
+			{ x: w - pad.r, t: '现在', a: 'end' }
+		].map(function (l) {
+			return '<text class="axis-text" x="' + l.x.toFixed(1) + '" y="' + (h - 5) +
+				'" text-anchor="' + l.a + '">' + l.t + '</text>';
+		}).join('');
+		var lx = x(n - 1).toFixed(1), ly = y(state.rx[n - 1]).toFixed(1);
+		el.innerHTML =
+			'<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h +
+			'" role="img" aria-label="最近两分钟网络吞吐曲线">' +
+			grid + xlabels +
+			'<path class="area-rx" d="' + area + '"/>' +
+			'<path class="line-tx" d="' + txPath + '"/>' +
+			'<path class="line-rx" d="' + rxPath + '"/>' +
+			'<circle class="last-halo" cx="' + lx + '" cy="' + ly + '" r="7"/>' +
+			'<circle class="last-dot" cx="' + lx + '" cy="' + ly + '" r="3"/>' +
+			'</svg>';
+		var peak = Math.max.apply(null, state.rx);
+		var peakEl = document.getElementById('chartPeak');
+		if (peakEl) peakEl.textContent = '峰值 ' + fmtRate(peak);
+	}
+
+	/* ---------- 信号 sparkline ---------- */
+	function renderSignal() {
+		var el = document.getElementById('signalSpark');
+		if (!el) return;
+		var w = 124, h = 24, pad = 3;
+		var vals = state.signal;
+		var min = Math.min.apply(null, vals) - 2;
+		var max = Math.max.apply(null, vals) + 2;
+		var span = Math.max(1, max - min);
+		var x = function (i) { return (i / (vals.length - 1)) * (w - 2) + 1; };
+		var y = function (v) { return pad + (1 - (v - min) / span) * (h - pad * 2); };
+		var d = '';
+		for (var i = 0; i < vals.length; i++)
+			d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(vals[i]).toFixed(1);
+		var area = d + ' L ' + x(vals.length - 1).toFixed(1) + ' ' + h +
+			' L ' + x(0).toFixed(1) + ' ' + h + ' Z';
+		el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h +
+			'" aria-hidden="true"><path class="spark-area" d="' + area + '"/>' +
+			'<path class="spark-line" d="' + d + '"/>' +
+			'<circle class="spark-dot" cx="' + x(vals.length - 1).toFixed(1) + '" cy="' +
+			y(vals[vals.length - 1]).toFixed(1) + '" r="2"/></svg>';
+	}
+
+	/* ---------- 刷新 ---------- */
+	function updateLive() {
+		var el = document.getElementById('liveText');
+		if (el) el.textContent = '实时 · ' + fmtAgo(state.lastUpdate);
+	}
+	function refreshData() {
+		var rx = state.rxBps * (0.88 + Math.random() * 0.24);
+		var tx = state.txBps * (0.88 + Math.random() * 0.24);
+		state.rx.shift(); state.rx.push(rx);
+		state.tx.shift(); state.tx.push(tx);
+		state.signal.shift();
+		state.signal.push(-70 + (Math.random() - 0.5) * 2.2);
+		state.lastUpdate = 0;
+		var a = splitRate(rx), b = fmtRate(tx);
+		document.getElementById('kpiWanNum').textContent = a.n;
+		document.getElementById('kpiWanUnit').textContent = a.u;
+		document.getElementById('kpiWanSub').textContent = '↑ ' + b + ' · eth0 · DHCP';
+		document.getElementById('netDown').textContent = fmtRate(rx);
+		document.getElementById('netUp').textContent = b;
+		updateLive();
+		renderChart();
+		renderSignal();
+	}
+	document.getElementById('refreshBtn').addEventListener('click', function () {
+		var btn = this;
+		btn.classList.add('spinning');
+		setTimeout(function () { btn.classList.remove('spinning'); }, 640);
+		refreshData();
+		toast('已刷新 · 下一次采集 2s');
+	});
+	setInterval(function () { state.lastUpdate++; updateLive(); }, 1000);
+
+	/* ---------- 主题 ---------- */
+	document.getElementById('themeBtn').addEventListener('click', function () {
+		var root = document.documentElement;
+		root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+		renderChart();
+	});
+
+	/* ---------- 全局搜索 ---------- */
+	var pageSearch = document.getElementById('pageSearch');
+	pageSearch.addEventListener('keydown', function (e) {
+		if (e.key === 'Enter') toast('演示：全局页面搜索（生产环境接入 ui.menu 索引）');
+	});
+	document.addEventListener('keydown', function (e) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			pageSearch.focus();
+			pageSearch.select();
+		}
+	});
+
+	/* ---------- 设备搜索 ---------- */
+	var deviceSearch = document.getElementById('deviceSearch');
+	var deviceBody = document.getElementById('deviceBody');
+	var noMatch = document.getElementById('noMatch');
+	var deviceCount = document.getElementById('deviceCount');
+	deviceSearch.addEventListener('input', function () {
+		var qq = this.value.trim().toLowerCase();
+		var rows = deviceBody.querySelectorAll('tr[data-search]');
+		var shown = 0;
+		rows.forEach(function (r) {
+			var ok = !qq || r.getAttribute('data-search').indexOf(qq) !== -1;
+			r.hidden = !ok;
+			if (ok) shown++;
+		});
+		noMatch.hidden = shown !== 0;
+		deviceCount.textContent = '显示 ' + shown + ' / ' + rows.length + ' 台';
+	});
+
+	/* ---------- 蜂窝高级参数 ---------- */
+	var cellToggle = document.getElementById('cellToggle');
+	var cellAdvanced = document.getElementById('cellAdvanced');
+	cellToggle.addEventListener('click', function () {
+		var open = this.getAttribute('aria-expanded') === 'true';
+		this.setAttribute('aria-expanded', String(!open));
+		cellAdvanced.hidden = open;
+		this.firstChild.nodeValue = open ? '展开高级参数（射频 / 小区 / 连接 / 硬件）' : '收起高级参数';
+	});
+
+	/* ---------- 布局 ---------- */
+	var layoutBtn = document.getElementById('layoutBtn');
+	var layoutPop = document.getElementById('layoutPop');
+	var boxes = layoutPop.querySelectorAll('input[data-target]');
+
+	function applyLayout() {
+		var rows = document.querySelectorAll('.grid[data-row]');
+		rows.forEach(function (row) {
+			var panels = row.querySelectorAll(':scope > .panel');
+			var visible = 0;
+			panels.forEach(function (p) { if (!p.hidden) visible++; });
+			panels.forEach(function (p) {
+				p.classList.toggle('single', visible === 1 && !p.hidden);
+			});
+			row.hidden = visible === 0;
+		});
+		renderChart();
+		renderSignal();
+	}
+	boxes.forEach(function (b) {
+		b.addEventListener('change', function () {
+			var target = document.getElementById(this.getAttribute('data-target'));
+			if (target) target.hidden = !this.checked;
+			applyLayout();
+		});
+	});
+	layoutBtn.addEventListener('click', function (e) {
+		e.stopPropagation();
+		var open = !layoutPop.hidden;
+		layoutPop.hidden = open;
+		layoutBtn.setAttribute('aria-expanded', String(!open));
+	});
+	layoutPop.addEventListener('click', function (e) { e.stopPropagation(); });
+	document.addEventListener('click', function () {
+		if (!layoutPop.hidden) {
+			layoutPop.hidden = true;
+			layoutBtn.setAttribute('aria-expanded', 'false');
+		}
+	});
+	document.getElementById('layoutReset').addEventListener('click', function () {
+		boxes.forEach(function (b) {
+			b.checked = true;
+			var target = document.getElementById(b.getAttribute('data-target'));
+			if (target) target.hidden = false;
+		});
+		applyLayout();
+	});
+
+	/* ---------- 侧边栏分组 / 移动端 ---------- */
+	document.querySelectorAll('.nav-title').forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			var g = this.closest('.nav-group');
+			g.classList.toggle('collapsed');
+			this.setAttribute('aria-expanded', String(!g.classList.contains('collapsed')));
+		});
+	});
+	document.getElementById('menuBtn').addEventListener('click', function () {
+		document.body.classList.add('sidebar-open');
+	});
+	document.getElementById('sidebarVeil').addEventListener('click', function () {
+		document.body.classList.remove('sidebar-open');
+	});
+	document.querySelectorAll('.sidebar .nav-item').forEach(function (a) {
+		a.addEventListener('click', function () { document.body.classList.remove('sidebar-open'); });
+	});
+
+	/* ---------- 拓扑节点 / toast ---------- */
+	var toastEl = document.getElementById('toast');
+	var toastTimer = null;
+	function toast(msg) {
+		toastEl.textContent = msg;
+		toastEl.classList.add('show');
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1900);
+		return false;
+	}
+	window.toast = toast;
+	document.querySelectorAll('.topo-node').forEach(function (node) {
+		function open() { toast('演示：打开「' + node.getAttribute('data-page') + '」'); }
+		node.addEventListener('click', open);
+		node.addEventListener('keydown', function (e) {
+			if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+		});
+	});
+
+	/* ---------- resize ---------- */
+	var rt = null;
+	window.addEventListener('resize', function () {
+		clearTimeout(rt);
+		rt = setTimeout(function () { renderChart(); renderSignal(); }, 120);
+	});
+
+	/* ---------- boot ---------- */
+	seed();
+	updateLive();
+	renderChart();
+	renderSignal();
+	applyLayout();
+})();
+</script>
+</body>
+</html>

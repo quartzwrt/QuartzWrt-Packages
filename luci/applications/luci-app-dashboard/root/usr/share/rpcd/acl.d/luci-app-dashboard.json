@@ -18,7 +18,8 @@
 		},
 		"write": {
 			"file": {
-				"/var/run/quartz/client.active": [ "write" ]
+				"/var/run/quartz/client.active": [ "write" ],
+				"/tmp/run/quartz/client.active": [ "write" ]
 			},
 			"ubus": {
 				"file": [ "write" ]

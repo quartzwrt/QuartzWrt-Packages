@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { Dot, IpValue, Sparkline } from '../primitives.js';
 import { fmtRate, fmtUptime } from '../../lib/format.js';
 import { operatorName } from '@shared/operators.js';
+import { bandixActiveCount } from '../../lib/layout.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
@@ -35,11 +36,7 @@ const lanIf = computed(() => {
 	const items = (clients.value && Array.isArray(clients.value.items)) ? clients.value.items : [];
 	return (items[0] && items[0].iface) || 'br-lan';
 });
-const lanActive = computed(() => {
-	const b = props.payload.bandix;
-	if (b && b.available === true) return b.online || 0;
-	return null;
-});
+const lanActive = computed(() => bandixActiveCount(props.payload));
 
 function parts(bps) {
 	const s = fmtRate(bps || 0);
@@ -138,7 +135,7 @@ const peak = computed(() => {
 	</div>
 	<div class="qzd-chart-x" aria-hidden="true"><span>{{ t('2 min ago') }}</span><span>{{ t('1 min ago') }}</span><span>{{ t('now') }}</span></div>
 	<div class="qzd-chart-foot">
-		<span>{{ t('Last 2 minutes · every 2 seconds · daemon ring buffer') }}</span>
+		<span>{{ t('Last 2 minutes · every 1 second · daemon ring buffer') }}</span>
 		<span v-if="wan && wan.ipv6">WAN <span class="qz-mono">{{ wan.ifname }}</span> · IPv6
 			<IpValue :value="wan.ipv6" :show-label="t('Click to reveal')" :hide-label="t('Click to hide')" /></span>
 	</div>

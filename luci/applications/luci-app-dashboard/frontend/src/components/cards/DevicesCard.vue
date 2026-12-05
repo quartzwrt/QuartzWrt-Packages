@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import { Dot } from '../primitives.js';
 import { fmtRate, fmtBytes, fmtAgo } from '../../lib/format.js';
+import { isSelfDevice, bandixActiveCount } from '../../lib/layout.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
@@ -17,13 +18,26 @@ const b = computed(() => {
 const c = computed(() => props.payload.clients || null);
 const top = computed(() => (b.value && Array.isArray(b.value.top) ? b.value.top : []));
 const items = computed(() => (c.value && Array.isArray(c.value.items) ? c.value.items : []));
-const hasTraffic = computed(() => !!(b.value && top.value.length));
+/* 表格与计数都按「客户端设备」口径：去掉 bandix 设备表里的路由器自身行 */
+const rows = computed(() => top.value.filter((it) => !isSelfDevice(it, props.payload)));
+const hasTraffic = computed(() => rows.value.length > 0);
+const activeCount = computed(() => bandixActiveCount(props.payload));
+
+/* clients（DHCP/ARP 侧）主机名按 MAC 建索引：bandix 的 host 可能为空或带 DNS 域名
+ * （"Xiaomi-13.lan"），这里统一优先用 clients 的干净名字，再退 bandix、IP、MAC。 */
+const clientHosts = computed(() => {
+	const out = {};
+	items.value.forEach((it) => {
+		if (it.mac) out[String(it.mac).toLowerCase()] = it.host || '';
+	});
+	return out;
+});
 
 const recent = computed(() => items.value.slice(0, 3).map((it) => ({
 	name: it.host || it.ip || it.mac,
 	ago: fmtAgo(Math.max(0, (props.payload.ts || 0) - it.last_seen), t)
 })));
-const totalPct = computed(() => top.value.slice(0, 3).reduce((a, it) => a + (Number(it.pct) || 0), 0));
+const totalPct = computed(() => rows.value.reduce((a, it) => a + (Number(it.pct) || 0), 0));
 
 const policy = (it) => {
 	if (it.wl) return { text: t('Whitelisted'), tone: 'ok' };
@@ -31,7 +45,11 @@ const policy = (it) => {
 	if (it.q) return { text: t('Quota'), tone: '' };
 	return { text: t('Default'), tone: '' };
 };
-const name = (it) => it.host || it.ip || it.mac;
+const name = (it) => {
+	const clean = (s) => String(s || '').replace(/\.lan$/i, '');
+	const byMac = clientHosts.value[String(it.mac || '').toLowerCase()];
+	return clean(byMac || it.host) || it.ip || it.mac;
+};
 const agoOf = (it) => fmtAgo(Math.max(0, (props.payload.ts || 0) - it.last_seen), t);
 
 const routesHref = computed(() => {
@@ -45,7 +63,7 @@ const routesHref = computed(() => {
 		<span class="qzd-chip" :class="items.length ? 'qzd-chip-ok' : ''">
 			<Dot :state="items.length ? 'ok' : ''" />{{ deviceLabel(c ? c.total : 0) }}
 		</span>
-		<span v-if="b && b.online != null" class="qzd-card-note">{{ b.online }} {{ t('active') }}</span>
+		<span v-if="activeCount != null" class="qzd-card-note">{{ activeCount }} {{ t('active') }}</span>
 		<span v-if="!b" class="qzd-card-note">{{ t('Bandix not enabled') }}</span>
 	</div>
 
@@ -81,7 +99,7 @@ const routesHref = computed(() => {
 				</tr>
 			</thead>
 			<tbody>
-				<tr v-for="it in top" :key="it.mac">
+				<tr v-for="it in rows" :key="it.mac">
 					<td class="qzd-dev"><b>{{ name(it) }}</b><span>{{ it.mac }}</span></td>
 					<td class="qzd-num">{{ fmtRate(it.rx_r || 0) }}</td>
 					<td class="qzd-num">{{ fmtRate(it.tx_r || 0) }}</td>
@@ -93,7 +111,7 @@ const routesHref = computed(() => {
 		</table>
 
 		<div class="qzd-table-foot">
-			<span>{{ deviceLabel(c ? c.total : 0) }} · {{ t('Top 3 share') }} <span class="qz-mono">{{ totalPct.toFixed(1) }}%</span></span>
+			<span>{{ deviceLabel(c ? c.total : 0) }} · {{ t('Top %d share').replace('%d', rows.length) }} <span class="qz-mono">{{ totalPct.toFixed(1) }}%</span> · {{ t('Bandix slow lane · 10s') }}</span>
 			<a v-if="routesHref" class="qzd-more" :href="routesHref">{{ t('View all') }} &rarr;</a>
 		</div>
 	</template>

@@ -34,8 +34,9 @@ async function refresh() {
 
 onMounted(() => {
 	refresh();
+	/* 2026-12-05 用户指令：数据刷新统一 1 秒（daemon 快车道同拍 1s） */
 	if (host.poll)
-		host.poll(refresh, 5);
+		host.poll(refresh, 1);
 	agoTimer = setInterval(() => { now.value = Math.floor(Date.now() / 1000); }, 1000);
 });
 

@@ -44,3 +44,17 @@ export function bytesParts(n) {
   if (v >= 1024 ** 2) return { value: fmtNum(v / 1024 ** 2, 1), unit: 'MB' };
   return { value: fmtNum(v / 1024, 1), unit: 'KB' };
 }
+
+/* RSRP 五档评级（dashboard 与 quartzmodem 共源，2026-12-05 用户要求两处口径一致）。
+ * grade: 1=优秀 / 2=良好 / 3=一般 / 4=较弱 / 5=差 / 0=无信号；bars: 5..1（0=无）；
+ * key: 主题色调（ok / warn / err）。文本由各 app 映射（dashboard 走 i18n，quartzmodem 中文常量）。 */
+export function rsrpQuality(rsrp) {
+  if (rsrp == null || !Number.isFinite(Number(rsrp)))
+    return { grade: 0, bars: 0, key: 'err' };
+  const v = Number(rsrp);
+  if (v >= -80) return { grade: 1, bars: 5, key: 'ok' };
+  if (v >= -90) return { grade: 2, bars: 4, key: 'ok' };
+  if (v >= -100) return { grade: 3, bars: 3, key: 'warn' };
+  if (v >= -110) return { grade: 4, bars: 2, key: 'warn' };
+  return { grade: 5, bars: 1, key: 'err' };
+}

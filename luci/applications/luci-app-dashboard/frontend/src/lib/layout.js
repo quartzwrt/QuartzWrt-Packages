@@ -25,3 +25,31 @@ export function cardSpan(card, p) {
 		span = 12;
 	return span;
 }
+
+/* 该 bandix.top 行是否为路由器自身（上游设备表把 conn=router 的本机也计入，
+ * 契约 §3.7 的 devices/online 也因此比 clients 多 1）。
+ * daemon 未转发 conn 字段，这里用「LuCI 访问地址 = 设备 IP」或「主机名首段」识别；
+ * 识别不到时按普通客户端展示（不误删）。 */
+export function isSelfDevice(it, p) {
+	if (!it)
+		return false;
+	const ip = it.ip || '';
+	const loc = (typeof window !== 'undefined' && window.location) ? window.location.hostname : '';
+	if (ip && loc && ip === loc)
+		return true;
+	const hn = String((p && p.host && p.host.hostname) || '').toLowerCase();
+	const h = String(it.host || '').toLowerCase();
+	if (!hn || !h)
+		return false;
+	return h === hn || h.split('.')[0] === hn;
+}
+
+/* 客户端口径的 bandix 活跃数：在线总数 − 路由器自身（仅当自身行在 top 里可见时）。 */
+export function bandixActiveCount(p) {
+	const b = p && p.bandix;
+	if (!b || b.available !== true)
+		return null;
+	const n = Number(b.online) || 0;
+	const top = Array.isArray(b.top) ? b.top : [];
+	return top.some((it) => isSelfDevice(it, p)) ? Math.max(0, n - 1) : n;
+}

@@ -23,7 +23,7 @@
 /* 产物入口与构建标识：dev/build.sh 构建后以产物哈希改写 BUILD（配合 L.env.resource_version 破缓存） */
 var BUNDLE = 'quartz-dashboard/app.js';
 var STYLES = 'quartz-dashboard/app.css';
-var BUILD = 'ec927920';
+var BUILD = 'bf7b3a3f';
 
 return view.extend({
 	load() {
@@ -78,7 +78,7 @@ return view.extend({
 						fn();
 				};
 				document.addEventListener('visibilitychange', onVis);
-				poll.add(wrapped, sec || 5);
+				poll.add(wrapped, sec || 1);
 				return function () {
 					document.removeEventListener('visibilitychange', onVis);
 					poll.remove(wrapped);
