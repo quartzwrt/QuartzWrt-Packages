@@ -2,6 +2,7 @@
   "id": "openclash",
   "title": "OpenClash",
   "running": { "type": "procd", "name": "openclash" },
+  "enabled": { "type": "uci", "option": "openclash.config.enable" },
   "extras": {
     "core": {
       "type": "exec",

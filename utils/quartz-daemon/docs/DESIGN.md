@@ -60,7 +60,7 @@
 ## 2. 架构（进程模型与采集节奏）
 
 ```
-                    ┌─ fast 循环（每 interval=2s，纯 /proc + /sys 文件读，<10ms）
+                    ┌─ fast 循环（每 interval=1s〔默认，2026-12-05 起〕，纯 /proc + /sys 文件读，<10ms）
                     │     host / system / net 快字段 + 装配全部节
        采集侧 ──────┤
     （2 个 goroutine）└─ slow 刷新（每 10s，独立超时 2–3s）
@@ -109,7 +109,7 @@
   3. 无默认路由且无 wan 段（VM 实测形态）→ `up=false`、`ifname/proto/ipv4` 空串——**合法态，不记 `errors`**。
 - `up` = 默认路由存在 且 承载接口 operstate **非 down**（实现期修正：pppoe/wireguard 等隧道接口 operstate 常为 "unknown"，按原措辞会误判离线——仅 "down" 视为离线）。
 - `rx_bps`/`tx_bps`：`/sys/class/net/<ifname>/statistics/{rx,tx}_bytes` delta ÷ Δt；Δ 为负（计数器回绕 / 接口重建）→ 重置基点并记 0。
-- `series`：内存环形缓冲，`step = interval`，各数组 ≤60 点，初值 `[0]`（契约示例同款）。
+- `series`：内存环形缓冲，`step = interval`，各数组 ≤120 点（1s × 120 = 2 分钟窗口），初值 `[0]`（契约示例同款）。
 
 ### 3.4 `docker`（可空；慢刷 10s）
 
@@ -187,6 +187,8 @@
 
 **序列**：`signal.series`（RSRP 环形 ≤60 点，10s/点）由 **daemon 侧累积**（每模组一环形，仅慢 goroutine 访问）——三端曲线同源，消费方零本地累积；读取失败即 `drop`（避免断档后新旧点相连）。
 
+**拨号速率快车道覆盖（2026-12-05 加法）**：`dial.rx_bps/tx_bps` 原本来自 `network_info` 的 `+GTSTATIS`（AT，上游缓存 10s），卡片上"拨号 ↓/↑"因此 10s 才动。快周期在装配快照后调用 `cellularDialOverlay()`：**默认路由为 `wwan*` 且仅单模组**时，用 `net.wan` 的接口计数器（同 1s 粒度）覆盖拨号速率、`ipv4` 缺失时回填 WAN IPv4；返回浅拷贝，**不改写慢车道缓存**（Fast/Slow 共用指针）。多模组 / 以太网 WAN 时保持原值（无法把接口可靠映射到具体模组）。信号/服务小区/流量/SIM 等 AT 字段不受影响（仍 10s，避免放大 AT 压力）。
+
 ## 4. 输出、自守与错误语义（契约 §6 生产者义务逐条落地）
 
 | 契约义务 | 实现 |
@@ -210,10 +212,13 @@
 
 ```
 config daemon 'main'
-	option interval '2'        # 采集周期（秒），范围 1–300
+	option interval '1'        # 采集周期（秒），范围 1–300（2026-12-05 默认 2→1）
 	option listen '127.0.0.1'  # 监听地址（回环默认）
 	option port '8899'         # HTTP 端口
+	option idle_timeout '0'    # 无客户端时暂停慢采集的秒数；0=禁用（默认常采，2026-12-05 默认 60→0）
 ```
+
+- **空闲模式（idle_timeout）**：>0 时，App HTTP 请求（`Touch`）或 web Dashboard 的 `/var/run/quartz/client.active` 标记文件在窗口内出现过才跑慢采集，否则暂停。**默认改为 0（常采）**：慢车道 10s 一次的代价很低，而"打开页面先看到旧快照"与空闲日志噪声更扰人；仍保留该机制供省电场景显式开启（web 侧报活依赖 rpcd write ACL 的 `/var/run` + `/tmp/run` 双别名，见坑位 #95）。
 
 - **读取方式**：启动时 exec `uci -q show quartz-daemon`（输出规范化，免自写 uci 解析）；缺失文件 / 缺项 = 内置默认值；非法值 clamp 到范围。
 - **生效方式**：procd `service_triggers` 监听本文件 → reload = 重启进程（重读配置）；`interval` 变更同时重置 ticker 与 `series.step`。
@@ -438,14 +443,15 @@ Flutter App ──HTTPS──▶ WP-5 quartz-app-api（JWT / ACL）
   "id": "passwall",
   "title": "PassWall",
   "running": { "type": "procd", "name": "passwall" },
+  "enabled": { "type": "uci", "option": "openclash.config.enable" },
   "extras": {
     "core": { "type": "exec", "path": "/usr/bin/xray", "args": ["-version"], "regex": "Xray ([0-9.]+)" }
   }
 }
 ```
 
-- **探针类型 v1**：`procd`（`/etc/init.d/<name>` 存在=已装；ubus `service list` 存在运行实例=运行中）、`pidof`、`exec`（绝对路径 + 固定 args + 正则捕获；结果 5min 缓存）。`ubus` / `file` 类型为后续加法（形状不变）；
-- **三态**：未装 → `services` 键缺省（消费方按"不可用/未装"显示）；已装停止 → `{"running": false}`；运行中 → `{"running": true, ...extras}`。可选 `title` 供消费方在未知键场合显示；
+- **探针类型 v1**：`procd`（`/etc/init.d/<name>` 存在=已装；ubus `service list` 存在运行实例=运行中）、`pidof`、`exec`（绝对路径 + 固定 args + 正则捕获；结果 5min 缓存）。`enabled` 探针额外支持 `uci`（`uci -q get <option>`，0/false/off/disabled/no = 停用→`enabled:false`）与 `procd`（`/etc/rc.d/S*<name>` 自启链接=启用）；`ubus` / `file` 类型为后续加法（形状不变）；
+- **三态**：未装 → `services` 键缺省（消费方按"不可用/未装"显示）；已装停止 → `{"running": false}`；运行中 → `{"running": true, ...extras}`。可选 `title` 供消费方在未知键场合显示；带 `enabled` 探针时附 `{"enabled": bool}`——**手动停用（false）不是异常**，消费方不得计入"待处理"（2026-12-05 加法）；
 - **安全**：仅 root 可写目录；**声明式、无 shell、绝对路径**；exec 超时 2s；id 字符集 `^[a-z0-9_-]{1,32}$`；恶意/非法描述文件整条拒绝并记 `errors`；
 - openclash / dockerd 的内置描述符随本包 `files/probes.d/` 投放——**"已知服务集合"从代码变为数据**。
 
@@ -475,3 +481,5 @@ Flutter App ──HTTPS──▶ WP-5 quartz-app-api（JWT / ACL）
 *v1.0.5 2026-10-18 —— **加法：`cellular` 节**（§3.9，W6.12 蜂窝轮）：第二条慢车道（10s，与 qmodem 上游缓存同拍）经 ubus `qmodem` 读方法采集（base/network/cell/band/dial/stats/reset/sim/mode/prefer/lockband 全量尽力）；daemon 侧累积 RSRP 环形序列（≤60 点，三端同源曲线）；`available:false` 三条件 + 子块错误隔离 + 已拔出模组静默；单测 9 例（含字符串布尔 / generic 桩 / 多模组 / 环形 / 错误隔离 / 速度与单位解析）；契约校验器 `dev/contract-check.py` 同步扩展。（同批修 3 个由单测抓出的实现缺陷：rx/tx 速率 `else if` 互斥、坏模组刷错误、`Mbps` 被当 `MB/s` 少乘 8 倍。）PKG_RELEASE 4。*
 *v1.0.3 2026-10-17 —— **P2 加法：`bandix` 节**（契约 §3.7，WP-8 bridge 链路）——慢刷 10s 经 `quartz.bandix` 取数（设备/在线/WAN 速率合计/Top≤8/连接与 DNS 摘要），语义与网页逐字段同源（`online` 判据同 `isDeviceOnline()`、`wan` 同 "WAN Traffic" 卡合计式）；未装/未开 traffic → `available:false`（卡片隐藏），上游不可用 → 整节 null + errors；单测 6 例（解析/判据/排序截断/降级/序列化形状），PKG_RELEASE 2。*
 *v1.0.2 2026-10-12 —— 完成补记：W4.6–W4.7 落地——QEMU 新镜像 VM 集成验收全绿（procd 自启 / 快照 2s·0644 / 契约校验 / HTTP 语义 / kill -9 恢复；Dashboard 真数据联调闭环、未装 Docker 卡正确隐藏），README/TDD 定稿同步；过程修复 rpcd realpath 二次 ACL（WORKPLAN 坑位 #25）、记录 procd respawn crash-loop 语义（#26）。已推送（Packages `917f5d2..93f9075`、Builder feed 锁定 bump `3e77e9c`——常规构建自动携带本包）。*
+*v1.0.6 2026-12-05 —— **快车道 1s + 服务 enabled 探针（用户指令）**：`interval` 默认 2→1s、`MaxSeries` 60→120（保持 2 分钟窗口；dashboard 轮询同步 5s→1s）；`idle_timeout` 默认 60→**0**（常采，消除"打开页面先看到旧快照"与暂停日志，机制保留可显式开启）；描述文件新增可选 `enabled` 探针（`uci` 型 `uci -q get <option>` / `procd` 型 rc.d 自启链接），`services.<id>.enabled=false` 表示用户手动停用——OpenClash 描述符已带 `openclash.config.enable`，Dashboard 不再把"手动停止"计入注意项；校验器/单测同步（enabled 类型与省略语义 2 例）。PKG_RELEASE 16。*
+*v1.0.7 2026-12-05 —— **蜂窝拨号速率 1s（用户指令：不影响模组运行的部分改 1s）**：快车道新增 `cellularDialOverlay()`——默认路由 `wwan*` + 单模组时用接口计数器覆盖 `dial.rx_bps/tx_bps` 并回填 `dial.ipv4`（不发 AT、不改写慢缓存）；AT 字段维持 10s；单测 1 例（覆盖/非 wwan/多模组/未拨号/原值不被改写）。PKG_RELEASE 17。*

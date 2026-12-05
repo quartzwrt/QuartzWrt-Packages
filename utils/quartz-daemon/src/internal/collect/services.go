@@ -19,7 +19,7 @@ import (
 
 var probeIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 
-// probeSpec 单条探针（v1 三型：procd / pidof / exec）。
+// probeSpec 单条探针（运行探针三型：procd / pidof / exec；enabled 额外支持 uci）。
 type probeSpec struct {
 	Type    string   `json:"type"`
 	Name    string   `json:"name"`    // procd：服务名（/etc/init.d/<name>）
@@ -28,6 +28,7 @@ type probeSpec struct {
 	Args    []string `json:"args"`    // exec：固定参数
 	Regex   string   `json:"regex"`   // exec：输出捕获（捕获组 1 优先）
 	Cache   int      `json:"cache"`   // exec：结果缓存秒数（默认 300）
+	Option  string   `json:"option"`  // uci：选项名（如 openclash.config.enable）
 }
 
 // svcDesc 服务探针描述文件。
@@ -35,8 +36,12 @@ type svcDesc struct {
 	ID      string               `json:"id"`
 	Title   string               `json:"title"`
 	Running *probeSpec           `json:"running"`
+	Enabled *probeSpec           `json:"enabled"` // 可选：服务是否"应当运行"（uci 开关 / rc.d 自启）
 	Extras  map[string]probeSpec `json:"extras"`
 }
+
+// uciOptionRe uci 选项名白名单（pkg.section.option 或 pkg.@type[N].option）。
+var uciOptionRe = regexp.MustCompile(`^[A-Za-z0-9_@.\[\]-]{1,128}$`)
 
 // loadDescriptors 扫描描述目录（后者覆盖前者），返回有效描述与告警串。
 func loadDescriptors(dirs []string) (map[string]*svcDesc, []string) {
@@ -76,6 +81,15 @@ func validateDescriptor(d *svcDesc) error {
 	if err := validateProbe(d.Running); err != nil {
 		return err
 	}
+	if d.Enabled != nil {
+		// enabled 只用"是否应当运行"的两种判据：uci 开关 / rc.d 自启链接
+		if d.Enabled.Type != "uci" && d.Enabled.Type != "procd" {
+			return fmt.Errorf("enabled probe must be uci or procd")
+		}
+		if err := validateProbe(d.Enabled); err != nil {
+			return err
+		}
+	}
 	for k := range d.Extras {
 		p := d.Extras[k]
 		if !probeIDRe.MatchString(k) {
@@ -110,6 +124,10 @@ func validateProbe(p *probeSpec) error {
 		if p.Cache < 0 || p.Cache > 86400 {
 			return fmt.Errorf("bad cache")
 		}
+	case "uci":
+		if !uciOptionRe.MatchString(p.Option) {
+			return fmt.Errorf("uci probe needs valid option")
+		}
 	default:
 		return fmt.Errorf("unknown probe type %q", p.Type)
 	}
@@ -129,6 +147,7 @@ type serviceRunner struct {
 	execCache map[string]execResult
 	now       func() time.Time
 	initdDir  string // /etc/init.d（可注入便于测试）
+	rcdDir    string // /etc/rc.d（可注入便于测试；procd 型 enabled 用）
 }
 
 func (r *serviceRunner) initd() string {
@@ -136,6 +155,13 @@ func (r *serviceRunner) initd() string {
 		return r.initdDir
 	}
 	return "/etc/init.d"
+}
+
+func (r *serviceRunner) rcd() string {
+	if r.rcdDir != "" {
+		return r.rcdDir
+	}
+	return "/etc/rc.d"
 }
 
 // runningState 返回 已装/运行 状态。
@@ -201,8 +227,36 @@ func firstLine(s string) string {
 	return s
 }
 
+// enabledState 计算"服务是否应当运行"（nil = 无法判定，省略字段）：
+//   - uci：`uci -q get <option>`；选项缺失/命令失败 → nil；0/false/off/disabled/no → false
+//   - procd：/etc/rc.d/S<prio><name> 自启链接存在 → true
+func (r *serviceRunner) enabledState(p *probeSpec) *bool {
+	if p == nil {
+		return nil
+	}
+	switch p.Type {
+	case "uci":
+		out, err := execTimeout(2*time.Second, "uci", "-q", "get", p.Option)
+		if err != nil {
+			return nil
+		}
+		v := strings.ToLower(strings.TrimSpace(string(out)))
+		if v == "" {
+			return nil
+		}
+		on := !(v == "0" || v == "false" || v == "off" || v == "disabled" || v == "no")
+		return &on
+	case "procd":
+		links, _ := filepath.Glob(filepath.Join(r.rcd(), "S[0-9]*"+p.Name))
+		on := len(links) > 0
+		return &on
+	}
+	return nil
+}
+
 // buildServices 汇总服务节（契约 §3.6 三态语义）：
 // 未装 → 键缺省；已装停止 → {"running": false}；运行中 → {"running": true, ...extras}。
+// 描述文件带 enabled 探针时附加 {"enabled": bool}（手动停用与异常停止的区分依据）。
 func buildServices(descs map[string]*svcDesc, runner *serviceRunner) map[string]any {
 	out := map[string]any{}
 	ids := make([]string, 0, len(descs))
@@ -217,6 +271,9 @@ func buildServices(descs map[string]*svcDesc, runner *serviceRunner) map[string]
 			continue
 		}
 		val := map[string]any{"running": running}
+		if en := runner.enabledState(d.Enabled); en != nil {
+			val["enabled"] = *en
+		}
 		if d.Title != "" {
 			val["title"] = d.Title
 		}

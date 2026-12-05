@@ -961,3 +961,34 @@ func (s *cellularSeriesStore) series(section string) []int64 {
 	}
 	return nil
 }
+
+// cellularDialOverlay 用快车道 WAN 接口速率覆盖蜂窝拨号速率（1s 刷新、不发 AT）。
+//
+// 慢车道的 dial.rx_bps/tx_bps 来自 qmodem network_info（AT+GTSTATIS，上游缓存 10s），
+// 卡片上的"拨号 ↓/↑"因此 10s 才动一次。默认路由为 wwan* 时，接口计数器就是同一份
+// 吞吐（且是 1s 粒度），用它覆盖即可让速率随快车道刷新；信号/服务小区/流量/SIM 等
+// AT 字段仍留在慢车道（10s，避免放大 AT 压力）。
+//
+// 仅单模组时生效：多模组无法把默认路由可靠映射到具体模组，保持原值（不误标）。
+func cellularDialOverlay(cell *snapshot.Cellular, wan snapshot.WAN) *snapshot.Cellular {
+	if cell == nil || !cell.Available || len(cell.Modems) != 1 {
+		return cell
+	}
+	if !strings.HasPrefix(wan.Ifname, "wwan") {
+		return cell
+	}
+	m := cell.Modems[0]
+	if m.Dial == nil || !m.Dial.Running {
+		return cell
+	}
+	cp := *cell
+	cp.Modems = make([]snapshot.CellularModem, 1)
+	cp.Modems[0] = m
+	d := *m.Dial
+	d.RxBps, d.TxBps = wan.RxBps, wan.TxBps
+	if d.IPv4 == "" && wan.IPv4 != "" {
+		d.IPv4 = wan.IPv4
+	}
+	cp.Modems[0].Dial = &d
+	return &cp
+}

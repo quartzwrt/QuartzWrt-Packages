@@ -168,7 +168,8 @@ func (c *Collector) Fast() ([]byte, error) {
 	s.Docker = docker
 	s.Clients = clients
 	s.Bandix = bandix
-	s.Cellular = cellular
+	/* 蜂窝：AT 字段留在慢车道；拨号速率走快车道覆盖（1s，见 cellularDialOverlay） */
+	s.Cellular = cellularDialOverlay(cellular, s.Net.WAN)
 	if hasServices {
 		s.Services = services
 	}

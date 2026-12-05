@@ -12,7 +12,7 @@ import sys
 
 MAX_BYTES = 32 * 1024
 MAX_CLIENTS = 32
-MAX_SERIES = 60
+MAX_SERIES = 120
 MAX_UNHEALTHY = 8
 MAX_BANDIX_TOP = 8
 MAX_CELLULAR_MODEMS = 4
@@ -181,6 +181,8 @@ def main() -> int:
                     continue
                 if not isinstance(v, dict) or not isinstance(v.get("running"), bool):
                     err(f"services.{k}: missing bool running")
+                elif "enabled" in v and not isinstance(v.get("enabled"), bool):
+                    err(f"services.{k}.enabled: not bool")
 
     # bandix（契约 §3.7 加法；可空）
     bx = s.get("bandix")

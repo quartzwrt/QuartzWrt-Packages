@@ -14,14 +14,15 @@ import (
 )
 
 const (
-	// DefaultInterval 采集周期（秒），契约 §1 默认 2s。
-	DefaultInterval = 2
+	// DefaultInterval 采集周期（秒），契约 §1 默认 1s（2026-12-05 用户指令统一 1 秒刷新）。
+	DefaultInterval = 1
 	// DefaultListen HTTP 监听地址（回环）。
 	DefaultListen = "127.0.0.1"
 	// DefaultPort HTTP 端口（VM 实测空闲，DESIGN §9-D4）。
 	DefaultPort = 8899
 	// DefaultIdleTimeout 空闲超时（秒）：无 web/App 客户端时暂停慢采集；0 表示禁用。
-	DefaultIdleTimeout = 60
+	// 默认 0（常采）：避免"打开页面先看到旧快照"与空闲日志噪声；需要省电可在 uci 打开。
+	DefaultIdleTimeout = 0
 
 	IntervalMin = 1
 	IntervalMax = 300

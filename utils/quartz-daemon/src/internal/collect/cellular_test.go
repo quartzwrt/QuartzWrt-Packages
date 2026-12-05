@@ -639,3 +639,40 @@ func TestEnrichUSBSpeedsValueSlice(t *testing.T) {
 		t.Fatalf("unexpected usb speed: %+v", modems[1])
 	}
 }
+
+func TestCellularDialOverlay(t *testing.T) {
+	dial := &snapshot.CellularDial{Running: true, RxBps: 111, TxBps: 222}
+	cell := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{ID: "8_1", Dial: dial}}}
+	wan := snapshot.WAN{Ifname: "wwan0", Up: true, RxBps: 5000, TxBps: 600, IPv4: "10.3.16.20"}
+
+	got := cellularDialOverlay(cell, wan)
+	if got == cell {
+		t.Fatal("expected a copy when overlaying")
+	}
+	d := got.Modems[0].Dial
+	if d.RxBps != 5000 || d.TxBps != 600 {
+		t.Fatalf("dial rates = %d/%d, want 5000/600", d.RxBps, d.TxBps)
+	}
+	if d.IPv4 != "10.3.16.20" {
+		t.Fatalf("dial ipv4 = %q", d.IPv4)
+	}
+	// 慢车道原对象不得被改写（Fast 与 Slow 共用缓存指针）
+	if dial.RxBps != 111 || dial.TxBps != 222 || dial.IPv4 != "" {
+		t.Fatalf("source dial mutated: %+v", dial)
+	}
+
+	// 默认路由不是 wwan* → 原样返回（以太网 WAN + 备蜂窝）
+	if cellularDialOverlay(cell, snapshot.WAN{Ifname: "eth1", RxBps: 1}) != cell {
+		t.Fatal("non-wwan wan must not overlay")
+	}
+	// 多模组 → 原样（无法可靠映射）
+	two := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{Dial: dial}, {Dial: dial}}}
+	if cellularDialOverlay(two, wan) != two {
+		t.Fatal("multi-modem must not overlay")
+	}
+	// 未拨号 → 原样
+	down := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{Dial: &snapshot.CellularDial{Running: false}}}}
+	if cellularDialOverlay(down, wan) != down {
+		t.Fatal("non-running dial must not overlay")
+	}
+}

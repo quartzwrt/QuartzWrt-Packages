@@ -31,6 +31,13 @@ func TestValidateDescriptor(t *testing.T) {
 		{name: "pidof with slash", d: svcDesc{ID: "aa", Running: &probeSpec{Type: "pidof", Pattern: "/usr/bin/x"}}, wantErr: true},
 		{name: "procd bad name", d: svcDesc{ID: "aa", Running: &probeSpec{Type: "procd", Name: "UPPER"}}, wantErr: true},
 		{name: "cache out of range", d: svcDesc{ID: "aa", Running: &probeSpec{Type: "exec", Path: "/bin/x", Cache: 999999}}, wantErr: true},
+		{
+			name: "enabled uci ok",
+			d: svcDesc{ID: "aa", Running: &probeSpec{Type: "procd", Name: "aa"},
+				Enabled: &probeSpec{Type: "uci", Option: "openclash.config.enable"}},
+		},
+		{name: "enabled uci missing option", d: svcDesc{ID: "aa", Running: &probeSpec{Type: "procd", Name: "aa"}, Enabled: &probeSpec{Type: "uci"}}, wantErr: true},
+		{name: "enabled exec rejected", d: svcDesc{ID: "aa", Running: &probeSpec{Type: "procd", Name: "aa"}, Enabled: &probeSpec{Type: "exec", Path: "/bin/x"}}, wantErr: true},
 	}
 	for _, c := range cases {
 		err := validateDescriptor(&c.d)
@@ -112,6 +119,44 @@ func TestBuildServices(t *testing.T) {
 	v2 := buildServices(descs, runner2)["testd"].(map[string]any)
 	if v2["running"] != false {
 		t.Fatalf("stopped value = %v", v2)
+	}
+}
+
+func TestBuildServicesEnabledProcd(t *testing.T) {
+	initd := t.TempDir()
+	rcd := t.TempDir()
+	if err := os.WriteFile(filepath.Join(initd, "testd"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 自启链接存在 → enabled:true；不存在 → enabled:false
+	if err := os.Symlink("../init.d/testd", filepath.Join(rcd, "S99testd")); err != nil {
+		t.Fatal(err)
+	}
+	descs := map[string]*svcDesc{
+		"testd": {
+			ID:      "testd",
+			Running: &probeSpec{Type: "procd", Name: "testd"},
+			Enabled: &probeSpec{Type: "procd", Name: "testd"},
+		},
+	}
+	runner := &serviceRunner{svcList: map[string]bool{}, execCache: map[string]execResult{}, now: time.Now, initdDir: initd, rcdDir: rcd}
+	v := buildServices(descs, runner)["testd"].(map[string]any)
+	if v["enabled"] != true {
+		t.Fatalf("enabled = %v, want true", v["enabled"])
+	}
+
+	rcd2 := t.TempDir()
+	runner2 := &serviceRunner{svcList: map[string]bool{}, execCache: map[string]execResult{}, now: time.Now, initdDir: initd, rcdDir: rcd2}
+	v2 := buildServices(descs, runner2)["testd"].(map[string]any)
+	if v2["enabled"] != false {
+		t.Fatalf("enabled = %v, want false", v2["enabled"])
+	}
+
+	// 无 enabled 探针 → 字段省略
+	descs["testd"].Enabled = nil
+	v3 := buildServices(descs, runner2)["testd"].(map[string]any)
+	if _, ok := v3["enabled"]; ok {
+		t.Fatalf("enabled must be omitted without probe: %v", v3)
 	}
 }
 

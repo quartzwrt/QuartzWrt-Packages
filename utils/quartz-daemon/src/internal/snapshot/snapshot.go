@@ -17,8 +17,8 @@ const (
 	MaxBytes = 32 * 1024
 	// MaxClients clients.items 上限。
 	MaxClients = 32
-	// MaxSeries net.series 每数组上限。
-	MaxSeries = 60
+	// MaxSeries net.series 每数组上限（120 × interval；1s 采样 = 2 分钟窗口）。
+	MaxSeries = 120
 	// MaxUnhealthy docker.unhealthy 上限。
 	MaxUnhealthy = 8
 	// MaxDockerContainers docker.containers 上限。
