@@ -19,11 +19,14 @@
 
 var BUNDLE = 'quartzmodem/app.js';
 var STYLES = 'quartzmodem/app.css';
-var BUILD = '2ba9696a';
+var BUILD = '3e4e8eb5';
 
 var callInfo = rpc.declare({ object: 'quartz-modem-api', method: 'info' });
 var callSnapshot = rpc.declare({ object: 'quartz-modem-api', method: 'snapshot', params: [ 'modem' ] });
 var callSignal = rpc.declare({ object: 'quartz-modem-api', method: 'signal', params: [ 'modem' ] });
+var callNeighborGet = rpc.declare({ object: 'quartz-modem-api', method: 'neighbor_get', params: [ 'modem' ] });
+var callCellLockSet = rpc.declare({ object: 'quartz-modem-api', method: 'cell_lock_set', params: [ 'modem', 'rat', 'pci', 'arfcn', 'band', 'scs', 'boot_hook' ] });
+var callCellUnlock = rpc.declare({ object: 'quartz-modem-api', method: 'cell_unlock', params: [ 'modem' ] });
 var callConfigGet = rpc.declare({ object: 'quartz-modem-api', method: 'config_get', params: [ 'modem' ] });
 var callConfigSet = rpc.declare({ object: 'quartz-modem-api', method: 'config_set', params: [ 'modem', 'config' ] });
 var callDial = rpc.declare({ object: 'quartz-modem-api', method: 'dial', params: [ 'modem', 'action' ] });
@@ -75,6 +78,12 @@ return view.extend({
 			info: function () { return unwrap(callInfo()); },
 			snapshot: function (modem) { return unwrap(callSnapshot(modem)); },
 			signal: function (modem) { return unwrap(callSignal(modem)); },
+			neighborGet: function (modem) { return unwrap(callNeighborGet(modem)); },
+			cellLockSet: function (modem, req) {
+				req = req || {};
+				return unwrap(callCellLockSet(modem, req.rat || 'NR', req.pci || '', req.arfcn || '', req.band || '', req.scs || '', !!req.bootHook));
+			},
+			cellUnlock: function (modem) { return unwrap(callCellUnlock(modem)); },
 			configGet: function (modem) { return unwrap(callConfigGet(modem)); },
 			configSet: function (modem, config) { return unwrap(callConfigSet(modem, config)); },
 			dial: function (modem, action) { return unwrap(callDial(modem, action)); },

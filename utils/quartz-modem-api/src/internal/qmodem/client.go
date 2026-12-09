@@ -72,6 +72,19 @@ func Network(section string) string {
 	return name
 }
 
+// modemPlatform reads the qmodem UCI platform option (fibocom FM350 is
+// "mediatek"; FM150/Quectel are "qualcomm"). Vendor scripts and the UI use
+// it to hide unsupported band/RAT classes.
+func modemPlatform(section string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), uciTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "uci", "-q", "get", "qmodem."+section+".platform").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(string(out)))
+}
+
 // IPv4 asks netifd for the interface's first IPv4 address. qmodem's Fibocom
 // network_info does not expose an address, so this is the stable fallback.
 // netifd names the interface after the UCI section on current qmodem (8_1),

@@ -10,7 +10,7 @@
 include $(TOPDIR)/rules.mk
 
 LUCI_TITLE:=QuartzWrt 5G modem console
-LUCI_DESCRIPTION:=Modern LuCI console for 5G/LTE modems (qmodem backend, quartz-modem-api adapter).
+LUCI_DESCRIPTION:=Modern LuCI console for 5G/LTE modems (qmodem backend, quartz-modem-api adapter); 0.2.2 adds neighbor scan, cell lock and Fibocom FM350-GL (MediaTek) support.
 LUCI_DEPENDS:=+luci-base +qmodem +qmodem-smsd +sms-forwarder-next +quartz-modem-api
 LUCI_CATEGORY:=QuartzWrt
 LUCI_SUBMENU_FORCED:=2. Advanced
@@ -22,9 +22,9 @@ LUCI_BASENAME:=quartzmodem
 LUCI_MAINTAINER:=QuartzWrt
 LUCI_URL:=https://github.com/quartzwrt/QuartzWrt-Packages
 
-PKG_VERSION:=0.2.1
-PKG_RELEASE:=2
-PKG_PO_VERSION:=0.2.1
+PKG_VERSION:=0.2.2
+PKG_RELEASE:=1
+PKG_PO_VERSION:=0.2.2
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=QuartzWrt
 

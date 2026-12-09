@@ -382,8 +382,25 @@ func GetConfig(section string) (*model.ConfigResult, error) {
 	if err != nil {
 		errs = append(errs, "network preference unavailable")
 	}
+	if strings.EqualFold(sec.Values["platform"], "mediatek") {
+		// FM350 is LTE/NR only: qmodem still reports a 3G slot in the
+		// GTACT map, but there is no WCDMA radio to select.
+		prefer = withoutValue(prefer, "3G")
+		options = withoutValue(options, "3G")
+	}
 	res := BuildConfigResult(section, main, sec, prefer, options, errs)
 	return &res, nil
+}
+
+// withoutValue removes one case-insensitive value from a slice.
+func withoutValue(in []string, drop string) []string {
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if !strings.EqualFold(v, drop) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // ParseNetworkPreferState returns the enabled and supported network types.
@@ -441,6 +458,16 @@ func GetLockband(section string) (*model.LockbandResult, error) {
 	classes, err := ParseLockbandClasses(raw)
 	if err != nil {
 		return nil, err
+	}
+	if modemPlatform(section) == "mediatek" {
+		// FM350(MediaTek) lists GTACT UMTS codes but has no WCDMA radio.
+		filtered := classes[:0]
+		for _, c := range classes {
+			if !strings.EqualFold(c.Name, "UMTS") {
+				filtered = append(filtered, c)
+			}
+		}
+		classes = filtered
 	}
 	return &model.LockbandResult{
 		APIVersion: model.APIVersion,

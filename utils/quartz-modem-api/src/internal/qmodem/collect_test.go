@@ -266,6 +266,15 @@ func TestParseCurrentBand(t *testing.T) {
 	}
 }
 
+func TestParseCurrentBandFM350DerivesBand(t *testing.T) {
+	// FM350 SA sometimes returns an empty band/band_name; the adapter keeps
+	// the qmodem label shape by deriving it from the NR-ARFCN.
+	cells, _, _, ok := ParseCurrentBand([]byte(`{"current_band":{"status":"ok","network_mode":"NR5G-SA","cells":[{"role":"pcc","rat":"NR","band":"","band_name":"","channel":"620640","pci":"900","dl_bandwidth":"100"}]}}`))
+	if !ok || len(cells) != 1 || cells[0].Band != "NR n78" {
+		t.Fatalf("derived band: %+v ok=%v", cells, ok)
+	}
+}
+
 // FM150-AE real-shape fixture (NL68K, 2026-11-30, read-only ubus). It differs
 // from the Quectel fixture in important ways: network_info has no ISP/CQI/IP,
 // sim_info.ISP is a PLMN, get_sim_slot is 0-based, and get_lockband is nested.
@@ -350,16 +359,73 @@ func TestCollectFM150RealShape(t *testing.T) {
 
 func TestOperatorName(t *testing.T) {
 	cases := map[string]string{
-		"46001": "中国联通",
-		"46000": "中国移动",
-		"46003": "中国电信",
-		"46015": "中国广电",
-		"中国联通":  "中国联通",
-		"":      "",
+		"46001":          "中国联通",
+		"46000":          "中国移动",
+		"46003":          "中国电信",
+		"46015":          "中国广电",
+		"中国联通":           "中国联通",
+		"China Unicom":   "中国联通",
+		"CHN-UNICOM":     "中国联通",
+		"China Mobile":   "中国移动",
+		"CHN-CMCC":       "中国移动",
+		"China Telecom":  "中国电信",
+		"CHN-CT":         "中国电信",
+		"China Broadnet": "中国广电",
+		"T-Mobile":       "T-Mobile",
+		"Telecom Italia": "Telecom Italia",
+		"":               "",
 	}
 	for in, want := range cases {
 		if got := OperatorName(in); got != want {
 			t.Fatalf("OperatorName(%q)=%q want %q", in, got, want)
+		}
+	}
+}
+
+func TestOperatorNameHex(t *testing.T) {
+	// FM350 +COPS UTF-16BE hex names.
+	if got := OperatorName("4E2D56FD8054901A"); got != "中国联通" {
+		t.Fatalf("hex unicom: %q", got)
+	}
+	if got := DecodeUTF16BEHex("4E2D56FD79FB52A8"); got != "中国移动" {
+		t.Fatalf("hex mobile: %q", got)
+	}
+	// Numeric-only, short, odd-length and non-hex values must not decode.
+	for _, in := range []string{"46001", "12345678", "4E2D", "4E2D56FD805", "China Unicom"} {
+		if got := DecodeUTF16BEHex(in); got != "" {
+			t.Fatalf("DecodeUTF16BEHex(%q)=%q want empty", in, got)
+		}
+	}
+}
+
+func TestPLMNFromIMSI(t *testing.T) {
+	cases := map[string]string{
+		"460012213298787": "46001",
+		"460112213298787": "46011",
+		"":                "",
+		"46001":           "46001",
+		"4600":            "",
+		"46001X":          "",
+	}
+	for in, want := range cases {
+		if got := PLMNFromIMSI(in); got != want {
+			t.Fatalf("PLMNFromIMSI(%q)=%q want %q", in, got, want)
+		}
+	}
+}
+
+func TestPLMNFromISP(t *testing.T) {
+	cases := map[string]string{
+		"46001":        "46001",
+		"460015":       "460015",
+		"4600":         "",
+		"46001X":       "",
+		"China Unicom": "",
+		"":             "",
+	}
+	for in, want := range cases {
+		if got := PLMNFromISP(in); got != want {
+			t.Fatalf("PLMNFromISP(%q)=%q want %q", in, got, want)
 		}
 	}
 }

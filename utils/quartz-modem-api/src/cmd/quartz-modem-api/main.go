@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/quartzwrt/quartz-modem-api/internal/model"
 	"github.com/quartzwrt/quartz-modem-api/internal/qmodem"
@@ -58,7 +59,10 @@ func methodList() map[string]any {
 	return map[string]any{
 		"info":             map[string]any{},
 		"snapshot":         map[string]any{"modem": "string"},
-		"signal":           map[string]any{"modem": "string", "neighbors": "Boolean"},
+		"signal":           map[string]any{"modem": "string"},
+		"neighbor_get":     map[string]any{"modem": "string"},
+		"cell_lock_set":    map[string]any{"modem": "string", "rat": "string", "pci": "string", "arfcn": "string", "band": "string", "scs": "string", "boot_hook": "Boolean"},
+		"cell_unlock":      map[string]any{"modem": "string"},
 		"config_get":       map[string]any{"modem": "string"},
 		"config_set":       map[string]any{"modem": "string", "config": "object"},
 		"dial":             map[string]any{"modem": "string", "action": "string"},
@@ -109,12 +113,48 @@ func dispatch(method string, args map[string]any) any {
 		if section == "" {
 			return errEnvelope("bad_request", "missing modem", "")
 		}
-		// neighbors is reserved for M2; accepted but not fetched yet.
 		sig, err := collector.Signal(section)
 		if err != nil {
 			return errEnvelope("not_found", err.Error(), section)
 		}
 		return envelope{OK: true, Data: sig}
+	case "neighbor_get":
+		section := modemArg(args)
+		if section == "" {
+			return errEnvelope("bad_request", "missing modem", "")
+		}
+		res, err := collector.Neighbors(section)
+		if err != nil {
+			return errEnvelope("upstream", err.Error(), section)
+		}
+		return envelope{OK: true, Data: res}
+	case "cell_lock_set":
+		section := modemArg(args)
+		if section == "" {
+			return errEnvelope("bad_request", "missing modem", "")
+		}
+		res, err := qmodem.CellLockSet(section, qmodem.CellLockRequest{
+			RAT:      stringArg(args, "rat"),
+			PCI:      stringArg(args, "pci"),
+			ARFCN:    stringArg(args, "arfcn"),
+			Band:     stringArg(args, "band"),
+			SCS:      stringArg(args, "scs"),
+			BootHook: boolArg(args, "boot_hook"),
+		})
+		if err != nil {
+			return errEnvelope("invalid", err.Error(), section)
+		}
+		return envelope{OK: true, Data: res}
+	case "cell_unlock":
+		section := modemArg(args)
+		if section == "" {
+			return errEnvelope("bad_request", "missing modem", "")
+		}
+		res, err := qmodem.CellUnlock(section)
+		if err != nil {
+			return errEnvelope("upstream", err.Error(), section)
+		}
+		return envelope{OK: true, Data: res}
 	case "config_get":
 		section := modemArg(args)
 		if section == "" {
@@ -442,6 +482,21 @@ func stringArg(args map[string]any, key string) string {
 		return v
 	}
 	return ""
+}
+
+func boolArg(args map[string]any, key string) bool {
+	switch v := args[key].(type) {
+	case bool:
+		return v
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			return true
+		}
+	case float64:
+		return v != 0
+	}
+	return false
 }
 
 func stringSliceArg(args map[string]any, key string) ([]string, error) {

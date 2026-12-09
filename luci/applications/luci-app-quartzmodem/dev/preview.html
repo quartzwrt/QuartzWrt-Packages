@@ -88,6 +88,7 @@ const rm520 = {
 	settings: { usb_mode: 'qmi', prefer: '4G' }
 };
 const snapshots = { '8_1': fm150, '2_1': rm520 };
+let mockCellLock = null;
 window.QuartzModem.mount(document.getElementById('app'), {
 	info: async () => ({ api_version: 1, modems: [{ id: '8_1', model: 'FM150-AE' }, { id: '2_1', model: 'RM520N-GL', alias: '备援模组' }] }),
 	snapshot: async (id) => {
@@ -119,6 +120,40 @@ window.QuartzModem.mount(document.getElementById('app'), {
 		]
 	}),
 	lockbandSet: async (id, klass, bands) => ({ class: klass, bands }),
+	neighborGet: async (id) => {
+		const base = {
+			api_version: 1, updated: now(), modem_id: id,
+			vendor: id === '2_1' ? 'quectel' : 'fibocom wireless inc.',
+			supported: true,
+			neighbors: id === '2_1' ? [
+				{ rat: 'LTE', pci: '302', arfcn: '1650', band: '3', band_label: 'B3', rsrp: -96, rsrq: -13, sinr: 9, relation: 'intra' },
+				{ rat: 'LTE', pci: '311', arfcn: '1650', band: '3', band_label: 'B3', rsrp: -99, rsrq: -14, sinr: 6, relation: 'intra' },
+				{ rat: 'NR', pci: '203', arfcn: '627264', band: '78', band_label: 'n78', rsrp: -109, rsrq: -19, sinr: 1, relation: 'inter' }
+			] : [
+				{ rat: 'NR', pci: '161', arfcn: '627264', band: '78', band_label: 'n78', scs_khz: 30, rsrp: -79, rsrq: -11, sinr: 27, tac: '7914240', cell_id: '' },
+				{ rat: 'NR', pci: '203', arfcn: '627264', band: '78', band_label: 'n78', scs_khz: 30, rsrp: -92, rsrq: -13, sinr: 8.5 },
+				{ rat: 'NR', pci: '45', arfcn: '151600', band: '28', band_label: 'n28', scs_khz: 30, rsrp: -108, rsrq: -19, sinr: -2.5 },
+				{ rat: 'LTE', pci: '302', arfcn: '1650', band: '3', band_label: 'B3', rsrp: -101, rsrq: -16, sinr: 4 }
+			],
+			lock: mockCellLock && mockCellLock.modem === id ? mockCellLock.lock : null,
+			boot_hook: mockCellLock && mockCellLock.modem === id ? mockCellLock.hook : { enabled: false, delay: '15', at_cmds: [] }
+		};
+		if (new URLSearchParams(location.search).get('empty') === '1')
+			base.neighbors = [];
+		return base;
+	},
+	cellLockSet: async (id, req) => {
+		mockCellLock = {
+			modem: id,
+			lock: { locked: true, rat: req?.rat, lock_type: req?.pci ? 'pci' : 'arfcn', pci: req?.pci, arfcn: req?.arfcn, band: req?.band, scs: req?.scs },
+			hook: { enabled: !!req?.bootHook, delay: '15', at_cmds: req?.bootHook ? ['AT+GTCELLLOCK=mock'] : [] }
+		};
+		return { api_version: 1, updated: now(), modem_id: id, rat: req?.rat, pci: req?.pci, arfcn: req?.arfcn, band: req?.band, boot_hook: !!req?.bootHook, raw: 'OK' };
+	},
+	cellUnlock: async (id) => {
+		mockCellLock = null;
+		return { api_version: 1, updated: now(), modem_id: id, unlocked: true, boot_hook: false, raw: 'OK' };
+	},
 	smsList: async () => ({
 		api_version: 1, updated: now(), modem_id: '8_1', mode: 'database_poll', total: 6,
 		messages: [

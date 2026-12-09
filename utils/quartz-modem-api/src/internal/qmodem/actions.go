@@ -77,6 +77,9 @@ func SetNetworkPrefer(section string, prefer []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if modemPlatform(section) == "mediatek" && contains(prefer, "3G") {
+		return nil, fmt.Errorf("this modem has no 3G radio")
+	}
 	// qmodem's Fibocom script has two incompatible shell paths: an array
 	// (all modes) becomes AT+GTACT=20, while a JSON string preserves the
 	// subset but fails for 4G+5G with an ERROR. Use the array only for the
@@ -102,6 +105,9 @@ func SetLockband(section, class string, bands []string) (string, []string, error
 	class, bands, err := ValidateLockband(class, bands)
 	if err != nil {
 		return "", nil, err
+	}
+	if strings.EqualFold(class, "UMTS") && modemPlatform(section) == "mediatek" {
+		return "", nil, fmt.Errorf("this modem has no UMTS radio")
 	}
 	params := map[string]any{
 		"band_class": class,

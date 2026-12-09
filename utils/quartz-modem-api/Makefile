@@ -9,7 +9,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quartz-modem-api
-PKG_VERSION:=0.2.1
+PKG_VERSION:=0.2.2
 PKG_RELEASE:=1
 
 PKG_LICENSE:=GPL-2.0-only
@@ -43,7 +43,7 @@ define Package/quartz-modem-api/description
   Maps qmodem's vendor-specific ubus methods to a stable snapshot/signal shape:
   bandwidth in MHz, Quectel traffic counters in host view, absent fields omitted,
   partial errors reported in-band. M2 adds config/dial/lockband; M3 adds SMS;
-  M4a adds masked diagnostics, dial log and AT console; M4b adds reboot/IMEI with confirmation; M4c adds SIM slot switching and modem scan/remove.
+  M4a adds masked diagnostics, dial log and AT console; M4b adds reboot/IMEI with confirmation; M4c adds SIM slot switching and modem scan/remove; 0.2.2 adds neighbor scan, cell lock, FM350-GL (MediaTek) ARFCN band fallback and UMTS/3G platform filtering.
 endef
 
 define Build/Prepare

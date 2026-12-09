@@ -441,6 +441,12 @@ func (c *Collector) collect(section string) (*model.Modem, []string) {
 		// vendors, so only use it as a fallback.
 		sim.Slot = itemValue(items, "sim slot", "slot")
 		sim.ISP = itemValue(items, "isp", "internet service provider")
+		sim.PLMN = PLMNFromIMSI(itemValue(items, "imsi"))
+		if sim.PLMN == "" {
+			// Some FM150 firmware does not expose IMSI over AT; sim_info.ISP
+			// is then already a 5/6-digit PLMN (46001).
+			sim.PLMN = PLMNFromISP(sim.ISP)
+		}
 		if m.Operator == "" {
 			m.Operator = OperatorName(sim.ISP)
 		}
@@ -653,6 +659,13 @@ func ParseCurrentBand(raw []byte) ([]model.Cell, string, string, bool) {
 		if band == "" {
 			band = c.Band
 		}
+		if band == "" && strings.EqualFold(c.RAT, "NR") {
+			// FM350 SA sometimes omits <band>; keep the label shape used by
+			// qmodem's band_name ("NR n78") so shortBand() renders "n78".
+			if derived := BandFromNRARFCN(c.Channel); derived != "" {
+				band = "NR n" + derived
+			}
+		}
 		cells = append(cells, model.Cell{
 			Role: c.Role, RAT: c.RAT, Band: band, Channel: c.Channel,
 			ChannelType: c.ChannelType, PCI: c.PCI,
@@ -857,6 +870,25 @@ func OperatorName(s string) string {
 	if v == "" {
 		return ""
 	}
+	// FM350 +COPS may return the operator name as UTF-16BE hex
+	// (4E2D56FD8054901A = 中国联通). Decode before matching.
+	if decoded := DecodeUTF16BEHex(v); decoded != "" {
+		v = decoded
+	}
+	// Normalize the English / Fibocom carrier names so the UI does not flip
+	// between "China Unicom" (AT+GTCURCAR) and "中国联通" (AT+COPS) depending
+	// on which query succeeded.
+	lower := strings.ToLower(v)
+	switch {
+	case strings.Contains(lower, "china unicom"), strings.Contains(lower, "chn-unicom"), strings.Contains(lower, "unicom"):
+		return "中国联通"
+	case strings.Contains(lower, "china mobile"), strings.Contains(lower, "cmcc"):
+		return "中国移动"
+	case strings.Contains(lower, "china telecom"), strings.Contains(lower, "chn-ct"):
+		return "中国电信"
+	case strings.Contains(lower, "china broadnet"), strings.Contains(lower, "china broadcast"):
+		return "中国广电"
+	}
 	digits := strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
 			return r
@@ -878,6 +910,74 @@ func OperatorName(s string) string {
 		return "中国广电"
 	}
 	return v
+}
+
+// DecodeUTF16BEHex decodes a bare UTF-16BE hex string (BMP only) into a
+// string. Returns "" for non-hex, numeric-only, odd-length or short input so
+// callers can fall back to the original value. Mirrors the qmodem Fibocom
+// fibocom_decode_cops_name() helper.
+func DecodeUTF16BEHex(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) < 8 || len(s)%4 != 0 {
+		return ""
+	}
+	hasLetter := false
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+		case r >= 'A' && r <= 'F', r >= 'a' && r <= 'f':
+			hasLetter = true
+		default:
+			return ""
+		}
+	}
+	if !hasLetter {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i += 4 {
+		v, err := strconv.ParseUint(s[i:i+4], 16, 16)
+		if err != nil {
+			return ""
+		}
+		b.WriteRune(rune(v))
+	}
+	return b.String()
+}
+
+// PLMNFromISP returns the ISP value when it is already a 5/6-digit PLMN.
+// FM150 sim_info often exposes ISP but no IMSI, so this keeps SIM.PLMN
+// populated for the APN suggestion and the operator logo lookup.
+func PLMNFromISP(isp string) string {
+	s := strings.TrimSpace(isp)
+	if len(s) != 5 && len(s) != 6 {
+		return ""
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	return s
+}
+
+// PLMNFromIMSI returns the SIM home PLMN (MCC+MNC). For China (MCC 460)
+// MNC is two digits, so the first five digits are enough. APN suggestions
+// must follow the SIM, not the serving cell: a Unicom SIM can register on a
+// shared 46011 cell while its home network is 46001.
+func PLMNFromIMSI(imsi string) string {
+	digits := strings.TrimSpace(imsi)
+	if len(digits) < 5 {
+		return ""
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	// MCC(3)+MNC(2) covers China and most 2-digit-MNC networks; the APN
+	// table only consumes China PLMNs.
+	return digits[:5]
 }
 
 func cellQualityPct(v, min, max float64) float64 {

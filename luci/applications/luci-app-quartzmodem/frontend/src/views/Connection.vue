@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import { apnSuggestion } from '../lib/apn.js';
 import { fmtRate, networkLabel, operatorLabel } from '../lib/format.js';
 
 const props = defineProps({
@@ -21,6 +22,11 @@ const error = ref(null);
 const busy = ref('');
 const prefer = ref([]);
 const preferOptions = ref([]);
+// Fibocom FM350 activates PDP context 0 only with a real APN; an empty APN
+// makes CGACT return +CME ERROR 5848 and the dial loop never gets an address.
+const isFm350 = computed(() => /fm350/i.test(props.modem?.model || cfg.value?.model || ''));
+const apnInfo = computed(() => apnSuggestion(props.modem));
+const apnSuggested = ref(false);
 
 const form = reactive({
   enabled: true,
@@ -38,6 +44,8 @@ const form = reactive({
   clearPassword: false,
   clearPin: false
 });
+
+const apnRequired = computed(() => isFm350.value && !form.apn.trim());
 
 const dialog = reactive({
   open: false,
@@ -57,6 +65,14 @@ function applyConfig(data) {
   form.forceSetApn = !!d.force_set_apn;
   form.useUbus = !!d.use_ubus;
   form.apn = d.apn || '';
+  apnSuggested.value = false;
+  // FM350 cannot dial with an empty APN; pre-fill the carrier default so the
+  // first configuration only needs a Save. Other modems keep their empty APN
+  // semantics and only see the suggestion button.
+  if (!form.apn && isFm350.value && apnInfo.value) {
+    form.apn = apnInfo.value.apn;
+    apnSuggested.value = true;
+  }
   form.pdpType = d.pdp_type || 'ipv4v6';
   form.pdpIndex = d.pdp_index || '';
   form.auth = d.auth || 'none';
@@ -117,6 +133,18 @@ function buildPatch() {
   else if (form.pincode)
     patch.pincode = form.pincode;
   return patch;
+}
+
+function fillApn() {
+  if (!apnInfo.value)
+    return;
+  form.apn = apnInfo.value.apn;
+  apnSuggested.value = true;
+  props.host.notify?.(`已填入推荐 APN：${apnInfo.value.apn}（${apnInfo.value.name}）`, 'info');
+}
+
+function onApnInput() {
+  apnSuggested.value = false;
 }
 
 function openDialog(kind, opts) {
@@ -290,7 +318,16 @@ function togglePrefer(value) {
 
               <div class="qzm-field">
                 <label for="qzm-apn">APN</label>
-                <input id="qzm-apn" v-model="form.apn" class="qzm-input" placeholder="留空自动选择" autocomplete="off" />
+                <input id="qzm-apn" v-model="form.apn" class="qzm-input" list="qzm-apn-candidates" :placeholder="isFm350 ? '必填，如 3gnet / cmnet / ctnet' : '留空自动选择'" autocomplete="off" @input="onApnInput" />
+                <datalist v-if="apnInfo" id="qzm-apn-candidates">
+                  <option v-for="item in apnInfo.candidates" :key="item" :value="item" />
+                </datalist>
+                <div v-if="apnInfo" class="qzm-apn-hint">
+                  <span>推荐：<span class="qzm-mono">{{ apnInfo.apn }}</span>（{{ apnInfo.name }}）</span>
+                  <button v-if="form.apn !== apnInfo.apn" class="qzm-btn qzm-btn-ghost qzm-btn-inline" type="button" @click="fillApn">填入</button>
+                </div>
+                <span v-if="apnSuggested" class="qzm-help">已按运营商填入推荐 APN；保存并重新拨号后生效。如运营商另有专用 APN，请手动修改。</span>
+                <span v-if="apnRequired" class="qzm-help qzm-help-warn">FM350 必须填写运营商 APN；留空时 PDP 激活会返回 <span class="qzm-mono">+CME ERROR 5848</span>，无法拨号。</span>
               </div>
               <div class="qzm-field">
                 <label for="qzm-pdp-type">PDP 类型</label>

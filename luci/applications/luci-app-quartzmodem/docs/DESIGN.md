@@ -1,8 +1,8 @@
 # WP-18 设计文档：luci-app-quartzmodem
 
-**版本**: v0.9（M4c + frontend-shared + 软重启恢复）
-**日期**: 2026-12-05
-**状态**: M1 只读页 + M2 连接/拨号/频段锁定 + M3 短信/SIM + M4a 诊断 + M4b 重启/IMEI + M4c SIM 槽位/模组管理已实现；D1–D12 已确认（D5–D7 已落地，D8–D12 在 M5 收尾）
+**版本**: v0.10（M4c + 邻区扫描/小区锁定 0.2.2 + FM350-GL）
+**日期**: 2026-12-07
+**状态**: M1 只读页 + M2 连接/拨号/频段锁定 + M3 短信/SIM + M4a 诊断 + M4b 重启/IMEI + M4c SIM 槽位/模组管理 + 0.2.2 邻区扫描/小区锁定已实现；D1–D12 已确认（D5–D7 已落地，D8–D12 在 M5 收尾）
 **依据**:
 - `QuartzWrt-Builder/docs/TDD.md` §3.1/§3.2.1/§5（三 Feed、三层菜单、模式 A/B）
 - `luci-theme-quartz/docs/DESIGN.md` v2.2.1（Quiet Glass token 与硬规则）
@@ -290,15 +290,18 @@
 - 载波聚合：PCC/SCC 卡片，显示 band、带宽、PCI、ARFCN；无 CA 时空态“当前无载波聚合”。
 
 **邻区**
-- 表：RAT / PCI / ARFCN / Band / RSRP / RSRQ / 类型（同频/异频）；
-- “扫描邻区”按钮 → 进度条/禁用 → 更新时间；
-- 行内“锁定此小区”进入锁定表单（预填 RAT/PCI/ARFCN/Band），高危确认。
+- 表：RAT / PCI / ARFCN / Band / RSRP / RSRQ / SINR / 类型（本区/同频/异频/异系统）；
+- “扫描邻区”按钮 → 进度条/禁用 → 更新时间；扫描是显式只读动作，不随 5s 快照轮询自动执行（Quectel QENG 扫描可达数十秒）；
+- 行内“锁定此小区”把 RAT/PCI/ARFCN/Band/SCS 填入锁定表单（不直接写入）；
+- 适配层归一厂商差异：dBm/dB、band 数字 + `n78/B3` 标签、缺失值为 `—`；Fibocom 旧版脚本列偏移的数值标记 `legacy` 并提示近似换算。
 
 **锁定**
 - 频段矩阵：NR 与 LTE 分组，band chip 多选；“全选/清空/应用”；
-- 小区锁定表单：RAT、PCI、ARFCN、Band、SCS；当前锁定状态 + “解除锁定”；
-- 顶部警告：“锁频/锁小区可能使模组无法注册；应用后会自动重新搜网。请确认你知道恢复方式。”
-- 模组不支持锁定时整区禁用并说明；不隐藏，避免用户以为功能丢失。
+- 小区锁定表单：RAT、PCI（可选）、ARFCN（必填）、Band（NR 必填）、SCS、开机自动锁定（qmodem `lockcell_boot_hook`）；Fibocom 锁定/解除写 EFS，成功后提示重启模组（手册 V3.6.7 Note 3）；
+- 当前锁定状态 + “解除锁定”；状态来自 `get_neighborcell` 的 `lockcell_status`（Fibocom/Quectel），未扫描时显示“未读取”；
+- 顶部警告：“锁频/锁小区可能使模组无法注册；应用后会自动重新搜网。请确认你知道恢复方式。”；
+- 模组不支持锁定时整区禁用并说明（如 Air724UG/OpenLuAT），不隐藏，避免用户以为功能丢失；
+- 不自动回滚：qmodem 无统一回滚接口，恢复方式固定为“解除锁定”或重启模组；开机自动锁定在解除时一并清除。
 
 ### 4.4 SIM
 
@@ -517,7 +520,10 @@ qmodem 的 ubus 面是“厂商脚本直出”的形态：字段名、单位、�
 |---|---|---|---|
 | `info` | — | `{api_version, qmodem_version, modems[]}` | `uci qmodem`；summary 含 `model`（UCI `name`） |
 | `snapshot` | `{modem}` | 规范化完整状态 | `base_info/network_info/cell_info/sim_info/dial_status/get_stats/get_current_band` |
-| `signal` | `{modem, neighbors}` | `{metrics, series, serving_cells, neighbors, locks}` | `cell_info/get_current_band/get_neighborcell/get_lockband` |
+| `signal` | `{modem}` | `{metrics, series, serving_cells}` | `cell_info/get_current_band`；邻区走显式 `neighbor_get` |
+| `neighbor_get` | `{modem}` | `{vendor, supported, neighbors[], lock, boot_hook, errors[]}` | `base_info` + `get_neighborcell`；邻近扫描为显式长耗时操作 |
+| `cell_lock_set` | `{modem, rat, pci, arfcn, band, scs, boot_hook}` | `{rat, pci, arfcn, band, scs_khz, boot_hook, reboot_required?, raw}` | `set_neighborcell`；ARFCN 必填，PCI 可空（仅锁频点）；SCS 接受 kHz 或索引；Fibocom 返回 `reboot_required` |
+| `cell_unlock` | `{modem}` | `{unlocked, boot_hook, reboot_required?, raw}` | `set_neighborcell` 空 PCI/ARFCN + 清 `lockcell_boot_hook`；Fibocom 返回 `reboot_required` |
 | `config_get` | `{modem}` | `{dial, network_prefer, prefer_options, errors[]}` | `uci show qmodem` + `get_network_prefer`；密码/PIN 只回 `*_set` |
 | `config_set` | `{modem, config}` | `{changed[], needs_redial}` | schema 白名单 + 单次 `uci batch`（flock）；不自动断网 |
 | `dial` | `{modem, action}` | qmodem 原始 result | `modem_dial` / `modem_hang` / `modem_redial` |
@@ -577,8 +583,8 @@ qmodem 的 ubus 面是“厂商脚本直出”的形态：字段名、单位、�
 ### 7.6 ACL
 
 `/usr/share/rpcd/acl.d/luci-app-quartzmodem.json`：
-- read：`quartz-modem-api` 的 `info/snapshot/signal/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
-- write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`；
+- read：`quartz-modem-api` 的 `info/snapshot/signal/neighbor_get/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
+- write：`config_set/dial/network_set/lockband_set/cell_lock_set/cell_unlock/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`；
 - 不直接给前端 `qmodem`/`qmodem.sms` 通配授权；AT/IMEI 等后续写方法仍只在适配层白名单里出现。
 - 文件读（如 `/var/run/quartz/status.json`）由适配层内部完成，前端不需要 file ACL；如果前端要直接读快照，再按 dashboard 先例同时授权 `/var/run` 与 `/tmp/run` 两个路径。
 
@@ -737,6 +743,25 @@ QuartzWrt-Packages/
 - **安装/回滚（2026-12-01）**：quartz feed pin `9963ed3` 编译 0.2.0 通过；NL68K 移除 qmodem-next 后安装新包，页面/网络正常；恢复 qmodem-next 文件备份验证回滚，再装回 0.2.0。适配层正式 NL68K apk 仍需 rockchip/armv8 树构建。
 - **测试镜像（2026-12-01）**：`test-wp18-20261201`（rockchip/armv8）已刷 NL68K；6 页签/配置/网络偏好/SIM 切换/SMS/扫描/只读 AT 通过，manifest 无 qmodem-next。软重启后 qmodem ubus 响应丢失且需 `qmodem_network restart` 恢复 wwan 路由；AT 在模组忙时可能瞬时失败。
 
+**0.2.2 已实现（2026-12-07）：邻区扫描 + 小区锁定**
+- 适配层新增 `neighbor_get/cell_lock_set/cell_unlock`：`get_neighborcell` 归一 NR/LTE/WCDMA/GSM 邻区（dBm/dB、band 数字 + n78/B3 标签、缺失值省略），解析 `lockcell_status`（Fibocom 7 字段 / Quectel NR/LTE 键）与 `lockcell_boot_hook`；`cell_lock_set` 校验 RAT/PCI/ARFCN/Band/SCS，ARFCN 必填、PCI 可空（仅锁频点），`set_neighborcell` 的 AT ERROR/unsupported 明确报错；`cell_unlock` 空 PCI/ARFCN + 清 boot hook。单测覆盖 Fibocom 新旧字段、Quectel、OpenLuAT 不支持、参数校验与 AT 错误。
+- 修复 Fibocom `get_neighborcell` 的 GTCCINFO 列偏移（NR 10–14 / LTE 9–14 与 `cell_info` 对齐；此前把带宽当 SINR、把 SINR 当 rxlev、LTE 无 band）；修复已同步 `QuartzWrt-ThirdParty/qmodem`、`QModem` fork 与 Builder NL68K 设备层 overlay。
+- 前端信号页新增「邻区测量」卡（显式扫描、进度、本区/同频/异频/异系统、行内填入锁定表单）与「小区锁定」卡（RAT/PCI/ARFCN/Band/SCS/开机自动锁定、当前状态、解除锁定）；锁小区与解除均二次确认；不支持模组整区禁用。
+- 验证：`go test ./...` 绿；Playwright 预览 1440/390 扫描→填入→锁定→解除全流程 0 console error/0 溢出；NL68K 真机热装 adapter 0.2.2 + 修复脚本 + bundle，真实 LuCI 扫描返回 FM150-AE n78 -75 dBm / RSRQ -11 / SINR 29 / 本区，填入 161/627264/78 正常。
+- 真机写入闭环（2026-12-07）：LTE PCI 锁（1650/162）经适配层应用成功并回读 `lockcell_status=1,0,0,1650,162`；解除后回到 NR n78，wwan 路由与 ping 正常。NR PCI 锁在 FM150 固件 `89602.1000.00.03.07.17` 上返回 OK 但 `+GTCELLLOCK?` 仍为 0、实际不生效；适配层对 Fibocom 增加写入后校验，未生效时回滚并明确报错（不再误报成功）。
+- **频段锁定修复（2026-12-07）**：FM150 的 `AT+GTACT` 拒绝混合 UMTS+LTE+NR 的 band 列表（旧脚本返回 `ERROR`）。按手册 §9.1.13 Note 6，`fibocom_gtact_lock_params` 对 FM150 改为只发送所选 RAT 的 band codes（空选择 = `0` 自动）；真机 UI 实测 NR 全选→10/10 未限制、仅 n78→1/10 已限制，无 `modem rejected`，解除/全选走 `AT+GTACT=20,6,3,0`。
+- **GTCCINFO 邻区列修复**：手册 §9.1.14 的 service cell 与 neighbor cell 列布局不同（neighbor 无 band/bandwidth）；解析按 `<IsServiceCell>` 分支，避免把邻区 SINR 当 band。
+- 修复 Fibocom `lockcell_all` 的 GTCELLLOCK 语法：按 FM150 AT 手册 §9.1.19 使用 `AT+GTCELLLOCK=<mode>,<rat>,<type>,<earfcn>[,<PCI>]`（旧 7 参数 SCS/band 形式被固件拒绝）。
+- **V3.6.7 手册对照（2021-04）**：GTCELLLOCK 增加可选 `<scs>/<nrband>`，Note 3 要求写入后重启 UE 使 EFS 生效；GTCCINFO 明确“当前不支持获取 SA 邻区”。真机 FM150-AE `89602.1000.00.03.07.17`：NR 5 参数 OK 但状态始终 0（重启后仍不生效），7 参数 ERROR；仅 LTE 参数化锁与 `AT+GTCELLLOCK=1`（锁上次 LTE 小区）有效。SA 下只显示服务小区与手册注一致。Fibocom 锁定/解除成功后适配层返回 `reboot_required`，UI 提示重启模组。
+- 已知：FM150-AE 的 NR 小区锁定被固件忽略（仅 LTE 生效）；SA 网络 `AT+GTCCINFO?` 只上报服务小区（0 个邻区 + 1 个本区），不伪造邻区；`AT+GTCCINFO=?`/`=1` 返回 ERROR，无法触发主动邻区测量。Quectel 锁小区状态依赖上游 QNWLOCK 解析，未在本轮硬件复验。
+
+**FM350-GL（MediaTek）适配（2026-12-09，0.2.2 同轮）**
+- 真机：H29K（RK3528）+ Fibocom FM350-GL `81600.0000.00.29.24.02`，中国联通 5G SA n78，RNDIS。
+- qmodem fork：`fibocom_hex_to_dec` 纯数字改十进制（修复 ARFCN 620640→6424128、PCI 900→2304）；MTK `ss_sinr` 直读 dB；`<bandwidth>` 0.2MHz÷5；NR band 空时按 ARFCN 回退（Go/shell 同表）；`AT+EMMCHLCK` 锁/查/解（NR `1,11,0/1,<arfcn>[,<pci>],3`、LTE `1,7,...`）；`AT+GTACT=14,6,3,<list>`。
+- 适配层：`modemPlatform()`；MTK 隐藏 UMTS 类与 3G 偏好（写面拒绝）；`BandFromNRARFCN()` 用于服务/邻区/锁定表单；FM350 解锁 `reboot_required=false`；`sim.plmn` 由 IMSI 推导（SIM 归属网络），`OperatorName()` 解码 FM350 的 UTF-16BE hex 运营商名。
+- 前端：FM350 空 APN 警示（`+CME ERROR 5848`）；**APN 推荐**按 SIM 归属运营商给出候选/默认值（移动 cmnet、联通 3gnet、电信 ctnet、广电 cbnet），FM350 空 APN 自动预填并提示，其他模组只显示推荐/填入按钮；不使用服务小区 MCC/MNC（共享 RAN 下可能不同）。小区锁定 Band 可留空（ARFCN 推导）；FM350 锁定说明（EMMCHLCK，重启生效）。
+- 真机验收：snapshot/signal、UI 邻区扫描 9 个、NR PCI+仅 ARFCN 锁定/解除、LTE 1650/162 锁定/解除、n78 频段锁定/解除、`network_set 5G`、`config_set apn=3gnet`、SMS 列表/存储、重新拨号恢复 eth1 IP；1440/390 六页签 0 横向溢出。
+
 **每阶段共同验收**
 - Playwright：0 console error、0 横向溢出、焦点可见、所有交互可达。
 - 视觉：亮/暗、1440/2560/390；卡片/表格/表单/空态/错误态。
@@ -768,7 +793,7 @@ QuartzWrt-Packages/
 ## 11. 风险与开放问题
 
 1. **qmodem 厂商差异**：12 个 vendor 脚本、字段形态不一；适配层需要 fixture 测试（Quectel/Fibocom/Foxconn/通用桩），否则 UI 会在某型号上出现空字段。
-2. **锁频/锁小区的恢复**：qmodem 提供 `set_lockband`/`set_neighborcell`，但没有统一回滚；设计只能“强确认 + 显示当前锁定 + 解锁入口”。是否需要在适配层做 60s 自动回滚，待真机评估。
+2. **锁频/锁小区的恢复**：qmodem 提供 `set_lockband`/`set_neighborcell`，但没有统一回滚；已落地“强确认 + 显示当前锁定 + 解锁入口 + 可选开机自动锁定”，不做 60s 自动回滚（无统一回滚接口）。解除锁定会同时清 `lockcell_boot_hook`。FM150 固件当前只实际执行 LTE 小区锁定；NR 参数化锁返回 OK 但状态始终 0（重启后也不生效），7 参数（V3.6.7 的 scs/nrband）直接 ERROR；适配层写入后校验并回滚报错。SA 邻区不受支持（V3.6.7 手册注）。频段锁定（GTACT）已按手册改为单 RAT band 列表，NR n78 可用；混合 RAT 列表仍会被固件拒绝。
 3. **多模组**：`qmodem` 最多 4 个模组；健康卡/切换/轮询需要避免同时打满 AT；适配层应串行化读。
 4. **短信删除语义**：现有 qmodem-next 在 database 模式用列表索引当 DB id；新实现必须用 `id`，并在适配层测试。
 5. **SIM PIN/PUK**：v1 只做拨号用 PIN；若用户需要 PIN 管理，需要 qmodem 后端新增方法，另立 WP。
@@ -788,6 +813,7 @@ QuartzWrt-Packages/
 
 ## 12. 变更记录
 
+- **v0.10（2026-12-07）** 0.2.2：邻区扫描 + 小区锁定（`neighbor_get/cell_lock_set/cell_unlock`）；Fibocom GTCCINFO 列偏移与 GTCELLLOCK 语法修复；**FM150 频段锁定 GTACT 单 RAT 修复（NR n78 实测）**；信号页邻区表 + 小区锁定卡 + 开机自动锁定；NL68K 真机只读扫描/表单回填 + LTE 锁定→解除写入闭环验收，NR 锁在 FM150 固件不生效时明确报错并回滚。
 - **v0.9（2026-12-05）** 抽 `frontend-shared/`（WP-3/WP-18 共享 operators/curve/format）+ 0.2.1；新增 `network_restart`（qmodem_init + qmodem_network，等待 wwan 默认路由），系统页软重启 45s 自动恢复/手动按钮；NL68K 实测自动恢复后 wwan 路由与 ping 正常。
 - **v0.8（2026-12-01）** M4c：SIM 槽位切换（0→1→0 真机实测并恢复网络）+ 模组扫描/可用设备/移除；系统页模组管理卡；未执行移除当前唯一模组。
 - **v0.7.1（2026-12-01）** 短信单条/整会话删除（DB id 批量 + 确认）+ 生产矩阵 30 张（1440/390 亮/暗 + 2560，0 溢出/0 error）。

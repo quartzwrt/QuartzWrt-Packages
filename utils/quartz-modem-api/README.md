@@ -1,4 +1,4 @@
-# quartz-modem-api (M4c)
+# quartz-modem-api (0.2.2)
 
 Normalized, versioned modem contract for LuCI. Go rpcd exec plugin; ubus object
 `quartz-modem-api`; no daemon, no JWT.
@@ -7,13 +7,16 @@ Normalized, versioned modem contract for LuCI. Go rpcd exec plugin; ubus object
 /usr/libexec/rpcd/quartz-modem-api   # binary; filename = ubus object name
 ```
 
-## Methods (M1 + M2 + M3)
+## Methods (0.2.2)
 
 | Method | Args | Returns |
 |---|---|---|
 | `info` | — | `{api_version, modems:[{id,alias,model,state,path,network}]}` from `uci show qmodem` |
 | `snapshot` | `{modem}` | `{api_version, updated, modem:{...}, errors[]}` |
 | `signal` | `{modem}` | `{api_version, updated, modem_id, signal, cell_info, serving_cells, capabilities, errors[]}` |
+| `neighbor_get` | `{modem}` | `{vendor, supported, unsupported_note?, neighbors[], lock?, boot_hook?, errors[]}`; explicit scan via `get_neighborcell` |
+| `cell_lock_set` | `{modem, rat, pci, arfcn, band, scs, boot_hook}` | `{rat, pci, arfcn, band, scs_khz, boot_hook, reboot_required?, raw}`; ARFCN required, PCI optional |
+| `cell_unlock` | `{modem}` | `{unlocked, boot_hook, reboot_required?, raw}`; clears the lock and boot hook |
 | `config_get` | `{modem}` | `{dial, network_prefer, prefer_options, errors[]}`; secrets only as `password_set/pin_set` |
 | `config_set` | `{modem, config}` | `{changed[], needs_redial}`; validated `uci batch`, no auto disconnect |
 | `dial` | `{modem, action}` | qmodem result; `dial/hang/redial` |
@@ -41,8 +44,9 @@ Normalized, versioned modem contract for LuCI. Go rpcd exec plugin; ubus object
 | `modems_scan` | `{type}` | `{code, message, output?}`; all/usb/pcie |
 | `modem_remove` | `{modem}` | `{removed, updated}`; deletes UCI + stops instance |
 
-`neighbors` is accepted by the `signal` signature but not fetched yet. System
-reboot/IMEI/modem management are M4b.
+Neighbor scans are an explicit long-running action (Quectel `AT+QENG="neighbourcell"`
+can take tens of seconds), so they are not part of `snapshot` or `signal`.
+`neighbor_get` also returns the current cell-lock state and qmodem's boot hook.
 
 ## Envelope
 
@@ -60,19 +64,27 @@ not blank the page.
 - One `uci batch` under `flock /var/lock/qmodem-config.lock`, with `commit qmodem`; it never restarts the network or redials on its own.
 - Passwords/PIN are write-only: reads expose `password_set/pin_set`, never the value; batch errors are reported without echoing input.
 - `lockband_set` / `network_set` validate class/band/network values before calling qmodem; UI adds a second confirmation.
+- `lockband_set` with an empty band list means "unrestricted/all"; on FM150 the vendor script maps it to `AT+GTACT=...,0` (automatic) because the firmware rejects a mixed UMTS+LTE+NR band list. The UI sends an empty list when every band is selected.
 - `sms_send` validates the recipient (never guesses a country code) and content, then calls `qmodem.sms send`; the UI confirms recipient/content/cost first.
 - `sms_delete` / `sms_mark_read` use DB ids, not list indexes; bulk operations are bounded and report partial failures.
 - `sms_sync` polls the SIM into qmodem-smsd's local DB; plain `sms_list` does not auto-sync.
 - `diag_get` masks the IMEI server-side (last 4 digits only); `dial_log_clear` does not touch the data connection.
 - `at_send` accepts any `AT...` command (including CFUN/CGDCONT/lock/IMEI writes); it rejects non-AT input, control characters and oversized payloads, and requires the port to be in qmodem's valid list. The UI is responsible for the danger warning + confirmation.
 - `reboot` checks qmodem's soft/hard capabilities; `imei_set` requires 15 digits and the last four digits of the current IMEI as confirmation.
+- `cell_lock_set`/`cell_unlock` validate RAT (NR/LTE), PCI (NR ≤1007 / LTE ≤503), ARFCN range and SCS (kHz or index); an NR band may be supplied or is derived from the ARFCN via `BandFromNRARFCN()` (TS 38.104 ranges). The AT response is inspected for `ERROR`/`unsupported` so a rejected lock is not reported as success.
+- Fibocom locks are verified after the write by re-reading `get_neighborcell`: a successful AT `OK` is not proof the lock engaged. If the reported lock does not match the request, the adapter clears the lock/boot hook and returns an error.
+- FM150 (`89602.1000.00.03.07.17`) only actually applies **LTE** cell locks. NR locks return OK but stay inactive (status 0 before and after a modem reset); the 7-parameter V3.6.7 form (`...,<scs>,<nrband>`) returns ERROR. The adapter surfaces this as "did not report an active lock" instead of a false success. Its working GTCELLLOCK syntax is `AT+GTCELLLOCK=<mode>,<rat>,<type>,<earfcn>[,<PCI>]`.
+- FM350 (MediaTek) uses `AT+EMMCHLCK` instead of GTCELLLOCK; the qmodem fork maps its status into the same `lockcell_status` shape. Locking returns `reboot_required: true` (the record is only applied after a modem reset); `cell_unlock` returns `reboot_required: false` because `EMMCHLCK=0` takes effect immediately.
+- FM150 AT manual V3.6.7 §9.1.19 Note 3 says the cell lock is written to EFS and takes effect when the UE is reset. The adapter returns `reboot_required: true` for Fibocom locks and for FM150 unlocks so the UI can ask the user to reboot the modem.
+- The same manual notes that **SA neighbour cell information is not supported** by the firmware; in SA mode `get_neighborcell` typically returns only the service cell. LTE/NSA can return neighbours. FM350 SA does return neighbours.
+- MediaTek platform filtering: `lockband_get` drops the UMTS class and `config_get` drops the 3G preference option; `lockband_set UMTS` / `network_set 3G` are rejected server-side. The modem-reported band wins; the ARFCN fallback only fills gaps.
 - `sim_set_slot` switches the SIM and qmodem auto-redials; the UI warns about the interruption and offers switching back. `modem_remove` deletes the UCI section and stops that instance; never remove the only live modem without a recovery plan.
 
 ## Normalization (real-device driven)
 
-- Fibocom NR bandwidth is already MHz; `100M` → `100` (no `/5`).
+- Fibocom NR bandwidth is already MHz; `100M` → `100` (no `/5`). FM350 (MediaTek) reports `+GTCCINFO` bandwidth in 0.2 MHz units; the qmodem fork converts it (`500` → `100`) before the adapter sees it.
 - Quectel `get_stats` counters are swapped to host view; Fibocom `netdev` is not.
-- `sim_info.ISP` may be a PLMN (`46001`); mapped to 中国联通/移动/电信/广电.
+- `sim_info.ISP` may be a PLMN (`46001`); mapped to 中国联通/移动/电信/广电. FM350 may return the name as UTF-16BE hex (`4E2D56FD8054901A`); `OperatorName()` decodes it before matching, and `sim.plmn` is derived from IMSI (MCC+MNC) or, when FM150 exposes no IMSI, from `sim_info.ISP` if it is already a 5/6-digit PLMN. The UI uses `sim.plmn` for the operator logo and APN suggestions, so the serving cell PLMN (which can differ on shared RAN) is not used. English/Fibocom names (`China Unicom`, `CHN-UNICOM`, `CHN-CMCC`, `China Telecom`, `China Broadnet`) are normalized to the same Chinese display names.
 - `sim_info` SIM Slot is 1-based; `get_sim_slot` is 0-based and only used as fallback.
 - `get_mode` handles both `{"mode":"qmi"}` and `{"mode":{"qmi":"1",...}}`.
 - `network_info` may omit ISP/CQI/AMBR/IP; absent fields are omitted, never faked.
@@ -82,6 +94,9 @@ not blank the page.
 - `get_lockband` is normalized from both nested `{lockband:{LTE:{...}}}` and flat `{band_class,lock_band}` shapes; `unrestricted` means locked set equals all available bands.
 - `qmodem.sms list` may return `messages`, `msg` or `received`; the adapter unifies them and accepts boolean fields as `true/"1"/1`.
 - `sms_storage_get` parses `AT+CPMS` mem1/2/3 + used/total; absent capacity is omitted rather than faked.
+- Neighbor entries are normalized across vendors: NR fibocom (`ss_rsrp/ss_rsrq/ss_sinr`), Quectel (`rsrp/rsrq`, `neighbourcell` intra/inter), Gosuncn/OpenLuAT; bands become digit-only plus a `n78`/`B3` label; out-of-range sentinel values (255/25599) are dropped.
+- Pre-0.2.2 qmodem Fibocom neighbor columns were shifted; the adapter detects that shape (`legacy: true`) and converts the recoverable fields, so an app-only update does not show nonsense.
+- `lockcell_status` is normalized from Fibocom's 7-field object and Quectel's `NR/LTE` keys; `lockcell_boot_hook` is returned as `{enabled, delay, at_cmds}`.
 
 ## Build / test
 
@@ -110,6 +125,15 @@ echo '{"modem":"8_1"}' | ./quartz-modem-api call diag_get
 echo '{"modem":"8_1","lines":20}' | ./quartz-modem-api call dial_log
 echo '{"modem":"8_1","port":"/dev/ttyUSB1","command":"AT+CGMM"}' | ./quartz-modem-api call at_send
 # → FM150-AE; read-only query, no writes
+echo '{"modem":"8_1"}' | ./quartz-modem-api call neighbor_get
+# → vendor fibocom; NR PCI 161 / 627264 / n78 / RSRP -75 / RSRQ -11 / SINR 29; lock unlocked
+# (FM150-AE in SA reports only the serving cell in AT+GTCCINFO?)
+echo '{"modem":"8_1","rat":"LTE","pci":"162","arfcn":"1650","band":"3","scs":"","boot_hook":false}' | ./quartz-modem-api call cell_lock_set
+# → ok; read-back lockcell_status 1,0,0,1650,162 (FM150 LTE lock works)
+echo '{"modem":"8_1","rat":"NR","pci":"161","arfcn":"627264","band":"78","scs":"30","boot_hook":false}' | ./quartz-modem-api call cell_lock_set
+# → error "did not report an active lock" (FM150 firmware ignores NR cell lock; rollback clears it)
+#   Tested with and without AT+CFUN=1,1: status stays 0 after reboot too.
+#   The V3.6.7 7-parameter form (...,<scs>,<nrband>) returns ERROR on this firmware.
 ```
 
 Arch note: the package arch follows the build tree. NL68K is

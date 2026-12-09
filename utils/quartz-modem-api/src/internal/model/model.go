@@ -141,10 +141,14 @@ type Reset struct {
 
 // SIM is the SIM summary block.
 type SIM struct {
-	Status     string `json:"status,omitempty"`
-	Slot       string `json:"slot,omitempty"`
-	Slots      int    `json:"slots,omitempty"`
-	ISP        string `json:"isp,omitempty"`
+	Status string `json:"status,omitempty"`
+	Slot   string `json:"slot,omitempty"`
+	Slots  int    `json:"slots,omitempty"`
+	ISP    string `json:"isp,omitempty"`
+	// PLMN is the SIM home network (MCC+MNC) derived from IMSI. It is used
+	// for carrier APN suggestions; the serving cell PLMN may differ when
+	// networks share RAN (e.g. China Unicom SIM on a 46011 cell).
+	PLMN       string `json:"plmn,omitempty"`
 	Switchable bool   `json:"switchable"`
 }
 
@@ -244,6 +248,80 @@ type BandClass struct {
 type BandOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+}
+
+// NeighborResult is the payload of `neighbor_get` (explicit neighbor scan).
+// It also carries the modem's current cell-lock state and boot hook because
+// qmodem returns all three from get_neighborcell in one AT session.
+type NeighborResult struct {
+	APIVersion      int        `json:"api_version"`
+	Updated         int64      `json:"updated"`
+	ModemID         string     `json:"modem_id"`
+	Vendor          string     `json:"vendor,omitempty"`
+	Supported       bool       `json:"supported"`
+	UnsupportedNote string     `json:"unsupported_note,omitempty"`
+	Neighbors       []Neighbor `json:"neighbors"`
+	Lock            *CellLock  `json:"lock,omitempty"`
+	BootHook        *BootHook  `json:"boot_hook,omitempty"`
+	Errors          []string   `json:"errors,omitempty"`
+}
+
+// Neighbor is one measured neighbor cell. Signal values are normalized to
+// dBm/dB; absent values are omitted rather than faked as zero.
+type Neighbor struct {
+	RAT       string            `json:"rat"`
+	PCI       string            `json:"pci,omitempty"`
+	ARFCN     string            `json:"arfcn,omitempty"`
+	Band      string            `json:"band,omitempty"`
+	BandLabel string            `json:"band_label,omitempty"`
+	SCSKHz    *int              `json:"scs_khz,omitempty"`
+	CellID    string            `json:"cell_id,omitempty"`
+	TAC       string            `json:"tac,omitempty"`
+	MCC       string            `json:"mcc,omitempty"`
+	MNC       string            `json:"mnc,omitempty"`
+	RSRP      *float64          `json:"rsrp,omitempty"`
+	RSRQ      *float64          `json:"rsrq,omitempty"`
+	SINR      *float64          `json:"sinr,omitempty"`
+	RSSI      *float64          `json:"rssi,omitempty"`
+	RSCP      *float64          `json:"rscp,omitempty"`
+	ECNO      *float64          `json:"ecno,omitempty"`
+	Relation  string            `json:"relation,omitempty"` // intra/inter (Quectel)
+	Legacy    bool              `json:"legacy,omitempty"`   // pre-0.2.2 qmodem Fibocom offsets
+	Raw       map[string]string `json:"raw,omitempty"`
+}
+
+// CellLock is the normalized current cell-lock state.
+type CellLock struct {
+	Locked   bool   `json:"locked"`
+	RAT      string `json:"rat,omitempty"`
+	LockType string `json:"lock_type,omitempty"` // pci | arfcn
+	PCI      string `json:"pci,omitempty"`
+	ARFCN    string `json:"arfcn,omitempty"`
+	Band     string `json:"band,omitempty"`
+	SCS      string `json:"scs,omitempty"`
+}
+
+// BootHook is qmodem's optional "reapply cell lock after modem init" hook.
+type BootHook struct {
+	Enabled bool     `json:"enabled"`
+	Delay   string   `json:"delay,omitempty"`
+	ATCMDs  []string `json:"at_cmds,omitempty"`
+}
+
+// CellLockResult is the payload of cell_lock_set / cell_unlock.
+type CellLockResult struct {
+	APIVersion     int    `json:"api_version"`
+	Updated        int64  `json:"updated"`
+	ModemID        string `json:"modem_id"`
+	RAT            string `json:"rat,omitempty"`
+	PCI            string `json:"pci,omitempty"`
+	ARFCN          string `json:"arfcn,omitempty"`
+	Band           string `json:"band,omitempty"`
+	SCSKHz         *int   `json:"scs_khz,omitempty"`
+	BootHook       bool   `json:"boot_hook"`
+	Unlocked       bool   `json:"unlocked,omitempty"`
+	RebootRequired bool   `json:"reboot_required,omitempty"`
+	Raw            string `json:"raw,omitempty"`
 }
 
 // SMSListResult is the normalized qmodem.sms list payload.

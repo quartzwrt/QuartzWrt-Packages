@@ -16,7 +16,7 @@ defineEmits(['navigate']);
 const signal = computed(() => props.modem?.signal || null);
 const quality = computed(() => qualityOf(signal.value?.rsrp));
 const operator = computed(() => operatorLabel(props.modem));
-const op = computed(() => operatorMeta(props.modem?.sim?.isp, operator.value));
+const op = computed(() => operatorMeta(props.modem?.sim?.plmn || props.modem?.sim?.isp, operator.value));
 const network = computed(() => networkLabel(props.modem));
 const band = computed(() => firstBand(props.modem));
 const arfcn = computed(() => firstChannel(props.modem));
@@ -40,6 +40,13 @@ const resetText = computed(() => {
 });
 
 const simStatus = computed(() => simStatusText(sim.value?.status));
+const simIspText = computed(() => {
+  const isp = sim.value?.isp || '';
+  const plmn = sim.value?.plmn || '';
+  if (isp && plmn && isp !== plmn)
+    return `${isp} · ${plmn}`;
+  return isp || plmn || '—';
+});
 const simOk = computed(() => String(sim.value?.status || '').toLowerCase().includes('ready'));
 const usbText = computed(() => {
   const m = props.modem;
@@ -88,7 +95,7 @@ function caLabel(cell) {
               <span v-if="op.logo" class="qzm-op-logo" :title="op.name" v-html="op.logo"></span>
               {{ op.name }}
             </span>
-            <span class="qzm-op-meta">{{ sim?.isp ? `PLMN ${sim.isp}` : (modem?.registered ? '已注册' : '未注册') }}</span>
+            <span class="qzm-op-meta">{{ sim?.plmn ? `PLMN ${sim.plmn}` : (sim?.isp ? sim.isp : (modem?.registered ? '已注册' : '未注册')) }}</span>
           </span>
         </div>
         <div class="qzm-deck-status">
@@ -215,7 +222,7 @@ function caLabel(cell) {
           </div>
           <dl class="qzm-kv" style="grid-template-columns: 1fr">
             <div class="qzm-kv-row"><dt>运营商</dt><dd>{{ operator }}</dd></div>
-            <div class="qzm-kv-row"><dt>ISP / PLMN</dt><dd class="qzm-mono">{{ sim?.isp || '—' }}</dd></div>
+            <div class="qzm-kv-row"><dt>ISP / PLMN</dt><dd class="qzm-mono">{{ simIspText }}</dd></div>
             <div class="qzm-kv-row"><dt>槽位切换</dt><dd>{{ sim?.switchable ? '支持' : '不支持' }}</dd></div>
           </dl>
         </div>

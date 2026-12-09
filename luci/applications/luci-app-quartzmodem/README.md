@@ -1,14 +1,14 @@
-# luci-app-quartzmodem (M4c / 0.2.1)
+# luci-app-quartzmodem (0.2.2)
 
 QuartzWrt 的 5G/LTE 模组 LuCI 前端，用来接替 `luci-app-qmodem-next` 的网页位置。
 数据只来自 `quartz-modem-api` 适配层（ubus `quartz-modem-api`），前端不直接散调 qmodem。
 
-## 已实现范围（M1 + M2 + M3 + M4a + M4b + M4c）
+## 已实现范围（M1 + M2 + M3 + M4a + M4b + M4c + 邻区/锁小区）
 
 - 全局壳：页内工具栏（模组选择/刷新）、状态条、6 段页签；模组选择显示实际型号（snapshot 精确型号优先，Info 回退 UCI `name`）。
 - 概览：左右两区状态甲板（左：运营商 logo/名称/PLMN、RSRP 大字 + dashboard 同款 5 段信号表、速率、SINR·RSRQ·RSSI·CQI/AMBR 微指标、band chips；右：RSRP 曲线）、KPI、服务小区/CA、流量、SIM、设备。
 - 连接（M2）：拨号状态 + 连接/断开/重新拨号（确认弹窗）；APN/PDP/认证/用户名/密码/PIN/DNS/metric/强制 APN/ubus 表单；网络偏好 3G/4G/5G 复选。
-- 信号：实时指标 + 曲线、质量档位、服务小区表；频段锁定面板（UMTS/LTE/NR 分组、全选/应用、二次确认）。
+- 信号：实时指标 + 曲线、质量档位、服务小区表；邻区测量（显式扫描/本区/同频/异频/异系统/填入锁定表单）；频段锁定面板（UMTS/LTE/NR 分组、全选/应用、二次确认）；小区锁定（RAT/PCI/ARFCN/Band/SCS/开机自动锁定、当前状态、解除锁定）。
 - 短信（M3）：会话列表 + 对话气泡、未读标记、打开会话标已读、写信弹窗 + 发送二次确认、单条/整会话删除、同步按钮、SIM 存储用量/模式。
 - SIM（M3/M4c）：SIM 状态/槽位/运营商 + 短信存储容量 + 槽位切换（断网重拨确认）。
 - 系统（M4a/M4b/M4c）：设备信息（IMEI 服务端掩码）、DNS/禁用功能/重启能力、AT 控制台（任意命令/高危确认）、拨号日志、软/硬重启、IMEI 修改、模组扫描/可用设备/移除。
@@ -30,15 +30,15 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 
 - 前端产物：`root/www/luci-static/resources/quartzmodem/{app.js,app.css}`（提交入库；放 `root/www/` 绕开 csstidy）。
 - 壳层：`root/www/luci-static/resources/view/quartzmodem/app.js`（手写，注入产物 + RPC host）。
-- 预算：app.js gzip ≤150KB、app.css ≤30KB（当前约 53.7KiB / 4.5KiB，raw 159.9KiB / 23.1KiB）。
+- 预算：app.js gzip ≤150KB、app.css ≤30KB（当前约 57.7KiB / 4.5KiB，raw 173.9KiB / 23.0KiB）。
 - `frontend/node_modules/` 已在 `.gitignore`；构建脚本不会把它带进包。
 
 ## 数据与 ACL
 
 - 依赖 `quartz-modem-api`（`utils/quartz-modem-api/`）与 qmodem core。
 - ACL：`root/usr/share/rpcd/acl.d/luci-app-quartzmodem.json`：
-  - read：`info/snapshot/signal/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
-  - write：`config_set/dial/network_set/lockband_set/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`。
+  - read：`info/snapshot/signal/neighbor_get/config_get/lockband_get/sms_list/sms_storage_get/sms_config_get/sms_modems/diag_get/dial_log/at_cfg/sim_slots/modems_available`；
+  - write：`config_set/dial/network_set/lockband_set/cell_lock_set/cell_unlock/sms_sync/sms_send/sms_delete/sms_mark_read/dial_log_clear/at_send/reboot/imei_set/network_restart/sim_set_slot/modems_scan/modem_remove`。
 - 菜单：`admin/modem/qmodem`（沿用 qmodem-next 的路由），构建菜单 `2. Advanced`。
 - 包与 `luci-app-qmodem-next` 通过 `qmodem-luci-ui` 提供关系互斥（apk 会报 conflicts）；
   **安装前先移除 qmodem-next**，qmodem core/qmodem-smsd 保持不动。
@@ -106,6 +106,69 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - WP-3/WP-18 抽出仓库级 `frontend-shared/`（operators/curve/format 原子），两个 app 经 `@shared` 引用；bundle 已重编，版本升到 0.2.1。
 - 新增 `network_restart`：重启 `qmodem_init` + `qmodem_network`，等待 wwan 默认路由恢复后才返回成功。
 - 系统页软重启后 45 秒自动调用恢复（给模组 USB 重枚举留时间）；也可手动点「恢复网络服务」。本次 NL68K 实测 `network_restart` 可恢复 wwan 路由；UI 软重启 45s 自动恢复流程也已实测成功（路由/wwan ping 恢复）。
+
+## 0.2.2：邻区扫描与小区锁定
+
+- 适配层方法：`neighbor_get/cell_lock_set/cell_unlock`；`neighbor_get` 同时返回当前 `lockcell_status` 与 `lockcell_boot_hook`。
+- `neighbor_get` 归一 Fibocom/Quectel/Gosuncn/OpenLuAT 的邻区字段：RSRP/RSRQ/SINR 统一 dBm/dB，band 数字 + `n78/B3` 标签，越界哨兵值丢弃；Fibocom 旧版脚本列偏移会标记 `legacy` 并换算可恢复字段。
+- `cell_lock_set` 校验 RAT（NR/LTE）、PCI（NR ≤1007 / LTE ≤503）、ARFCN 范围、NR band 与 SCS（15/30/60/120 kHz 或索引）；ARFCN 必填，PCI 可空（仅锁频点）。qmodem 返回的 AT `ERROR`/`unsupported` 会明确报错，不误报成功。
+- `cell_unlock` 以空 PCI/ARFCN 调 `set_neighborcell`，同时清 qmodem 的 `lockcell_boot_hook`；UI 的「解除锁定」与锁小区一样有二次确认。
+- 前端信号页新增「邻区测量」卡（显式扫描/进度/本区/同频/异频/异系统/行内「锁定此小区」回填）与「小区锁定」卡（RAT/PCI/ARFCN/Band/SCS/开机自动锁定、当前状态、解除锁定）；不支持模组整区禁用并说明。
+- 后端修复：Fibocom `get_neighborcell` 的 GTCCINFO 列偏移（按手册 §9.1.14 区分 service cell 与 neighbor cell 两种列布局）；同步 `QuartzWrt-ThirdParty/qmodem`、`QModem` fork 与 Builder NL68K 设备层 overlay。
+- **频段锁定修复（2026-12-07）**：FM150 的 `AT+GTACT` 拒绝混合 UMTS+LTE+NR 的 band 列表（旧脚本返回 `ERROR`）；`fibocom_gtact_lock_params` 对 FM150 改为只发送所选 RAT 的 band codes（空选择 = `0` 自动，即不限制），n78 单锁与全选解除均经真实 UI 实测通过。
+- 验证：`go test ./...` 绿；Playwright 预览 1440/390 扫描→填入→锁定→解除全流程 0 console error/0 溢出；NL68K 热装 adapter 0.2.2 + 修复脚本 + bundle 后，真实 LuCI 扫描返回 FM150-AE n78 -75 dBm / RSRQ -11 / SINR 29 / 本区，回填 161/627264/78 正常。
+- 真机写入闭环：LTE PCI 锁（1650/162）经适配层应用成功并回读 `lockcell_status=1,0,0,1650,162`，解除后回到 NR n78，wwan 路由/ping 正常。NR PCI 锁在 FM150 固件 `89602.1000.00.03.07.17` 返回 OK 但实际不生效；适配层对 Fibocom 写入后校验，未生效时回滚并报错。
+- Fibocom `lockcell_all` 已按 FM150 AT 手册 §9.1.19 改为 `AT+GTCELLLOCK=<mode>,<rat>,<type>,<earfcn>[,<PCI>]`（旧 7 参数 SCS/band 形式被固件拒绝）。
+- **V3.6.7 手册（2021-04）对照**：GTCELLLOCK 增加可选 `<scs>/<nrband>`，且 Note 3 要求写入后重启 UE 使 EFS 生效；GTCCINFO 明确“当前不支持获取 SA 邻区”。真机 FM150-AE `89602.1000.00.03.07.17`：NR 5 参数返回 OK 但 `+GTCELLLOCK?` 始终 0（重启后仍不生效），7 参数（手册形式）返回 ERROR；仅 LTE 参数化锁与 `AT+GTCELLLOCK=1`（锁上次 LTE 小区）有效。SA 下只显示服务小区与手册注一致。适配层在 Fibocom 锁定/解除成功后返回 `reboot_required`，UI 提示重启模组。
+- 已知：FM150-AE 的 NR 参数化小区锁定被固件忽略（仅 LTE 生效）；当前 SA 网络 `AT+GTCCINFO?` 只上报服务小区（0 个邻区 + 1 个本区）；`AT+GTCCINFO=?`/`=1` 返回 ERROR。Quectel 的锁小区状态依赖上游 QNWLOCK 解析，未在本轮硬件复验。
+
+## FM350-GL（MediaTek T700）适配（2026-12-09）
+
+真机：H29K（RK3528）+ Fibocom FM350-GL，固件 `81600.0000.00.29.24.02`，中国联通 5G SA n78，RNDIS。
+
+**qmodem fork（`QuartzWrt-ThirdParty/qmodem`，同步 `QModem` fork）**
+- `fibocom_is_fm350()`：`platform=mediatek` 或型号 `fm350*`/`rw350r*`；与 Qualcomm FM150/FM160 分路。
+- **ARFCN/PCI 解析修复**：`fibocom_hex_to_dec` 原来把纯数字字段当十六进制，FM350 的 `620640`/`900` 被读成 `6424128`/`2304`。现在只有带 `0x` 或含 `A-F` 的字段按十六进制，纯数字按十进制（TAC/cell id 仍按十六进制）。
+- **运营商名 hex 解码**：FM350 在 `AT+GTCURCAR?` 为空时会回退 `AT+COPS?`，后者可能返回 UTF-16BE hex（`4E2D56FD8054901A` = 中国联通）。新增 `fibocom_decode_cops_name` 解码，`sim_info`/`network_info` 的 ISP 不再显示十六进制串；适配层 `OperatorName` 也做同样解码作为兜底。
+- **NR SINR**：MediaTek 的 `ss_sinr` 直读 dB（不是 3GPP 0.5 dB −23.5）；`cell_info` 原有 MTK 特判，`get_neighborcell` 补上同样处理。
+- **带宽单位**：FM350 的 `+GTCCINFO/+GTCAINFO <bandwidth>` 是 0.2 MHz 单位（100=20MHz、500=100MHz），`get_bandwidth` 对 MTK÷5。
+- **band 回退**：SA 下 `+GTCCINFO` 有时不给 `<band>`，`fibocom_nr_band_from_arfcn` 按 38.104 范围回退（n78/n41/n1/n28 优先）；邻区同样补 band 标签。
+- **锁小区**：FM350 不支持 `AT+GTCELLLOCK`（CME 100），改用 `AT+EMMCHLCK`：
+  - NR PCI+ARFCN：`AT+EMMCHLCK=1,11,0,<narfcn>,<pci>,3`
+  - NR 仅 ARFCN：`AT+EMMCHLCK=1,11,1,<narfcn>`
+  - LTE：`AT+EMMCHLCK=1,7,0,<earfcn>,<pci>`
+  - 查询 `AT+EMMCHLCK?`（`0` 或 `1,<act>,<type>,<arfcn>,<pci>[,<scs>]`），解除 `AT+EMMCHLCK=0`。
+  - 锁定记录立即写入，但**需重启模组/CFUN 循环后才驻留目标小区**；解除立即生效。`get_neighborcell` 的 `lockcell_status` 对 MTK 改读 EMMCHLCK。
+- **GTACT**：FM350 拒绝 `AT+GTACT=14,,,<list>`；`fibocom_gtact_params` 对 MTK 固定发 `,6,3,`（如 `14,6,3,5078`、`17,6,6,...` 由锁频分支生成）。**NR 频段锁定保留当前 RAT 偏好**（`fibocom_gtact_lock_params` 用 `GTACT_PARAM1`，14/16/17/20 原样，非法值回落 17）：5G-only 模组锁 n78 现在发 `14,6,6,5078`，不再被硬编码 17 切成 LTE+NR；LTE 类仍走 17 以同时保留 LTE+NR。
+- **温度**：`+GTSENRDTEMP` 返回毫度（`31070`=31.07°C）；新增 `fibocom_temp_from_millideg` 换算，修复旧 `${response:0:2}` 把 `9500` 显示成 95°C 的问题（<10°C 场景）。
+- **运营商英文名归一**：适配层 `OperatorName` 把 `China Unicom/CHN-UNICOM`→中国联通、`China Mobile/CMCC`→中国移动、`China Telecom/CHN-CT`→中国电信、`China Broadnet/Broadcast`→中国广电；避免 GTCURCAR 与 COPS 回退导致名称中英摆动。
+- 邻区越界值：FM350 偶发 `rxlev/ss_rsrp=686/445`（3GPP 上限 255），脚本丢弃该测量，不再输出 529/304 dBm。
+
+**quartz-modem-api**
+- `modemPlatform()` 读 UCI `platform`：MTK 隐藏 UMTS 频段类、4G/5G 偏好里隐藏 3G；`lockband_set UMTS` / `network_set 3G` 直接拒绝。
+- `BandFromNRARFCN()`（Go 与 shell 同表）：服务小区/邻区/锁定表单在 band 为空时从 ARFCN 推导；`cell_lock_set` 允许 Band 留空。
+- `cell_unlock` 对 MTK 返回 `reboot_required=false`（EMMCHLCK=0 立即生效）；锁定仍返回 `reboot_required=true`。
+- FM350 的 `ss_sinr` 已是 dB，适配层按 dB 透传；越界 RSRP/RSRQ 继续由 `clampMeasurements` 丢弃。
+
+**前端**
+- 连接页：型号匹配 FM350 且 APN 为空时显示警示（空 APN 会使 `AT+CGACT=1,0` 返回 `+CME ERROR 5848`，无法拨号）；APN 占位符改为“必填，如 3gnet / cmnet / ctnet”。
+- **APN 推荐（2026-12-09 追加，不改 qmodem 拨号逻辑）**：按 **SIM 归属运营商** 给出 APN 候选与默认值（移动 `cmnet`、联通 `3gnet`、电信 `ctnet`、广电 `cbnet`），输入框带 `<datalist>` 候选；FM350 空 APN 时自动预填推荐值（显示“已按运营商填入”，保存后生效），其他模组只显示推荐 + 「填入」按钮。运营商判定优先用适配层新增的 `sim.plmn`（由 IMSI 推导），其次 `sim.isp/operator` 名称（含 UTF-16BE hex 解码）；**不使用服务小区 MCC/MNC**——共享 RAN 下联通卡可能驻留 46011 小区，APN 必须跟随 SIM。
+- 信号页：小区锁定不再强制 Band（适配层按 ARFCN 推导）；锁小区说明按 FM350 显示 EMMCHLCK/重启生效，解除锁定立即生效。
+
+**真机验证（2026-12-09，H29K `192.168.10.1`）**
+- `snapshot/signal`：n78、PCI/ARFCN 正确（修复前 PCI 900→2304、ARFCN 620640→6424128）、带宽 100MHz、SINR 直读 dB。
+- UI 扫描邻区 9 个，band 全为 n78（推导），弱区 RSRP 显示 `—` 而不是 529；本区/同频/异频分类正常。
+- UI 锁定 NR PCI 159 / ARFCN 627264（Band 留空自动推导 78）→ `lockcell_status=lock/NR/PCI 159/ARFCN 627264`，解除后 `unlock`；仅 ARFCN 锁定同样通过。
+- LTE 锁（EARFCN 1650 / PCI 162）经 qmodem + EMMCHLCK 实测通过并解除。
+- 频段锁定 n78 应用/解除、`network_set 5G`、`config_set apn=3gnet`、`sms_storage_get/sms_list` 均通过。
+- **写入面补齐（2026-12-09）**：短信发送 10010 成功（`sms_send` success/parts=1，列表回读 `FM350 test`）；LTE 仅 ARFCN 锁定（`AT+EMMCHLCK=1,7,1,1650`）→状态 `LTE/arfcn/1650`→解除；NR 开机自动锁定（boot hook）在**整机重启后**仍生效（`EMMCHLCK=1,11,77,627264,161,3`，服务小区即锁定小区），解除后 hook 清空；SIM 槽位 0→1→0（槽 1 无卡无数据，切回 0 后 SIM ready、eth1 IP/ping 恢复）；IMEI 写入测试值 `…1698` 并恢复原值 `…1623`，数据不受影响。
+- **qmodem 包升级守护修复**：替换运行中的 `modem_dial.sh` 会让拨号 shell 退出、PDP 仍在但无守护（NL68K 复现 `dial_status=false`）。qmodem Makefile 增加 `postinst`（非镜像安装时重启 `qmodem_init`/`qmodem_network`）；NL68K 安装后 `dial_status` 自动恢复 true 并重新拨号。
+- **NL68K/FM150-AE 回归**：最新 qmodem r2 + adapter/app 0.2.2 安装后，FM150 5G SA n78 数据正常；`sim.plmn=46001`（无 IMSI 时由 `sim.isp=46001` 兜底）、运营商「中国联通」、logo 正常；APN 推荐显示 3gnet 但**不自动预填**（非 FM350）；UMTS/LTE/NR 频段类保留；1440 宽 0 溢出。FM350 PCIe/MBIM 本轮未测（按用户指示）。
+- APN 推荐真机闭环：清空 UCI `apn` 后重载连接页，FM350 自动预填 `3gnet` 并显示“已按运营商填入推荐 APN”；点保存后 UCI 恢复 `apn=3gnet`，eth1 IP 与 ping 不断。运营商显示为「中国联通」（此前为 `4E2D56FD8054901A`），`sim.plmn=46001`。
+- 概览运营商 logo 改用 `sim.plmn` 查表（IMSI 推导）；此前 `sim.isp` 从 PLMN 变成中文名后 `operatorMeta()` 匹配不到 logo。ISP/PLMN 行显示「中国联通 · 46001」，状态条显示「PLMN 46001」。
+- 空 APN 实测：`AT+CGACT=1,0` → `+CME ERROR: 5848`；填 `3gnet` 后 `+CGEV: ME PDN ACT 0`，qmodem `ip_change_fm350` 写 eth1 静态 IP/默认路由，ping 通。
+- 桌面 1440/移动 390 六页签 0 横向溢出；重新拨号 30–40s 内恢复 eth1 IP 与 ping。
+- 说明：先热装验证，随后在 H29K 本地树单包编译并 `apk add --allow-untrusted` 升级为 `qmodem 3.4.0_rc3-r2` / `quartz-modem-api 0.2.2-r1` / `luci-app-quartzmodem 0.2.2-r1` / i18n 0.2.2，安装后复验页面/邻区/数据正常；未发 feed/未出镜像，正式发布仍走 feed/镜像构建窗口。
 
 ## 测试镜像验收
 
