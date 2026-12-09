@@ -54,6 +54,17 @@ luci-app-quartz-update/
 - 版本比较：页面把 `/etc/quartz-build-id` 与 `tag_name` 做 semver 比较；
   非 semver（时间戳开发构建）显示“开发构建”，不猜测新旧。
 
+### 2.2.1 Release notes Markdown 渲染
+
+GitHub Release body 是 Markdown；页面用**安全子集渲染**（不执行 raw HTML）：
+
+- 先转义 `& < > "`，再生成受控标签；标题/粗体/斜体/删除线/列表/行内代码/
+  代码块/引用/链接/图片/分隔线；
+- 链接与图片只允许 `http(s)`/`mailto`，链接 `target=_blank rel=noopener`；
+- 不支持/不安全的语法按纯文本展示；不引入第三方 JS 解析器；
+- `.qz-up-notes` 去掉 `white-space:pre-wrap`，为 heading/list/code/pre/blockquote/
+  img 提供独立样式；容器仍限制最大高度并内部滚动。
+
 ### 2.3 官方 OTA 状态
 
 `check` 同时执行一次 `quartz-ota-update --check`（不下载镜像），按退出码映射：

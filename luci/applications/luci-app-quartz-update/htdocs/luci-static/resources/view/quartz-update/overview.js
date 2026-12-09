@@ -36,7 +36,23 @@ var CSS = '\
 #qz-update-page .qz-up-badge.warn{background:rgba(255,159,10,.13);color:var(--qz-warn,#9a5b00);border-color:rgba(255,159,10,.28)}\
 #qz-update-page .qz-up-badge.err{background:rgba(255,59,48,.10);color:var(--qz-err,#c00);border-color:rgba(255,59,48,.24)}\
 #qz-update-page .qz-up-badge.muted{background:var(--qz-bg-well,#f2f2f7);color:var(--qz-text-2,#737373);border-color:var(--qz-border,rgba(127,127,127,.18))}\
-#qz-update-page .qz-up-notes{max-height:260px;max-width:100%;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.55;color:var(--qz-text,#1c1c1e);background:var(--qz-bg-well,#f7f7fa);border:1px solid var(--qz-border,rgba(127,127,127,.14));border-radius:10px;padding:10px 12px;margin-top:8px}\
+#qz-update-page .qz-up-notes{max-height:260px;max-width:100%;overflow:auto;overflow-wrap:anywhere;word-break:break-word;font-size:13px;line-height:1.55;color:var(--qz-text,#1c1c1e);background:var(--qz-bg-well,#f7f7fa);border:1px solid var(--qz-border,rgba(127,127,127,.14));border-radius:10px;padding:10px 12px;margin-top:8px}\
+#qz-update-page .qz-up-notes h1,#qz-update-page .qz-up-notes h2,#qz-update-page .qz-up-notes h3,#qz-update-page .qz-up-notes h4,#qz-update-page .qz-up-notes h5,#qz-update-page .qz-up-notes h6{margin:10px 0 6px;line-height:1.35;color:var(--qz-text,#1c1c1e)}\
+#qz-update-page .qz-up-notes h1{font-size:18px}\
+#qz-update-page .qz-up-notes h2{font-size:16px}\
+#qz-update-page .qz-up-notes h3{font-size:14px}\
+#qz-update-page .qz-up-notes p{margin:0 0 8px}\
+#qz-update-page .qz-up-notes ul,#qz-update-page .qz-up-notes ol{margin:0 0 8px;padding-left:20px}\
+#qz-update-page .qz-up-notes li{margin:2px 0}\
+#qz-update-page .qz-up-notes code{font-family:var(--qz-font-mono,monospace);font-size:12px;background:rgba(127,127,127,.14);padding:1px 4px;border-radius:4px}\
+#qz-update-page .qz-up-notes pre{background:rgba(127,127,127,.10);border:1px solid var(--qz-border,rgba(127,127,127,.18));border-radius:8px;padding:10px 12px;overflow:auto;margin:6px 0 8px}\
+#qz-update-page .qz-up-notes pre code{background:none;padding:0;font-size:12px}\
+#qz-update-page .qz-up-notes blockquote{margin:8px 0;padding:2px 10px;border-left:3px solid var(--qz-accent,#0a58ca);color:var(--qz-text-2,#737373)}\
+#qz-update-page .qz-up-notes a{color:var(--qz-accent,#0a58ca);text-decoration:none}\
+#qz-update-page .qz-up-notes a:hover{text-decoration:underline}\
+#qz-update-page .qz-up-notes img{max-width:100%;height:auto;border-radius:6px;margin:4px 0}\
+#qz-update-page .qz-up-notes hr{border:0;border-top:1px solid var(--qz-border,rgba(127,127,127,.18));margin:10px 0}\
+#qz-update-page .qz-up-notes strong{font-weight:700}\
 #qz-update-page .qz-up-log{max-height:220px;max-width:100%;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word;font-family:var(--qz-font-mono,monospace);font-size:12px;line-height:1.45;color:var(--qz-text,#1c1c1e);background:var(--qz-bg-well,#f7f7fa);border:1px solid var(--qz-border,rgba(127,127,127,.14));border-radius:10px;padding:10px 12px;margin-top:8px}\
 #qz-update-page .qz-up-hint{color:var(--qz-text-2,#737373);font-size:12.5px;line-height:1.5;margin:8px 0 0}\
 #qz-update-page .qz-up-error{color:var(--qz-err-text,#b00020);background:rgba(255,59,48,.07);border:1px solid rgba(255,59,48,.2);border-radius:10px;padding:10px 12px;font-size:13px;white-space:pre-wrap;word-break:break-word}\
@@ -123,6 +139,143 @@ function fmtSize(n) {
 
 function targetDash(t) {
 	return String(t || '').replace(/\//g, '-');
+}
+
+/* ---- GitHub Release notes 的安全 Markdown 子集渲染 ----
+ * 先转义 HTML，再生成受控标签；链接/图片只允许 http(s)/mailto，
+ * 不执行 raw HTML（release body 来自 GitHub，仍按不可信输入处理）。 */
+
+function mdEscape(s) {
+	return String(s)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;');
+}
+
+function mdUrl(url) {
+	var u = String(url || '').trim();
+	return /^(https?:|mailto:)/i.test(u) ? u : '';
+}
+
+function mdInline(text) {
+	var codes = [];
+	text = text.replace(/`([^`]+)`/g, function(_, code) {
+		codes.push('<code>' + code + '</code>');
+		return '\u0000' + (codes.length - 1) + '\u0000';
+	});
+	text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, function(_, alt, url) {
+		var u = mdUrl(url);
+		if (!u)
+			return alt;
+		return '<img src="' + u + '" alt="' + alt + '" loading="lazy">';
+	});
+	text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, function(_, label, url) {
+		var u = mdUrl(url);
+		if (!u)
+			return label;
+		return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+	});
+	text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+	text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+	text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+	text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+	return text.replace(/\u0000(\d+)\u0000/g, function(_, idx) {
+		return codes[+idx] || '';
+	});
+}
+
+function mdBlock(src) {
+	var lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+	var out = [];
+	var i = 0;
+
+	function blank(line) { return /^\s*$/.test(line); }
+	function fence(line) { return /^\s*```/.test(line); }
+	function heading(line) { return /^\s*#{1,6}\s+/.test(line); }
+	function listItem(line) { return /^(\s*)([-*+]|\d+\.)\s+/.test(line); }
+
+	while (i < lines.length) {
+		var line = lines[i];
+
+		if (blank(line)) {
+			i++;
+			continue;
+		}
+
+		if (fence(line)) {
+			i++;
+			var code = [];
+			while (i < lines.length && !fence(lines[i])) {
+				code.push(lines[i]);
+				i++;
+			}
+			if (i < lines.length)
+				i++;
+			out.push('<pre><code>' + mdEscape(code.join('\n')) + '</code></pre>');
+			continue;
+		}
+
+		var h = line.match(/^\s*(#{1,6})\s+(.*)$/);
+		if (h) {
+			var level = h[1].length;
+			out.push('<h' + level + '>' + mdInline(mdEscape(h[2].trim())) + '</h' + level + '>');
+			i++;
+			continue;
+		}
+
+		if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+			out.push('<hr>');
+			i++;
+			continue;
+		}
+
+		if (/^\s*>\s?/.test(line)) {
+			var quote = [];
+			while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+				quote.push(lines[i].replace(/^\s*>\s?/, ''));
+				i++;
+			}
+			out.push('<blockquote>' + mdBlock(quote.join('\n')) + '</blockquote>');
+			continue;
+		}
+
+		var lm = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+		if (lm) {
+			var ordered = /\d+\./.test(lm[2]);
+			var items = [];
+			while (i < lines.length) {
+				var m = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+				if (!m)
+					break;
+				var item = [ m[3] ];
+				i++;
+				while (i < lines.length && !blank(lines[i]) &&
+				       !listItem(lines[i]) && !heading(lines[i]) && !fence(lines[i]) &&
+				       /^\s+/.test(lines[i])) {
+					item.push(lines[i].replace(/^\s+/, ''));
+					i++;
+				}
+				items.push('<li>' + mdInline(mdEscape(item.join(' '))) + '</li>');
+			}
+			var tag = ordered ? 'ol' : 'ul';
+			out.push('<' + tag + '>' + items.join('') + '</' + tag + '>');
+			continue;
+		}
+
+		var para = [ line ];
+		i++;
+		while (i < lines.length && !blank(lines[i]) &&
+		       !heading(lines[i]) && !fence(lines[i]) && !listItem(lines[i]) &&
+		       !/^\s*>\s?/.test(lines[i]) &&
+		       !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i])) {
+			para.push(lines[i]);
+			i++;
+		}
+		out.push('<p>' + mdInline(mdEscape(para.join('\n'))).replace(/\n/g, '<br>') + '</p>');
+	}
+
+	return out.join('\n');
 }
 
 function compatOf(meta, release) {
@@ -404,9 +557,11 @@ return view.extend({
 			else if (gh.cached)
 				self.githubCard.appendChild(E('p', { 'class': 'qz-up-hint' }, _('Cached result from %s.').format(fmtDate(new Date((gh.fetched_at || 0) * 1000).toISOString()))));
 			if (release.body) {
+				var notes = E('div', { 'class': 'qz-up-notes' });
+				notes.innerHTML = mdBlock(release.body);
 				self.githubCard.appendChild(E('details', {}, [
 					E('summary', {}, _('Release notes')),
-					E('div', { 'class': 'qz-up-notes' }, release.body)
+					notes
 				]));
 			}
 			if (release.html_url) {
