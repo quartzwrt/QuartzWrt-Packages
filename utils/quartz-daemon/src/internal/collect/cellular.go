@@ -32,8 +32,10 @@ import (
 const (
 	// cellularMaxModems 快照内模组上限（超出截断；与契约 §3.9 一致）。
 	cellularMaxModems = snapshot.MaxCellularModems
-	// cellularCallTimeout 单次 ubus 调用超时（真机慢模组余量）。
-	cellularCallTimeout = 1 * time.Second
+	// cellularCallTimeout 单次 ubus 调用超时。冷缓存（qmodem 10s TTL）时
+	// base_info 在 FM350 上实测 0.7-1.2s（温度探测占大头），1s 会周期性超时
+	// 并连锁拖慢同周期其它调用；2s 留出真机余量。
+	cellularCallTimeout = 2 * time.Second
 	// cellularCallGap 串行调用间隔：降低 AT 通道瞬时争用（真机实测可调）。
 	cellularCallGap = 30 * time.Millisecond
 	// cellularQualityFallbackMin/Max RSRP 质量条回退标尺（上游无 min/max 时）。

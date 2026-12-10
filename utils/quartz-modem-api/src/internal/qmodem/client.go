@@ -14,7 +14,9 @@ import (
 )
 
 const (
-	callTimeout   = 2 * time.Second
+	// 冷缓存（qmodem 10s TTL）时 base_info 在 FM350 上实测 0.7-1.2s，
+	// 页面快照与 Dashboard/App 并发时再加锁等待，2s 偏紧。
+	callTimeout   = 3 * time.Second
 	uciTimeout    = 3 * time.Second
 	netifdTimeout = 1 * time.Second
 )
