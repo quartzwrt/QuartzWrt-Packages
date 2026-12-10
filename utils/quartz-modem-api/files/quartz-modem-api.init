@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# quartz-modem-api — 启动期兜底（无常驻进程；插件本体由 rpcd 按需 exec）
+#
+# rpcd 在 SIGHUP 重载插件时，若插件方法表的 read() 被信号打断，会丢弃该插件
+# 并且不再重试（rpcd 补丁 010-rpcd-plugin-load-race 已修根因）。本脚本只做
+# 开机兜底：qmodem 的 ubus 对象缺失时 reload rpcd 一次，避免 quartzmodem
+# 页面与 App 报 "modem not readable"。
+START=99
+
+start() {
+	[ -x /usr/libexec/rpcd/qmodem ] || return 0
+
+	(
+		i=0
+		while [ "$i" -lt 20 ]; do
+			ubus list qmodem >/dev/null 2>&1 && exit 0
+			i=$((i + 1))
+			sleep 1
+		done
+
+		logger -t quartz-modem-api "qmodem ubus object missing, reloading rpcd"
+		/etc/init.d/rpcd reload >/dev/null 2>&1
+	) &
+}

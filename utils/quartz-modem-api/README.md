@@ -58,6 +58,14 @@ can take tens of seconds), so they are not part of `snapshot` or `signal`.
 Partial failures stay in `data.errors[]`; a single optional block failure does
 not blank the page.
 
+`modem not readable` means the adapter could not read anything from the `qmodem`
+ubus object (not a modem fault). Check `ubus list qmodem` first: rpcd can lose a
+plugin object across SIGHUP reloads (a reload signal interrupting the plugin's
+method-list read makes rpcd drop it without retrying). rpcd is fixed by
+`Builder config/patches/package/system/rpcd/patches/010-rpcd-plugin-load-race.patch`;
+this package also ships `/etc/init.d/quartz-modem-api`, which reloads rpcd once
+at boot if the object is missing.
+
 ## Write safety
 
 - `config_set` accepts only the dial whitelist (APN/PDP/auth/username/password/PIN/DNS/metric/enable_dial/force_set_apn/use_ubus); unknown keys are ignored, invalid values return `invalid`.

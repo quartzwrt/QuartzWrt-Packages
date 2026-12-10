@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quartz-modem-api
 PKG_VERSION:=0.2.2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=QuartzWrt
@@ -54,12 +54,19 @@ endef
 define Package/quartz-modem-api/install
 	$(INSTALL_DIR) $(1)/usr/libexec/rpcd
 	$(INSTALL_BIN) $(GO_PKG_BUILD_BIN_DIR)/quartz-modem-api $(1)/usr/libexec/rpcd/quartz-modem-api
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/quartz-modem-api.init $(1)/etc/init.d/quartz-modem-api
+	$(INSTALL_BIN) ./files/uci-defaults/99-quartz-modem-api $(1)/etc/uci-defaults/99-quartz-modem-api
 endef
 
 define Package/quartz-modem-api/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
 /etc/init.d/rpcd reload >/dev/null 2>&1
+if [ -x /etc/uci-defaults/99-quartz-modem-api ]; then
+	/etc/uci-defaults/99-quartz-modem-api
+	rm -f /etc/uci-defaults/99-quartz-modem-api
+fi
 exit 0
 endef
 

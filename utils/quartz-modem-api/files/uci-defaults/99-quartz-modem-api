@@ -1,0 +1,6 @@
+#!/bin/sh
+# quartz-modem-api 安装期初始化（幂等；随固件烘焙首启执行，运行时安装由 postinst 立即执行）
+# 无配置、无守护进程：仅启用启动兜底脚本（S99 检查 qmodem ubus 对象，缺失时 reload rpcd）
+/etc/init.d/quartz-modem-api enable >/dev/null 2>&1
+/etc/init.d/quartz-modem-api start >/dev/null 2>&1
+exit 0
