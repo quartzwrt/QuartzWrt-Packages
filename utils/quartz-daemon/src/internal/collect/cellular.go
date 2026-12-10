@@ -74,7 +74,7 @@ func cellularUbusFetch(method, section string) ([]byte, error) {
 
 // modemSections 取 qmodem 的 modem-device section 列表（`uci -q show qmodem`）。
 // section 名按上游同款字符集校验（^[A-Za-z0-9_]+$）——防注入、防野 section。
-func modemSections() []string {
+func modemSections() []modemSection {
 	out, err := execTimeout(3*time.Second, "uci", "-q", "show", "qmodem")
 	if err != nil {
 		return nil
@@ -86,10 +86,17 @@ func modemSections() []string {
 // qmodem 在 USB 重新枚举后会保留旧 path 的 section 并置 state=disabled（H5000M
 // 重启实测 1_1/2_1 并存）；disabled 段进快照会让 App/Dashboard 出现两个模组
 // （其中一个 dial.running=false）。无 state 字段的 section 保持旧行为（视为启用）。
-func parseModemSections(raw string) []string {
+// modemSection 一个启用的 modem-device section（ID + 数据接口 network 选项）。
+type modemSection struct {
+	ID      string
+	Network string // uci qmodem.<section>.network（如 eth2；可能为空）
+}
+
+func parseModemSections(raw string) []modemSection {
 	type secInfo struct {
-		modem bool
-		state string
+		modem   bool
+		state   string
+		network string
 	}
 	infos := map[string]*secInfo{}
 	for _, line := range strings.Split(raw, "\n") {
@@ -111,15 +118,17 @@ func parseModemSections(raw string) []string {
 			info.modem = true
 		case len(parts) == 3 && parts[2] == "state":
 			info.state = strings.ToLower(unquote(val))
+		case len(parts) == 3 && parts[2] == "network":
+			info.network = unquote(val)
 		}
 	}
-	var secs []string
+	var secs []modemSection
 	for sec, info := range infos {
 		if info.modem && info.state != "disabled" {
-			secs = append(secs, sec)
+			secs = append(secs, modemSection{ID: sec, Network: info.network})
 		}
 	}
-	sort.Strings(secs)
+	sort.Slice(secs, func(i, j int) bool { return secs[i].ID < secs[j].ID })
 	if len(secs) > cellularMaxModems {
 		secs = secs[:cellularMaxModems]
 	}
@@ -148,12 +157,26 @@ func collectCellular(now time.Time, series *cellularSeriesStore) (*snapshot.Cell
 		// 未装 qmodem 或未配任何模组：与"未安装 dockerd"同款——条件隐藏，无 errors
 		return &snapshot.Cellular{Available: false}, nil
 	}
-	out, errs := buildCellular(secs, cellularUbusFetch, series, now)
+	ids := make([]string, 0, len(secs))
+	nets := make(map[string]string, len(secs))
+	for _, s := range secs {
+		ids = append(ids, s.ID)
+		if s.Network != "" {
+			nets[s.ID] = s.Network
+		}
+	}
+	out, errs := buildCellular(ids, cellularUbusFetch, series, now)
 	out.Errors = errs
 	if len(out.Modems) == 0 {
 		// uci 有 section 但对象缺失/全部读取失败 → 视为不可用（不报错：
 		// 网页端此时同样无可见数据，报错只会污染 errors 面板）
 		return &snapshot.Cellular{Available: false}, nil
+	}
+	// 数据接口（FM350 等以太网形态模组的 eth2）——供 net.wan.cellular 判定
+	for i := range out.Modems {
+		if n := nets[out.Modems[i].ID]; n != "" {
+			out.Modems[i].Network = n
+		}
 	}
 	// USB 链路速率/版本（生产路径；不注入 buildCellular，单测保持纯函数）
 	enrichUSBSpeeds(out.Modems, usbLinkInfo)
@@ -972,11 +995,32 @@ func (s *cellularSeriesStore) series(section string) []int64 {
 // AT 字段仍留在慢车道（10s，避免放大 AT 压力）。
 //
 // 仅单模组时生效：多模组无法把默认路由可靠映射到具体模组，保持原值（不误标）。
+// wanIsCellular 判断默认路由承载接口是否属于蜂窝模组数据面：qmodem 的
+// network 选项（FM350 等 RNDIS/ECM 形态，如 eth2）或 wwan* 原生接口
+// （ModemManager/QMI）。前端据此把上行标为蜂窝而不是有线 WAN。
+func wanIsCellular(ifname string, cell *snapshot.Cellular) bool {
+	if ifname == "" {
+		return false
+	}
+	if strings.HasPrefix(ifname, "wwan") {
+		return true
+	}
+	if cell == nil || !cell.Available {
+		return false
+	}
+	for _, m := range cell.Modems {
+		if m.Network != "" && m.Network == ifname {
+			return true
+		}
+	}
+	return false
+}
+
 func cellularDialOverlay(cell *snapshot.Cellular, wan snapshot.WAN) *snapshot.Cellular {
 	if cell == nil || !cell.Available || len(cell.Modems) != 1 {
 		return cell
 	}
-	if !strings.HasPrefix(wan.Ifname, "wwan") {
+	if !wan.Cellular {
 		return cell
 	}
 	m := cell.Modems[0]

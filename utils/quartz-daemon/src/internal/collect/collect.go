@@ -163,7 +163,7 @@ func (c *Collector) Fast() ([]byte, error) {
 	}
 	s.Host = c.hostFast(model)
 	s.System = c.systemFast()
-	s.Net = c.netFast(t0, proto)
+	s.Net = c.netFast(t0, proto, cellular)
 	s.Battery = c.batteryFast()
 	s.Docker = docker
 	s.Clients = clients

@@ -569,13 +569,16 @@ qmodem.1_1.state='disabled'
 qmodem.2_1=modem-device
 qmodem.2_1.path='/sys/bus/usb/devices/2-1/'
 qmodem.2_1.state='enabled'
+qmodem.2_1.network='eth2'
 qmodem.3_1=modem-device
 qmodem.usb0=modem-slot
 qmodem.bad-name=modem-device`
 	got := parseModemSections(raw)
-	want := "2_1,3_1"
-	if strings.Join(got, ",") != want {
-		t.Fatalf("enabled modem sections = %v, want %s", got, want)
+	if len(got) != 2 || got[0].ID != "2_1" || got[1].ID != "3_1" {
+		t.Fatalf("enabled modem sections = %+v, want 2_1,3_1", got)
+	}
+	if got[0].Network != "eth2" {
+		t.Fatalf("network = %q, want eth2", got[0].Network)
 	}
 }
 
@@ -643,7 +646,7 @@ func TestEnrichUSBSpeedsValueSlice(t *testing.T) {
 func TestCellularDialOverlay(t *testing.T) {
 	dial := &snapshot.CellularDial{Running: true, RxBps: 111, TxBps: 222}
 	cell := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{ID: "8_1", Dial: dial}}}
-	wan := snapshot.WAN{Ifname: "wwan0", Up: true, RxBps: 5000, TxBps: 600, IPv4: "10.3.16.20"}
+	wan := snapshot.WAN{Ifname: "wwan0", Up: true, Cellular: true, RxBps: 5000, TxBps: 600, IPv4: "10.3.16.20"}
 
 	got := cellularDialOverlay(cell, wan)
 	if got == cell {
@@ -661,9 +664,15 @@ func TestCellularDialOverlay(t *testing.T) {
 		t.Fatalf("source dial mutated: %+v", dial)
 	}
 
-	// 默认路由不是 wwan* → 原样返回（以太网 WAN + 备蜂窝）
+	// 默认路由不是模组数据面 → 原样返回（以太网 WAN + 备蜂窝）
 	if cellularDialOverlay(cell, snapshot.WAN{Ifname: "eth1", RxBps: 1}) != cell {
-		t.Fatal("non-wwan wan must not overlay")
+		t.Fatal("non-cellular wan must not overlay")
+	}
+	// FM350 形态：默认路由走模组 eth2（net.wan.cellular=true）→ 覆盖
+	eth2 := snapshot.WAN{Ifname: "eth2", Up: true, Cellular: true, RxBps: 7000, TxBps: 800, IPv4: "10.12.254.160"}
+	got = cellularDialOverlay(cell, eth2)
+	if got == cell || got.Modems[0].Dial.RxBps != 7000 || got.Modems[0].Dial.IPv4 != "10.12.254.160" {
+		t.Fatalf("eth2 cellular overlay failed: %+v", got)
 	}
 	// 多模组 → 原样（无法可靠映射）
 	two := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{Dial: dial}, {Dial: dial}}}
@@ -674,5 +683,29 @@ func TestCellularDialOverlay(t *testing.T) {
 	down := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{{Dial: &snapshot.CellularDial{Running: false}}}}
 	if cellularDialOverlay(down, wan) != down {
 		t.Fatal("non-running dial must not overlay")
+	}
+}
+
+func TestWanIsCellular(t *testing.T) {
+	cell := &snapshot.Cellular{Available: true, Modems: []snapshot.CellularModem{
+		{ID: "8_1", Network: "eth2"},
+	}}
+	cases := []struct {
+		ifname string
+		cell   *snapshot.Cellular
+		want   bool
+	}{
+		{"wwan0", nil, true},   // QMI/ModemManager 原生接口
+		{"wwan0.1", nil, true}, // 前缀兼容
+		{"eth2", cell, true},   // qmodem network 选项（FM350 RNDIS/ECM）
+		{"eth1", cell, false},  // 物理 WAN
+		{"eth2", nil, false},   // 无蜂窝数据时不臆测
+		{"", cell, false},      // 无默认路由
+		{"eth2", &snapshot.Cellular{Available: false}, false},
+	}
+	for _, c := range cases {
+		if got := wanIsCellular(c.ifname, c.cell); got != c.want {
+			t.Fatalf("wanIsCellular(%q) = %v, want %v", c.ifname, got, c.want)
+		}
 	}
 }

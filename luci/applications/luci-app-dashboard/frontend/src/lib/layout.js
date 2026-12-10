@@ -7,6 +7,16 @@ export const hasBattery = (p) => !!(p && p.battery && p.battery.available === tr
 export const hasCellular = (p) => !!(p && p.cellular && p.cellular.available === true
 	&& Array.isArray(p.cellular.modems) && p.cellular.modems.length);
 
+/* 默认路由是否由蜂窝模组数据面承载。daemon 已按 qmodem network 选项判定
+ * （FM350 走 eth2，不是 wwan*）；旧 daemon 无 cellular 字段时回退前缀判断。 */
+export function wanIsCellular(wan) {
+	if (!wan)
+		return false;
+	if (typeof wan.cellular === 'boolean')
+		return wan.cellular;
+	return !!(wan.ifname && String(wan.ifname).startsWith('wwan'));
+}
+
 /* 服务卡：services 开放映射有任一键，或 Docker 卡可用（Docker 行是服务卡的快捷入口）。
  * 只有 quartz-daemon 时服务卡整卡隐藏，采集状态留在页脚。 */
 export const hasServices = (p) => !!(p && ((p.services && Object.keys(p.services).length)

@@ -104,7 +104,10 @@ type WAN struct {
 	Up     bool   `json:"up"`
 	Ifname string `json:"ifname"`
 	Proto  string `json:"proto"`
-	IPv4   string `json:"ipv4"`
+	// Cellular 默认路由由蜂窝模组数据面承载（qmodem network 选项或 wwan*）。
+	// 2026-12-11 加法：FM350 走 eth2（RNDIS/ECM），不能再用 wwan 前缀判断。
+	Cellular bool   `json:"cellular,omitempty"`
+	IPv4     string `json:"ipv4"`
 	// IPv6 首个公网 GUA（跳过 fe80/ULA/temporary/deprecated；2026-10-19 加法）。
 	IPv6  string `json:"ipv6,omitempty"`
 	RxBps int64  `json:"rx_bps"`
@@ -274,9 +277,11 @@ type CellularModem struct {
 	VoltageMV     int    `json:"voltage_mv,omitempty"`
 	ConnectStatus string `json:"connect_status,omitempty"`
 	// 2026-10-21 加法：USB 链路速率/版本（USB 模组；PCIe 或无 sysfs 时省略）
-	USBSpeedMbps int                `json:"usb_speed_mbps,omitempty"`
-	USBVersion   string             `json:"usb_version,omitempty"`
-	NetworkType  string             `json:"network_type,omitempty"`
+	USBSpeedMbps int    `json:"usb_speed_mbps,omitempty"`
+	USBVersion   string `json:"usb_version,omitempty"`
+	NetworkType  string `json:"network_type,omitempty"`
+	// Network qmodem 数据接口（uci qmodem.<section>.network，如 eth2）。
+	Network      string             `json:"network,omitempty"`
 	CQIUL        int                `json:"cqi_ul,omitempty"`
 	CQIDL        int                `json:"cqi_dl,omitempty"`
 	AMBRUL       int                `json:"ambr_ul,omitempty"`

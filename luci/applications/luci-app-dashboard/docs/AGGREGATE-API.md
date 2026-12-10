@@ -69,7 +69,8 @@
 | 字段 | 类型 | 说明 |
 | :--- | :--- | :--- |
 | `wan.up` | bool | 在线状态 |
-| `wan.ifname` / `wan.proto` / `wan.ipv4` | string | 接口名 / 协议 / IPv4（无地址时可为空串） |
+| `wan.ifname` / `wan.proto` / `wan.ipv4` | string | 接口名 / 协议 / IPv4（无地址时可为空串）；`proto` 优先取默认路由接口（`l3_device` 匹配），其次名为 `wan` 的接口 |
+| `wan.cellular` | bool\|省略 | 默认路由由蜂窝模组数据面承载（`wwan*` 或与 `cellular.modems[].network` 一致，FM350 为 `eth2`）；2026-12-11 加法，前端据此标"蜂窝"而非有线 WAN |
 | `wan.ipv6` | string\|省略 | 首个**公网 GUA**（跳过 fe80/ULA/temporary/deprecated；2026-10-19 加法，IA v2 D9′）；无 GUA 时省略 |
 | `wan.rx_bps` / `wan.tx_bps` | int | 瞬时速率（字节/秒，按 `interval` 窗口计） |
 | `series` | object | 可空。`{ step, rx[], tx[] }`：环形缓冲，各 ≤120 点，`step` 秒/点；缺失时前端自累积（§5） |
@@ -140,11 +141,12 @@
 | `temp_c` | number\|省略 | 模组温度（`base_info.temperature`，去单位） |
 | `registered` / `operator` / `network_mode` | bool / string / string | 注册态（`get_current_band.status=="ok"`，无该能力时回退"拨号在跑"）/ 运营商（`ISP`，优先 `network_info`，缺失时回退 `sim_info.ISP`，如 `46001`）/ 归一化模式（`EN-DC → 5G NSA`） |
 | `at_port` / `voltage_mv` / `connect_status` | string / int / string（可选） | qmodem 首页 Base Information：AT 端口、电压（mV）、连接状态（2026-10-19 加法） |
+| `network` | string（可选） | qmodem 数据接口（`uci qmodem.<section>.network`，如 `eth2`）；用于判定默认路由是否为蜂窝上行（2026-12-11 加法） |
 | `network_type` / `cqi_ul` / `cqi_dl` / `ambr_ul` / `ambr_dl` | string / int×4（可选） | qmodem 首页 Network Information：网络类型（如 `TDD NR5G`）、CQI 上行/下行、AMBR 上行/下行（2026-10-19 加法） |
 | `cell_info` | object（可选） | qmodem 首页 Cell Information（单服务小区）：`{network_mode,duplex,mcc,mnc,tac,cell_id,pci,arfcn,band,ul_bandwidth,dl_bandwidth,scs}`；PCI/ARFCN/带宽优先取 `get_current_band` 补齐（2026-10-19 加法） |
 | `signal` | object\|省略 | `{rsrp, rsrq, sinr, rssi, quality_pct, series}`——四指标取上游 `progress_bar` 条目的值；`quality_pct` 用**同一条目的 min/max** 归一并 clamp 0–100（无标尺时回退 RSRP -140…-44）；`series{step,rsrp[]}` = **daemon 侧累积**的 RSRP 环形（≤60 点，10s/点 → 10 分钟窗口，三端同源曲线） |
 | `serving_cells` | array\|省略 | **≤4 条**，源自 `get_current_band.cells`：`{role, rat, band, channel, channel_type, pci, dl_bandwidth, ul_bandwidth, scs}` |
-| `dial` | object\|省略 | `{running, ipv4?, rx_bps?, tx_bps?}`；`running` 由上游**字符串布尔** `"true"/"false"` 归一；速率字符串（`"18.2 MB/s"`/`"150 Mbps"`）解析为 Byte/s（bit/byte 按大小写区分）。**2026-12-05 起**：默认路由为 `wwan*` 且仅单模组时，`rx_bps/tx_bps` 由快车道（1s）用接口计数器覆盖、`ipv4` 缺失时回填 WAN IPv4——不含 AT；其余 AT 字段仍 10s |
+| `dial` | object\|省略 | `{running, ipv4?, rx_bps?, tx_bps?}`；`running` 由上游**字符串布尔** `"true"/"false"` 归一；速率字符串（`"18.2 MB/s"`/`"150 Mbps"`）解析为 Byte/s（bit/byte 按大小写区分）。**2026-12-05 起**：`net.wan.cellular` 为 true（`wwan*` 或 qmodem 数据接口，如 FM350 的 `eth2`）且仅单模组时，`rx_bps/tx_bps` 由快车道（1s）用接口计数器覆盖、`ipv4` 缺失时回填 WAN IPv4——不含 AT；其余 AT 字段仍 10s |
 | `traffic` | object\|省略 | `{available, updated_at, rx_bytes, tx_bytes, reset{enabled,type,hour,day}}`；**宿主视角**：`rx_bytes`=下行、`tx_bytes`=上行。`available=false` = 本模组不支持统计（上游 generic 桩恒 `0`）→ 消费方**不得展示 0 值**。Quectel/QGDNRCNT 上游为模组视角（`total_rx≈宿主上行`），daemon 已交换归一 |
 | `sim` | object\|省略 | `{status, slot, switchable, isp?}`；`switchable` 来自 `get_sim_switch_capabilities.supportSwitch`（字符串 `"0"/"1"`）；`isp` = `sim_info.ISP`（如 `46001`；2026-10-19 加法）。存储容量、未读数、IMEI/IMSI/ICCID **不在本节**（页面级读/敏感值） |
 | `settings` | object\|省略 | `{usb_mode?, prefer?, lockband[]?}` 当前设置回显（尽力取，取不到即省略）。**语义**（读上游源码核实）：`usb_mode` = `get_mode` 的 **USB 拨号模式**（qmi/ecm/mbim/rndis/ncm，AT+QCFG="usbnet"）——**不是** 5G/4G 网络模式；`get_mode` 的对象形态（`{"mode":{"qmi":"1",...}}`）已解析为字符串；网络偏好在 `prefer`（`get_network_prefer` 的 3G/4G/5G 标志位归一，如 `"4G+5G"`）；`lockband` 为条目串（如 `"NR:41,78,79"`） |
@@ -258,3 +260,4 @@
 *2026-12-05 加法四（用户指令，不升版）：`interval` 默认 2s→**1s**、`net.series` 上限 60→**120** 点（保持 2 分钟窗口）；`services.<id>.enabled`（可选）标注手动停用，避免 "停用" 被消费方误报为异常；dashboard 轮询 5s→1s。*
 
 *2026-12-05 加法五（不升版）：`cellular.modems[].dial` 的速率/IPv4 在默认路由为 `wwan*`（单模组）时随快车道 1s 刷新（接口计数器，不发 AT）；信号/服务小区/流量/SIM 等 AT 字段保持 10s 慢车道。dashboard 蜂窝卡移除 RSRP 折线图（`signal.series` 保留给 App）。*
+*2026-12-11 加法六（不升版）：`wan.cellular`（默认路由是否由模组数据面承载；FM350 走 `eth2` 而非 `wwan*`）+ `cellular.modems[].network`；`dial` 快车道覆盖改以 `wan.cellular` 为准；`wan.proto` 改为默认路由接口优先（modem 拨号时不再取备用 wan 的 dhcp）。dashboard 上行卡据此把蜂窝标为「主上行」。*

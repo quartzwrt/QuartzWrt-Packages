@@ -105,8 +105,9 @@
 
 - **WAN 接口解析（分层，快路径为主）**：
   1. 快（每周期）：`/proc/net/route` 默认路由（Destination=00000000）的 Iface；接口地址（`ipv4`）用 Go `net.Interfaces` 取该接口 IPv4（微秒级，不 exec）；
-  2. 慢（10s 刷新）：`ubus call network.interface.wan status` 取 `proto`（`l3_device` 用于校正默认路由设备，如 pppoe-wan）；
+  2. 慢（10s 刷新）：`ubus call network.interface.wan status` 取 `proto`（`l3_device` 用于校正默认路由设备，如 pppoe-wan）；**`proto` 取值以默认路由接口（`l3_device` 匹配）优先**，其次名为 `wan` 的接口——modem 拨号/pppoe 时物理 wan 只是备用，不能拿它的 dhcp 冒充当前上行（2026-12-11 修正）；
   3. 无默认路由且无 wan 段（VM 实测形态）→ `up=false`、`ifname/proto/ipv4` 空串——**合法态，不记 `errors`**。
+- `cellular`（2026-12-11 加法）：默认路由承载接口属于模组数据面 → `true`。判定 = `wwan*` 前缀，或与 `cellular.modems[].network`（`uci qmodem.<section>.network`，FM350 为 `eth2`）一致；前端据此把上行标为蜂窝而不是有线 WAN。
 - `up` = 默认路由存在 且 承载接口 operstate **非 down**（实现期修正：pppoe/wireguard 等隧道接口 operstate 常为 "unknown"，按原措辞会误判离线——仅 "down" 视为离线）。
 - `rx_bps`/`tx_bps`：`/sys/class/net/<ifname>/statistics/{rx,tx}_bytes` delta ÷ Δt；Δ 为负（计数器回绕 / 接口重建）→ 重置基点并记 0。
 - `series`：内存环形缓冲，`step = interval`，各数组 ≤120 点（1s × 120 = 2 分钟窗口），初值 `[0]`（契约示例同款）。
@@ -187,7 +188,7 @@
 
 **序列**：`signal.series`（RSRP 环形 ≤60 点，10s/点）由 **daemon 侧累积**（每模组一环形，仅慢 goroutine 访问）——三端曲线同源，消费方零本地累积；读取失败即 `drop`（避免断档后新旧点相连）。
 
-**拨号速率快车道覆盖（2026-12-05 加法）**：`dial.rx_bps/tx_bps` 原本来自 `network_info` 的 `+GTSTATIS`（AT，上游缓存 10s），卡片上"拨号 ↓/↑"因此 10s 才动。快周期在装配快照后调用 `cellularDialOverlay()`：**默认路由为 `wwan*` 且仅单模组**时，用 `net.wan` 的接口计数器（同 1s 粒度）覆盖拨号速率、`ipv4` 缺失时回填 WAN IPv4；返回浅拷贝，**不改写慢车道缓存**（Fast/Slow 共用指针）。多模组 / 以太网 WAN 时保持原值（无法把接口可靠映射到具体模组）。信号/服务小区/流量/SIM 等 AT 字段不受影响（仍 10s，避免放大 AT 压力）。
+**拨号速率快车道覆盖（2026-12-05 加法）**：`dial.rx_bps/tx_bps` 原本来自 `network_info` 的 `+GTSTATIS`（AT，上游缓存 10s），卡片上"拨号 ↓/↑"因此 10s 才动。快周期在装配快照后调用 `cellularDialOverlay()`：**`net.wan.cellular` 为 true（`wwan*` 或 qmodem 数据接口，如 FM350 的 `eth2`）且仅单模组**时，用 `net.wan` 的接口计数器（同 1s 粒度）覆盖拨号速率、`ipv4` 缺失时回填 WAN IPv4；返回浅拷贝，**不改写慢车道缓存**（Fast/Slow 共用指针）。多模组 / 以太网 WAN 时保持原值（无法把接口可靠映射到具体模组）。信号/服务小区/流量/SIM 等 AT 字段不受影响（仍 10s，避免放大 AT 压力）。
 
 ## 4. 输出、自守与错误语义（契约 §6 生产者义务逐条落地）
 

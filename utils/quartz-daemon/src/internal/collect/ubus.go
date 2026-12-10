@@ -78,16 +78,18 @@ func ubusWANProto(defaultIface string) string {
 	if json.Unmarshal(out, &d) != nil {
 		return ""
 	}
-	for _, i := range d.Interface {
-		if i.Interface == "wan" && i.Proto != "" {
-			return i.Proto
-		}
-	}
+	// 默认路由承载接口优先：蜂窝拨号（qmodem 8_1 / eth2）或 pppoe 时，
+	// 名为 wan 的接口只是备用，不能拿它的 proto 冒充当前上行。
 	if defaultIface != "" {
 		for _, i := range d.Interface {
 			if i.L3Device == defaultIface && i.Proto != "" && i.Proto != "none" {
 				return i.Proto
 			}
+		}
+	}
+	for _, i := range d.Interface {
+		if i.Interface == "wan" && i.Proto != "" {
+			return i.Proto
 		}
 	}
 	return ""

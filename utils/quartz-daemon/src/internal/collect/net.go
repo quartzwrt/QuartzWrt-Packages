@@ -16,13 +16,15 @@ type netCounters struct {
 	ts     time.Time
 }
 
-// netFast 组装 net 节（契约 §3.3）；proto 来自慢刷缓存。
-func (c *Collector) netFast(now time.Time, proto string) snapshot.Net {
+// netFast 组装 net 节（契约 §3.3）；proto 与 cellular（慢刷缓存）来自慢车道。
+// cellular 用于标记默认路由是否由模组数据面承载（FM350 的 eth2 等）。
+func (c *Collector) netFast(now time.Time, proto string, cellular *snapshot.Cellular) snapshot.Net {
 	var n snapshot.Net
 	n.WAN.Proto = proto
 
 	ifname := parseDefaultRoute(readFile("/proc/net/route"))
 	n.WAN.Ifname = ifname
+	n.WAN.Cellular = wanIsCellular(ifname, cellular)
 	if ifname != "" {
 		oper := readTrim("/sys/class/net/" + ifname + "/operstate")
 		// pppoe/wireguard 等隧道接口 operstate 常为 "unknown"：仅 "down" 视为离线

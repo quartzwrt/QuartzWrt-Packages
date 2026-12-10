@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import { Dot, EmptyState, ErrorChip, IpValue } from '../primitives.js';
 import { fmtRate, fmtBytes, fmtTemp } from '../../lib/format.js';
+import { wanIsCellular } from '../../lib/layout.js';
 import { operatorMeta } from '@shared/operators.js';
 import { rsrpQuality } from '@shared/format.js';
 
@@ -59,7 +60,7 @@ const operatorText = computed(() => (operator.value ? operator.value.name : '—
 const dialIpv4 = computed(() => {
 	if (dial.value && dial.value.ipv4) return dial.value.ipv4;
 	const wan = props.payload.net && props.payload.net.wan;
-	if (wan && wan.ifname && String(wan.ifname).startsWith('wwan') && wan.ipv4) return wan.ipv4;
+	if (wanIsCellular(wan) && wan.ipv4) return wan.ipv4;
 	return '';
 });
 const rxText = computed(() => (dial.value && dial.value.running ? fmtRate(dial.value.rx_bps || 0) : '—'));

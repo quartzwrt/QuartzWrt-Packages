@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import { Dot } from './primitives.js';
 import { maskIp, fmtRate, fmtAgo } from '../lib/format.js';
-import { bandixActiveCount } from '../lib/layout.js';
+import { bandixActiveCount, wanIsCellular } from '../lib/layout.js';
 
 const props = defineProps({
 	payload: { type: Object, required: true },
@@ -24,10 +24,8 @@ const cellular = computed(() => {
 	if (!c || c.available !== true || !Array.isArray(c.modems) || !c.modems.length) return null;
 	return c.modems[0];
 });
-const cellularBackup = computed(() => {
-	const w = wan.value;
-	return !(w && w.ifname && String(w.ifname).startsWith('wwan'));
-});
+/* 默认路由由模组数据面承载（qmodem eth2 / wwan*）→ 蜂窝是主上行 */
+const cellularBackup = computed(() => !wanIsCellular(wan.value));
 const cellularSub = computed(() => {
 	const m = cellular.value;
 	if (!m) return '';

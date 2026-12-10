@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import { Dot, IpValue, Sparkline } from '../primitives.js';
 import { fmtRate, fmtUptime } from '../../lib/format.js';
 import { operatorName } from '@shared/operators.js';
-import { bandixActiveCount } from '../../lib/layout.js';
+import { bandixActiveCount, wanIsCellular } from '../../lib/layout.js';
 
 const props = defineProps({ payload: { type: Object, required: true }, host: { type: Object, default: () => ({}) } });
 const t = (s) => (props.host.t ? props.host.t(s) : s);
@@ -19,7 +19,9 @@ const modem = computed(() => {
 	const c = props.payload.cellular;
 	return (c && c.available === true && Array.isArray(c.modems) && c.modems.length) ? c.modems[0] : null;
 });
-const branchPrimary = computed(() => !!(wan.value && wan.value.ifname && String(wan.value.ifname).startsWith('wwan')));
+/* 默认路由由模组数据面承载（qmodem eth2 / wwan*）时，蜂窝是主上行而不是备用 */
+const wanCellular = computed(() => wanIsCellular(wan.value));
+const branchPrimary = wanCellular;
 const branchRates = computed(() => {
 	const d = modem.value && modem.value.dial;
 	if (!d || !d.running) return null;
@@ -76,7 +78,7 @@ const peak = computed(() => {
 			<span class="qzd-picon" aria-hidden="true">
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/></svg>
 			</span>
-			<div class="qzd-path-name">WAN</div>
+			<div class="qzd-path-name">{{ t(wanCellular ? 'Cellular' : 'WAN') }}</div>
 			<div class="qzd-path-val">{{ wan ? wan.ifname + ' · ' + wan.proto : '—' }}</div>
 			<div class="qzd-path-sub">
 				<IpValue v-if="wan && wan.ipv4" :value="wan.ipv4" :show-label="t('Click to reveal')" :hide-label="t('Click to hide')" />
