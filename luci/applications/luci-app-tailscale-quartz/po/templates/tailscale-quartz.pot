@@ -1,0 +1,877 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"MIME-Version: 1.0\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "%d of %d lines"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "%s copied."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Accept routes"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Accept subnet routes advertised by other nodes."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Accept subnets"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Access"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Access control"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Add this address"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Advertise subnets"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "After enabling, DERP/netmap/MagicDNS events appear here; the full log is on the Logs tab."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "After sign-in this list shows this router, phones, computers and any exit node."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "App API on 443"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Applied just now"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Apply"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Apply again"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Apply failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Applying Tailscale settings…"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Auth key"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Authorize this device in a browser"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Backend"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Basic"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Block all incoming connections from the tailnet."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Cancel"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Certificate pinning (App)"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Check the service and the logs tab, then apply again."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Clear filter"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Clear the filter or refresh the log."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Complete Tailscale sign-in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Configuration status"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Connect from the App"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Connecting…"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Connection error"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Control plane"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Control server"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Copy MagicDNS name"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Copy diagnostics"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Copy failed; select the value manually."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Copy link"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Copy tailnet IPv4"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Could not generate a login link: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Could not load the form"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Counters come from the kernel interface and reset when tailscaled restarts."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Danger zone"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Device name"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Diagnostics"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disable"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disable SNAT so both subnets can communicate at layer 3."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disable Tailscale"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disable Tailscale?"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disable failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Disabled"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enable"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enable Tailscale"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enable and sign in; IPv4/IPv6, MTU and counters will appear here."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enable failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enabled"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Enabling starts tailscaled and recreates the tailscale interface, firewall zone and dnsmasq forwarding. Identity and state are preserved."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Error"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Exit node"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Expose physical network routes into Tailscale, e.g. 10.0.0.0/24."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Filter by keyword, e.g. derp, dns, error"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Filter logs"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Firewall access"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Firewall mode"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Generate a login link and authorize this device in a browser. The network, firewall and MagicDNS glue is applied automatically after sign-in."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Generating a login link…"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Head"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "I have signed in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "IPv4"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "IPv6"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Installed routes"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Interface"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Interface & traffic"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "LAN → Tailscale"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Leave empty for the official Tailscale control plane. A headscale URL must include http:// or https://."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Leave empty to use the system hostname"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Live"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Live values only while the interface exists."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Login URL"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Logs"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "MTU"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "MagicDNS"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "More actions"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Needs attention"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "No log lines"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "No login URL was returned. Check the logs."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "No matching log lines"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "No online exit nodes; only None is available."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "No tailscale interface yet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Node joined"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "None"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Not installed"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Not joined"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Not joined to a tailnet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Not running"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Not signed in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Nothing logged yet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Offer as exit node"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Offer this router as an exit node for outbound internet traffic from the tailnet."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Offline"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Online"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Online state comes from tailscale status."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Only expose the subnets that need to be reachable. Access control selects the tailnet ↔ LAN/WAN forwarding directions."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Only lines matching logread -e tailscale are shown; filtering happens in the browser."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Open App · Remote access"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Open console"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Open login page"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Open the link in a browser and authorize this device. The link is valid for about 15 minutes."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Optional, used only for the first login. The key is stored in plain text in /etc/config/tailscale; prefer interactive sign-in and clear it afterwards."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Overview"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Paste the IPv4 or MagicDNS name"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Pause"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Paused"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Peer"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Peers & network"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Port"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Quartz App uses its embedded tsnet node to reach this router on 443 — no system VPN, no public port."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Read-only values from UCI and the daemon."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Ready"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Recent activity"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Recheck"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Reconcile tailscaled, firewall and dnsmasq with the current UCI."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Refresh"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Refresh every 3 s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Refresh status"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Remote access"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Remote access self-check"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Remove identity and the MagicDNS/network/firewall glue."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Reset"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Reset failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Resume"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Router"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Routing & access"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Run an SSH server on this machine and expose it to the tailnet."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Running"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "SSH"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Save & apply"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Save failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Saving runs tailscale_helper apply, which reconciles the interface, firewall and MagicDNS. Disabling keeps identity/state."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Saving runs tailscale_helper apply. "
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Saving…"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Self-check finished: %d of %d passed."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Self-check unavailable"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Send the default route through a machine in the tailnet."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Server"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Service running"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Settings"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Settings applied."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Shields Up"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign out"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign out and clean up"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign out and unbind"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign out and unbind?"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign-in required"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Sign-out failed: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Signed in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Signed out and cleaned up."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Site to site"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Starting"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Status unavailable: %s"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "StdErr log"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "StdOut log"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Stop the daemon and clean the glue; state is kept for the next enable."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Stopped"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Subnet routes advertised by other nodes."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Switch on this page or apply the helper"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tail"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailnet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailnet address"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale is disabled"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale log lines"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale logs"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale pages"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale settings saved and applied."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale sign-in"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale status"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale → LAN"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Tailscale → WAN"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The daemon is stopped and the glue removed while disabled; state and identity are preserved."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The daemon stops and the firewall/network/MagicDNS glue is removed. Identity and state are preserved for the next enable."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The following checks are evaluated on the router."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The latest tailscale log lines; the full log is on the Logs tab."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The router did not return status items."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The router will apply the network, firewall and MagicDNS glue after sign-in."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "These actions affect the remote-access path and require confirmation where needed."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "This device"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "This device and the other machines in the same tailnet."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "This device leaves the tailnet and the MagicDNS/network/firewall glue is removed. State is kept, but remote access requires signing in again."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "This router"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "This router has not joined a tailnet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Total download"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Total upload"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Turn on the embedded tsnet node"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "UP"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Unavailable"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Use the official control plane by default, or point at a self-hosted headscale instance."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Value"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Version"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "View logs"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "WAN → Tailscale"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Waiting for daemon"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Waiting for sign-in to complete…"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "configured"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "now"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "online"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "peers online"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "tailnet"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "tailnet IPv4"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "tailscaled is not healthy"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "tailscaled is not running. Apply again to start it."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "unknown error"
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Use the network address (e.g. 192.168.1.0/24, not 192.168.1.1/24)."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Use the network address, e.g. 192.168.1.0/24."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Use the network address, e.g. 10.0.0.0/24."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "After saving, approve the route in the Tailscale admin console (Machines → this device → Edit route settings)."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "The peer must also accept this router's advertised subnet for the return path."
+msgstr ""
+
+#: luci-app-tailscale-quartz/htdocs/luci-static/resources/view/tailscale/overview.js
+msgid "Refresh every 5 s"
+msgstr ""

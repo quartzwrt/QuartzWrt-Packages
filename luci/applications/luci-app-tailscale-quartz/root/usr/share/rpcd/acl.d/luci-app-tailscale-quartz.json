@@ -1,0 +1,60 @@
+{
+	"luci-app-tailscale-quartz": {
+		"description": "Grant access to Tailscale configuration (QuartzWrt)",
+		"read": {
+			"file": {
+				"/sbin/ip -s -j ad": [
+					"exec"
+				],
+				"/sbin/logread -e tailscale": [
+					"exec"
+				],
+				"/usr/sbin/logread -e tailscale": [
+					"exec"
+				],
+				"/usr/sbin/tailscale status --json": [
+					"exec"
+				],
+				"/usr/sbin/tailscale ip -4": [
+					"exec"
+				],
+				"/usr/sbin/tailscale ip -6": [
+					"exec"
+				],
+				"/usr/sbin/tailscale version": [
+					"exec"
+				],
+				"/usr/libexec/logread-ubox -e tailscale": [
+					"exec"
+				]
+			},
+			"ubus": {
+				"quartz.tailscale": [
+					"status",
+					"self_check",
+					"config_get"
+				],
+				"service": [
+					"list"
+				]
+			},
+			"uci": [
+				"tailscale",
+				"network"
+			]
+		},
+		"write": {
+			"ubus": {
+				"quartz.tailscale": [
+					"login",
+					"logout",
+					"apply",
+					"config_set"
+				]
+			},
+			"uci": [
+				"tailscale"
+			]
+		}
+	}
+}

@@ -30,7 +30,7 @@ QuartzWrt 的 Web 界面、Android App 与蜂窝管理共用一套数据契约�
 | `luci/applications/luci-app-quartzmodem` | QuartzModem：qmodem 的现代化界面，覆盖信号、小区、拨号、SIM / 短信、AT 与流量 |
 | `luci/applications/luci-app-quartz-update` | 更新中心：GitHub Release 检测、签名 OTA 检查与应用升级 |
 | `luci/applications/luci-app-quartz-screen-xgp` | 西瓜皮小屏（GC9307）的页面、亮度、方向与夜间调光 |
-| `luci/applications/luci-app-tailscale` | Tailscale 适配版：与 daemon / App 的远程访问链路对齐 |
+| `luci/applications/luci-app-tailscale-quartz` | Tailscale 控制台：Quartz UI + `quartz.tailscale` 契约，与 daemon / App 远程访问联动 |
 | `luci/applications/luci-app-usb-tether` | USB 网络共享入口 |
 | `utils/quartz-daemon` | 数据聚合守护进程：1 秒快照、蜂窝慢车道、探针与历史序列 |
 | `utils/quartz-app-api` | App 专属 RPC：配对、令牌、快照与受控写面 |

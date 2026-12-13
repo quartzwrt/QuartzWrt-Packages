@@ -1,0 +1,2638 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design data-darkmode="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailscale · QuartzWrt 控制台（设计草稿）</title>
+<style>
+/* ==========================================================================
+   QuartzWrt — Tailscale 控制台设计草稿
+   只使用生产主题 luci-theme-quartz 的 --qz-* token；本文件为独立原型，
+   不引入外部字体/脚本，所有图标为内联 SVG。
+   ========================================================================== */
+
+:root {
+	--qz-bg-base: #ededf0;
+	--qz-bg-panel-rgb: 255, 255, 255;
+	--qz-bg-well-rgb: 236, 236, 240;
+	--qz-bg-panel: rgb(var(--qz-bg-panel-rgb));
+	--qz-bg-well: rgb(var(--qz-bg-well-rgb));
+	--qz-bg-raised: #ffffff;
+	--qz-chrome-rgb: 250, 250, 252;
+	--qz-chrome: rgba(var(--qz-chrome-rgb), .82);
+	--qz-chrome-solid: #fafafc;
+	--qz-scrim: rgba(244, 244, 246, .62);
+
+	--qz-border: rgba(0, 0, 0, .075);
+	--qz-border-strong: rgba(0, 0, 0, .13);
+	--qz-glass-edge: rgba(255, 255, 255, .65);
+
+	--qz-text: rgba(0, 0, 0, .88);
+	--qz-text-2: rgba(0, 0, 0, .56);
+	--qz-text-3: rgba(0, 0, 0, .34);
+
+	--qz-accent: #007aff;
+	--qz-accent-text: #0062cc;
+	--qz-ok: #248a3d;
+	--qz-ok-text: #1b6b2f;
+	--qz-warn: #b25000;
+	--qz-err: #d70015;
+	--qz-focus: rgba(0, 122, 255, .30);
+	--qz-err-text: #c8141f;
+	--qz-warn-text: #9a4d00;
+
+	--qz-hover: rgba(0, 0, 0, .045);
+	--qz-active: rgba(0, 0, 0, .085);
+
+	--qz-radius-lg: 16px;
+	--qz-radius: 12px;
+	--qz-radius-sm: 8px;
+	--qz-radius-xs: 6px;
+	--qz-shell-gap: 12px;
+	--qz-sidebar-w: 232px;
+	--qz-topbar-h: 52px;
+	--qz-content-pad-x: 24px;
+	--qz-blur: 20px;
+	--qz-saturate: 1.5;
+	--qz-ease: cubic-bezier(.2, 0, 0, 1);
+	--qz-dur: 160ms;
+
+	--qz-shadow-raised: 0 2px 8px rgba(0, 0, 0, .10);
+	--qz-shadow-modal: 0 24px 64px rgba(0, 0, 0, .22), 0 2px 8px rgba(0, 0, 0, .10);
+
+	/* 本页主按钮的可访问蓝色（浅色底白字 ≥ 4.5:1） */
+	--qz-action-bg: #0062cc;
+	--qz-action-bg-hover: #0056b3;
+	--qz-action-fg: #ffffff;
+
+	--qz-ok-soft: rgba(36, 138, 61, .10);
+	--qz-warn-soft: rgba(178, 80, 0, .10);
+	--qz-err-soft: rgba(215, 0, 21, .09);
+	--qz-accent-soft: rgba(0, 98, 204, .09);
+
+	--qz-font-sans: "MiSans VF", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	--qz-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+	color-scheme: light;
+}
+
+:root[data-darkmode="true"] {
+	--qz-bg-base: #0e0e10;
+	--qz-bg-panel-rgb: 34, 34, 36;
+	--qz-bg-well-rgb: 23, 23, 25;
+	--qz-bg-panel: rgb(var(--qz-bg-panel-rgb));
+	--qz-bg-well: rgb(var(--qz-bg-well-rgb));
+	--qz-bg-raised: #3a3a3d;
+	--qz-chrome-rgb: 30, 30, 33;
+	--qz-chrome: rgba(var(--qz-chrome-rgb), .80);
+	--qz-chrome-solid: #141416;
+	--qz-scrim: rgba(13, 13, 15, .64);
+
+	--qz-border: rgba(255, 255, 255, .085);
+	--qz-border-strong: rgba(255, 255, 255, .14);
+	--qz-glass-edge: rgba(255, 255, 255, .07);
+
+	--qz-text: rgba(255, 255, 255, .94);
+	--qz-text-2: rgba(255, 255, 255, .66);
+	--qz-text-3: rgba(255, 255, 255, .38);
+
+	--qz-accent: #0a84ff;
+	--qz-accent-text: #6cb4ff;
+	--qz-ok: #32d74b;
+	--qz-ok-text: #5ee07a;
+	--qz-warn: #ff9f0a;
+	--qz-err: #ff453a;
+	--qz-focus: rgba(10, 132, 255, .35);
+	--qz-err-text: #ff8a80;
+	--qz-warn-text: #ffb340;
+
+	--qz-hover: rgba(255, 255, 255, .055);
+	--qz-active: rgba(255, 255, 255, .10);
+
+	--qz-action-bg: #6cb4ff;
+	--qz-action-bg-hover: #8ac6ff;
+	--qz-action-fg: #08131f;
+
+	--qz-ok-soft: rgba(50, 215, 75, .12);
+	--qz-warn-soft: rgba(255, 159, 10, .12);
+	--qz-err-soft: rgba(255, 69, 58, .12);
+	--qz-accent-soft: rgba(108, 180, 255, .12);
+
+	--qz-shadow-raised: 0 2px 8px rgba(0, 0, 0, .35);
+	--qz-shadow-modal: 0 24px 64px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .30);
+
+	color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- base */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { min-height: 100%; }
+
+body {
+	margin: 0;
+	background: var(--qz-bg-base);
+	color: var(--qz-text);
+	font-family: var(--qz-font-sans);
+	font-size: 13.5px;
+	line-height: 1.55;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--qz-accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+:focus-visible {
+	outline: 2px solid var(--qz-accent);
+	outline-offset: 2px;
+}
+
+::selection { background: var(--qz-focus); }
+
+.skip-link {
+	position: fixed;
+	left: 12px;
+	top: 12px;
+	z-index: 200;
+	padding: 8px 12px;
+	border-radius: var(--qz-radius-sm);
+	background: var(--qz-bg-raised);
+	border: 1px solid var(--qz-border-strong);
+	transform: translateY(-160%);
+	transition: transform var(--qz-dur) var(--qz-ease);
+}
+.skip-link:focus { transform: translateY(0); }
+
+.svg-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.icon {
+	width: 16px;
+	height: 16px;
+	flex: 0 0 auto;
+	display: block;
+}
+.icon-lg { width: 20px; height: 20px; }
+.icon-sm { width: 14px; height: 14px; }
+
+.mono {
+	font-family: var(--qz-font-mono);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -.01em;
+}
+
+/* ---------------------------------------------------------------- shell */
+#qz-sidebar {
+	position: fixed;
+	z-index: 100;
+	top: var(--qz-shell-gap);
+	left: var(--qz-shell-gap);
+	bottom: var(--qz-shell-gap);
+	width: var(--qz-sidebar-w);
+	display: flex;
+	flex-direction: column;
+	padding: 14px 12px 10px;
+	background: var(--qz-chrome);
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius-lg);
+	box-shadow: inset 0 1px 0 var(--qz-glass-edge);
+	-webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+	backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+	transition: transform .24s var(--qz-ease);
+}
+
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 2px 8px 14px;
+	min-width: 0;
+}
+.brand-logo { width: 30px; height: 30px; flex: 0 0 auto; }
+.brand-text { min-width: 0; line-height: 1.3; }
+.brand-text strong {
+	display: block;
+	font-size: 14px;
+	font-weight: 650;
+	letter-spacing: -.01em;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.brand-text small {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: .09em;
+	text-transform: uppercase;
+	color: var(--qz-text-2);
+}
+
+.nav-group { margin-top: 12px; }
+.nav-group:first-of-type { margin-top: 0; }
+.nav-label {
+	padding: 0 10px 5px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .075em;
+	text-transform: uppercase;
+	color: var(--qz-text-2);
+}
+.nav-list { display: flex; flex-direction: column; gap: 2px; }
+.nav-item {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	height: 34px;
+	padding: 0 10px;
+	border: 1px solid transparent;
+	border-radius: var(--qz-radius-sm);
+	color: var(--qz-text-2);
+	font-size: 12.5px;
+	font-weight: 500;
+	text-decoration: none;
+	transition: background-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease);
+}
+.nav-item:hover { background: var(--qz-hover); color: var(--qz-text); text-decoration: none; }
+.nav-item .nav-badge {
+	margin-left: auto;
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	color: var(--qz-text-2);
+}
+.nav-item.is-active {
+	background: var(--qz-bg-raised);
+	border-color: var(--qz-border);
+	color: var(--qz-text);
+	font-weight: 550;
+}
+.nav-item.is-active .icon { color: var(--qz-accent-text); }
+
+.sidebar-foot {
+	margin-top: auto;
+	padding: 10px 8px 2px;
+	border-top: 1px solid var(--qz-border);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.user-avatar {
+	width: 26px;
+	height: 26px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border);
+	color: var(--qz-text-2);
+}
+.user-meta { min-width: 0; line-height: 1.4; }
+.user-meta strong { display: block; font-size: 12px; font-weight: 600; }
+.user-meta small { display: block; font-size: 12px; color: var(--qz-text-2); }
+
+header {
+	position: fixed;
+	z-index: 90;
+	top: var(--qz-shell-gap);
+	left: calc(var(--qz-shell-gap) * 2 + var(--qz-sidebar-w));
+	right: var(--qz-shell-gap);
+	height: var(--qz-topbar-h);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 12px;
+	background: var(--qz-chrome);
+	border: 1px solid var(--qz-border);
+	border-radius: 14px;
+	box-shadow: inset 0 1px 0 var(--qz-glass-edge);
+	-webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+	backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+}
+
+.icon-btn {
+	width: 32px;
+	height: 32px;
+	display: inline-grid;
+	place-items: center;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--qz-radius-sm);
+	background: transparent;
+	color: var(--qz-text-2);
+	transition: background-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease);
+}
+.icon-btn:hover { background: var(--qz-hover); color: var(--qz-text); }
+
+#nav-toggle { display: none; }
+
+.crumbs {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	font-size: 12.5px;
+}
+.crumb-muted { color: var(--qz-text-2); white-space: nowrap; }
+.crumb-sep { color: var(--qz-text-2); }
+.crumb-current {
+	color: var(--qz-text);
+	font-weight: 550;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+
+.uptime {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 9px;
+	height: 26px;
+	border: 1px solid var(--qz-border);
+	border-radius: 999px;
+	color: var(--qz-text-2);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.uptime .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--qz-ok); }
+
+#maincontent {
+	margin-left: calc(var(--qz-shell-gap) * 2 + var(--qz-sidebar-w));
+	padding: calc(var(--qz-topbar-h) + var(--qz-shell-gap) + 22px) var(--qz-content-pad-x) 24px;
+	max-width: 1480px;
+}
+
+.page-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 26px;
+	padding-top: 14px;
+	border-top: 1px solid var(--qz-border);
+	color: var(--qz-text-2);
+	font-size: 12px;
+}
+.page-foot .foot-left { display: flex; align-items: center; gap: 8px; }
+
+/* ---------------------------------------------------------------- page head */
+.qz-page-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 20px;
+	margin: 0 0 18px;
+}
+.qz-eyebrow {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: var(--qz-text-2);
+	margin-bottom: 5px;
+}
+.qz-page-head h1 {
+	margin: 0;
+	font-size: 24px;
+	line-height: 1.15;
+	font-weight: 650;
+	letter-spacing: -.015em;
+}
+.qz-page-head p {
+	margin: 6px 0 0;
+	max-width: 62ch;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--qz-text-2);
+}
+.qz-page-head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+
+.demo-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 8px;
+	border: 1px dashed var(--qz-border-strong);
+	border-radius: var(--qz-radius-xs);
+	color: var(--qz-text-2);
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- buttons */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--qz-border-strong);
+	border-radius: var(--qz-radius-sm);
+	background: var(--qz-bg-raised);
+	color: var(--qz-text);
+	font-size: 12.5px;
+	font-weight: 550;
+	line-height: 1;
+	white-space: nowrap;
+	transition: background-color var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease), color var(--qz-dur) var(--qz-ease);
+}
+.btn:hover { background: var(--qz-bg-well); text-decoration: none; }
+.btn:disabled { opacity: .55; }
+.btn.primary {
+	background: var(--qz-action-bg);
+	border-color: transparent;
+	color: var(--qz-action-fg);
+}
+.btn.primary:hover { background: var(--qz-action-bg-hover); }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--qz-text-2); }
+.btn.ghost:hover { background: var(--qz-hover); color: var(--qz-text); }
+.btn.danger { color: var(--qz-err-text); border-color: var(--qz-border-strong); background: transparent; }
+.btn.danger:hover { background: var(--qz-err-soft); }
+.btn.sm { min-height: 28px; padding: 0 9px; font-size: 12px; }
+.btn.block { width: 100%; }
+
+/* ---------------------------------------------------------------- chips */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 22px;
+	padding: 1px 8px;
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius-xs);
+	background: var(--qz-bg-well);
+	color: var(--qz-text-2);
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+.chip.ok { color: var(--qz-ok-text); background: var(--qz-ok-soft); border-color: transparent; }
+.chip.warn { color: var(--qz-warn-text); background: var(--qz-warn-soft); border-color: transparent; }
+.chip.err { color: var(--qz-err-text); background: var(--qz-err-soft); border-color: transparent; }
+.chip.accent { color: var(--qz-accent-text); background: var(--qz-accent-soft); border-color: transparent; }
+.chip .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.chip.mono { font-family: var(--qz-font-mono); font-size: 12px; }
+
+.chip-x {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 26px;
+	padding: 1px 4px 1px 8px;
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius-xs);
+	background: var(--qz-bg-well);
+	color: var(--qz-text);
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+}
+.chip-x button {
+	width: 20px;
+	height: 20px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--qz-text-2);
+}
+.chip-x button:hover { background: var(--qz-hover); color: var(--qz-err-text); }
+
+/* ---------------------------------------------------------------- ribbon */
+.ts-ribbon {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 18px;
+	align-items: center;
+	padding: 18px 20px;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius);
+	overflow: hidden;
+}
+.ts-ribbon::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 1px 0 var(--qz-glass-edge);
+	pointer-events: none;
+}
+.ts-ribbon-main { min-width: 0; }
+.ts-state-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.state-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--qz-text-2);
+	box-shadow: 0 0 0 3px var(--qz-hover);
+}
+.state-dot.ok { background: var(--qz-ok); box-shadow: 0 0 0 3px var(--qz-ok-soft); }
+.state-dot.warn { background: var(--qz-warn); box-shadow: 0 0 0 3px var(--qz-warn-soft); }
+.state-dot.err { background: var(--qz-err); box-shadow: 0 0 0 3px var(--qz-err-soft); }
+.state-dot.starting { background: var(--qz-accent); box-shadow: 0 0 0 3px var(--qz-accent-soft); }
+#state-label { font-size: 12.5px; font-weight: 600; letter-spacing: .01em; }
+.state-node { font-size: 12.5px; font-weight: 550; color: var(--qz-text); }
+.state-sep { width: 1px; height: 13px; background: var(--qz-border-strong); }
+
+.ts-identity {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-top: 7px;
+	min-width: 0;
+}
+.ip-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+#ip-value {
+	font-family: var(--qz-font-mono);
+	font-size: 21px;
+	line-height: 1.15;
+	font-weight: 600;
+	letter-spacing: -.02em;
+	color: var(--qz-text);
+}
+.copy-inline {
+	width: 24px;
+	height: 24px;
+	display: inline-grid;
+	place-items: center;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--qz-text-2);
+}
+.copy-inline:hover { background: var(--qz-hover); color: var(--qz-text); }
+.copy-inline:disabled { opacity: .38; cursor: not-allowed; }
+.copy-inline:disabled:hover { background: transparent; color: var(--qz-text-2); }
+#dns-value {
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	color: var(--qz-text-2);
+	overflow-wrap: anywhere;
+}
+.ts-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-top: 7px;
+	color: var(--qz-text-2);
+	font-size: 12px;
+}
+.ts-meta b { color: var(--qz-text); font-weight: 600; }
+.ts-meta .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--qz-text-2); }
+
+.ts-ribbon-side {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
+}
+.ts-mesh {
+	width: 154px;
+	height: 64px;
+	flex: 0 0 auto;
+	overflow: visible;
+}
+.mesh-line { stroke: var(--qz-border-strong); stroke-width: 1.2; fill: none; }
+.mesh-line.soft { stroke-dasharray: 3 4; stroke: var(--qz-text-2); }
+.mesh-node circle { fill: var(--qz-bg-well); stroke: var(--qz-border-strong); stroke-width: 1.2; }
+.mesh-node.core circle { fill: var(--qz-accent-soft); stroke: var(--qz-accent); }
+.ts-ribbon[data-state="disabled"] .ts-mesh,
+.ts-ribbon[data-state="starting"] .ts-mesh { opacity: .42; }
+.ts-ribbon[data-state="disabled"] .mesh-line,
+.ts-ribbon[data-state="starting"] .mesh-line { stroke-dasharray: 3 4; }
+.ts-ribbon-actions { display: flex; align-items: center; gap: 6px; }
+
+.more-wrap { position: relative; }
+.menu {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 6px);
+	z-index: 60;
+	min-width: 188px;
+	padding: 5px;
+	background: var(--qz-bg-raised);
+	border: 1px solid var(--qz-border-strong);
+	border-radius: 10px;
+	box-shadow: var(--qz-shadow-raised);
+}
+.menu button {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--qz-text);
+	font-size: 12px;
+	text-align: left;
+}
+.menu button:hover { background: var(--qz-hover); }
+.menu button.danger { color: var(--qz-err-text); }
+.menu .menu-sep { height: 1px; margin: 4px 6px; background: var(--qz-border); }
+
+/* ---------------------------------------------------------------- tabs */
+.ts-tabbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 14px 0 14px;
+	flex-wrap: wrap;
+}
+.tablist {
+	display: inline-flex;
+	flex-wrap: nowrap;
+	gap: 2px;
+	padding: 3px;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border);
+	border-radius: 10px;
+	overflow-x: auto;
+	max-width: 100%;
+	scrollbar-width: none;
+}
+.tablist::-webkit-scrollbar { display: none; }
+.tab {
+	min-height: 28px;
+	padding: 0 12px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--qz-text-2);
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+.tab:hover { color: var(--qz-text); }
+.tab[aria-selected="true"] {
+	background: var(--qz-bg-raised);
+	border-color: var(--qz-border);
+	color: var(--qz-text);
+	font-weight: 550;
+}
+.ts-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--qz-text-2);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.ts-live .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--qz-ok); }
+
+/* ---------------------------------------------------------------- cards */
+.ts-grid {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: 14px;
+	align-items: stretch;
+}
+.ts-card {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--qz-bg-panel);
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius);
+	padding: 16px 20px;
+}
+.span-7 { grid-column: span 7; }
+.span-5 { grid-column: span 5; }
+.span-12 { grid-column: span 12; }
+
+.card-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 14px;
+	padding-bottom: 12px;
+	margin-bottom: 13px;
+	border-bottom: 1px solid var(--qz-border);
+}
+.card-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card-icon {
+	width: 26px;
+	height: 26px;
+	display: grid;
+	place-items: center;
+	border-radius: 7px;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border);
+	color: var(--qz-text-2);
+	flex: 0 0 auto;
+}
+.card-title { font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; }
+.card-sub { margin-top: 3px; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+.card-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+.card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.card-foot {
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid var(--qz-border);
+	font-size: 12px;
+	color: var(--qz-text-2);
+}
+
+/* banners */
+.banner {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 12px;
+	margin-bottom: 13px;
+	border: 1px solid var(--qz-border);
+	border-radius: 10px;
+	background: var(--qz-bg-well);
+}
+.banner .icon { margin-top: 1px; }
+.banner strong { display: block; font-size: 12.5px; font-weight: 600; }
+.banner p { margin: 2px 0 0; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+.banner .banner-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.banner.warn { background: var(--qz-warn-soft); border-color: transparent; color: var(--qz-warn-text); }
+.banner.err { background: var(--qz-err-soft); border-color: transparent; color: var(--qz-err-text); }
+.banner.info { background: var(--qz-accent-soft); border-color: transparent; color: var(--qz-accent-text); }
+.banner.warn p, .banner.err p, .banner.info p { color: inherit; opacity: .82; }
+
+/* ---------------------------------------------------------------- overview */
+.address-list { display: flex; flex-direction: column; gap: 1px; }
+.address-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--qz-border);
+}
+.address-row:last-child { border-bottom: 0; }
+.address-label {
+	flex: 0 0 94px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--qz-text-2);
+	letter-spacing: .01em;
+}
+.address-value {
+	min-width: 0;
+	flex: 1;
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+.address-value strong { font-weight: 600; }
+
+.check-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1px 18px;
+	margin-top: 8px;
+}
+.check-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 7px 0;
+	min-width: 0;
+	border-bottom: 1px solid var(--qz-border);
+}
+.check-item:nth-last-child(-n+2) { border-bottom: 0; }
+.check-mark {
+	width: 16px;
+	height: 16px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	flex: 0 0 auto;
+	margin-top: 1px;
+	color: var(--qz-ok-text);
+	background: var(--qz-ok-soft);
+}
+.check-mark.warn { color: var(--qz-warn-text); background: var(--qz-warn-soft); }
+.check-mark.err { color: var(--qz-err-text); background: var(--qz-err-soft); }
+.check-mark.idle { color: var(--qz-text-2); background: var(--qz-bg-well); }
+.check-copy { min-width: 0; }
+.check-copy strong { display: block; font-size: 12px; font-weight: 550; }
+.check-copy small { display: block; margin-top: 1px; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; overflow-wrap: anywhere; }
+
+.steps {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+	margin-top: 4px;
+}
+.step {
+	position: relative;
+	padding-top: 20px;
+	min-width: 0;
+}
+.step::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--qz-border);
+}
+.step .step-num {
+	position: absolute;
+	top: -8px;
+	left: 0;
+	width: 18px;
+	height: 18px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--qz-bg-raised);
+	border: 1px solid var(--qz-border);
+	color: var(--qz-text-2);
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	font-weight: 600;
+	z-index: 1;
+}
+.step.done::before { background: var(--qz-ok); }
+.step.done .step-num { background: var(--qz-bg-raised); background: color-mix(in srgb, var(--qz-ok) 12%, var(--qz-bg-raised)); border-color: color-mix(in srgb, var(--qz-ok) 35%, transparent); color: var(--qz-ok-text); }
+.step.active::before { background: var(--qz-action-bg); }
+.step.active .step-num { background: var(--qz-action-bg); border-color: transparent; color: var(--qz-action-fg); z-index: 1; }
+.step strong { display: block; font-size: 12px; font-weight: 550; }
+.step small { display: block; margin-top: 1px; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+
+.kv-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0 20px;
+}
+.kv {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 7px 0;
+	border-bottom: 1px solid var(--qz-border);
+	min-width: 0;
+}
+.kv dt { font-size: 12px; color: var(--qz-text-2); white-space: nowrap; }
+.kv dd { margin: 0; min-width: 0; font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.kv dd.mono { font-family: var(--qz-font-mono); font-size: 12px; }
+
+.metric-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.metric {
+	padding: 10px 12px;
+	border: 1px solid var(--qz-border);
+	border-radius: 9px;
+	background: var(--qz-bg-well);
+	min-width: 0;
+}
+.metric-label { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--qz-text-2); }
+.metric-value { margin-top: 3px; font-family: var(--qz-font-mono); font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+.metric-value small { font-size: 12px; font-weight: 500; color: var(--qz-text-2); letter-spacing: 0; }
+
+.peer-list { display: flex; flex-direction: column; }
+.peer {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--qz-border);
+	min-width: 0;
+}
+.peer:last-child { border-bottom: 0; }
+.peer-icon {
+	width: 26px;
+	height: 26px;
+	display: grid;
+	place-items: center;
+	border-radius: 7px;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border);
+	color: var(--qz-text-2);
+	flex: 0 0 auto;
+}
+.peer-main { min-width: 0; flex: 1; line-height: 1.4; }
+.peer-main strong { display: block; font-size: 12px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peer-main small { display: block; font-size: 12px; color: var(--qz-text-2); overflow-wrap: anywhere; }
+.peer-state { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--qz-text-2); white-space: nowrap; }
+.peer-state .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--qz-ok); }
+.peer-state.off .dot { background: var(--qz-text-2); }
+
+.preview-log {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	line-height: 1.65;
+	color: var(--qz-text-2);
+}
+.preview-log li { display: flex; gap: 8px; min-width: 0; padding: 1px 0; }
+.preview-log .ts { color: var(--qz-text-2); flex: 0 0 auto; }
+.preview-log .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-log .ok { color: var(--qz-ok-text); }
+.preview-log .warn { color: var(--qz-warn-text); }
+
+.empty-state {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 4px;
+	padding: 6px 0;
+}
+.empty-state strong { font-size: 12.5px; font-weight: 550; }
+.empty-state p { margin: 0; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+
+/* ---------------------------------------------------------------- settings */
+.settings-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+	gap: 14px;
+	align-items: start;
+}
+.settings-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.form-card .card-head { margin-bottom: 6px; }
+.form-row {
+	display: grid;
+	grid-template-columns: minmax(150px, 190px) minmax(0, 1fr);
+	gap: 4px 18px;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--qz-border);
+}
+.form-row:last-child { border-bottom: 0; }
+.form-label { padding-top: 5px; min-width: 0; }
+.form-label label, .form-label .label-text { display: block; font-size: 12.5px; font-weight: 500; color: var(--qz-text); }
+.form-label small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--qz-text-2); }
+.form-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.form-field .hint { font-size: 12px; line-height: 1.5; color: var(--qz-text-2); }
+.form-field .hint.warn { color: var(--qz-warn-text); }
+
+.input, .select {
+	width: 100%;
+	min-height: 36px;
+	padding: 7px 10px;
+	border: 1px solid var(--qz-border-strong);
+	border-radius: var(--qz-radius-sm);
+	background: var(--qz-bg-well);
+	color: var(--qz-text);
+	font-size: 12.5px;
+}
+.input::placeholder { color: var(--qz-text-2); }
+.input:focus, .select:focus { outline: none; border-color: var(--qz-accent); box-shadow: 0 0 0 2px var(--qz-focus); }
+.input.mono { font-family: var(--qz-font-mono); font-size: 12px; }
+
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-row .input { flex: 1; }
+
+.switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	min-height: 28px;
+	cursor: pointer;
+	user-select: none;
+}
+.switch input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+.switch-track {
+	position: relative;
+	width: 34px;
+	height: 20px;
+	flex: 0 0 auto;
+	border-radius: 999px;
+	background: var(--qz-bg-well);
+	border: 1px solid var(--qz-border-strong);
+	transition: background-color var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease);
+}
+.switch-track::after {
+	content: "";
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--qz-bg-raised);
+	border: 1px solid var(--qz-border-strong);
+	transition: transform var(--qz-dur) var(--qz-ease), border-color var(--qz-dur) var(--qz-ease);
+}
+.switch input:checked + .switch-track { background: var(--qz-accent); border-color: transparent; }
+.switch input:checked + .switch-track::after { transform: translateX(14px); border-color: transparent; }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--qz-accent); outline-offset: 2px; }
+.switch-text { font-size: 12px; color: var(--qz-text-2); }
+
+.checkbox-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+.checkbox {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 5px 0;
+	font-size: 12px;
+	color: var(--qz-text-2);
+	min-width: 0;
+}
+.checkbox input {
+	width: 15px;
+	height: 15px;
+	margin: 1px 0 0;
+	accent-color: var(--qz-accent);
+	flex: 0 0 auto;
+}
+.checkbox span { min-width: 0; line-height: 1.5; }
+.checkbox strong { display: block; color: var(--qz-text); font-weight: 500; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.savebar {
+	position: sticky;
+	bottom: 12px;
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 16px;
+	padding: 10px 12px;
+	background: var(--qz-chrome);
+	border: 1px solid var(--qz-border);
+	border-radius: 14px;
+	box-shadow: inset 0 1px 0 var(--qz-glass-edge);
+	-webkit-backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+	backdrop-filter: blur(var(--qz-blur)) saturate(var(--qz-saturate));
+}
+.savebar-copy { min-width: 0; font-size: 12px; color: var(--qz-text-2); }
+.savebar-copy strong { color: var(--qz-text); font-weight: 550; }
+.savebar-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+
+.danger-zone { border-color: var(--qz-border); }
+.danger-zone .card-title { color: var(--qz-err-text); }
+.danger-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--qz-border);
+}
+.danger-row:last-child { border-bottom: 0; }
+.danger-row p { margin: 0; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+.danger-row strong { display: block; font-size: 12px; font-weight: 550; color: var(--qz-text); }
+
+body.flat-actions .savebar { position: static; }
+
+/* ---------------------------------------------------------------- logs */
+.log-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+.search-wrap {
+	position: relative;
+	flex: 1;
+	min-width: 180px;
+}
+.search-wrap .icon {
+	position: absolute;
+	left: 10px;
+	top: 50%;
+	transform: translateY(-50%);
+	color: var(--qz-text-2);
+	pointer-events: none;
+}
+.search-wrap .input { padding-left: 31px; }
+.log-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 12px;
+	color: var(--qz-text-2);
+	white-space: nowrap;
+}
+.log-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--qz-ok); }
+.log-status.paused .dot { background: var(--qz-warn); }
+
+.log-view {
+	margin: 0;
+	padding: 12px 14px;
+	min-height: 260px;
+	max-height: 440px;
+	overflow: auto;
+	border: 1px solid var(--qz-border);
+	border-radius: 10px;
+	background: var(--qz-bg-well);
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	line-height: 1.65;
+	color: var(--qz-text);
+	white-space: pre;
+	tab-size: 4;
+}
+.log-line { display: flex; gap: 10px; min-width: max-content; }
+.log-line .lts { color: var(--qz-text-2); flex: 0 0 auto; }
+.log-line .llv { flex: 0 0 96px; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.log-line .llv.ok { color: var(--qz-ok-text); }
+.log-line .llv.warn { color: var(--qz-warn-text); }
+.log-line .llv.err { color: var(--qz-err-text); }
+.log-line .lmsg { color: var(--qz-text); }
+.log-line mark { background: var(--qz-focus); color: var(--qz-text); border-radius: 2px; padding: 0 1px; }
+.log-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-top: 8px;
+	font-size: 12px;
+	color: var(--qz-text-2);
+}
+
+/* ---------------------------------------------------------------- motion */
+@keyframes qz-pop-in {
+	from { opacity: 0; transform: translateY(-4px) scale(.995); }
+}
+@keyframes qz-dialog-in {
+	from { opacity: 0; transform: translateY(6px) scale(.995); }
+}
+@keyframes qz-fade-in {
+	from { opacity: 0; }
+}
+.menu:not([hidden]) { animation: qz-pop-in 160ms var(--qz-ease); }
+.draft-panel:not([hidden]) { animation: qz-pop-in 160ms var(--qz-ease); }
+dialog[open] { animation: qz-dialog-in 180ms var(--qz-ease); }
+dialog[open]::backdrop { animation: qz-fade-in 180ms var(--qz-ease); }
+
+/* ---------------------------------------------------------------- dialogs / toast */
+dialog {
+	width: min(460px, calc(100vw - 32px));
+	padding: 0;
+	border: 1px solid var(--qz-border-strong);
+	border-radius: var(--qz-radius-lg);
+	background: var(--qz-bg-panel);
+	color: var(--qz-text);
+	box-shadow: var(--qz-shadow-modal);
+}
+dialog::backdrop { background: var(--qz-scrim); backdrop-filter: blur(4px); }
+.dialog-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 18px 20px 0;
+}
+.dialog-head h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+.dialog-head p { margin: 4px 0 0; font-size: 12px; color: var(--qz-text-2); line-height: 1.5; }
+.dialog-body { padding: 14px 20px 4px; }
+.dialog-foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 16px 20px 20px;
+}
+.dialog-url {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid var(--qz-border);
+	border-radius: var(--qz-radius-sm);
+	background: var(--qz-bg-well);
+	font-family: var(--qz-font-mono);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+.dialog-url span { flex: 1; min-width: 0; }
+
+.toast {
+	position: fixed;
+	left: 50%;
+	bottom: 22px;
+	z-index: 300;
+	max-width: min(420px, calc(100vw - 24px));
+	padding: 9px 13px;
+	border: 1px solid var(--qz-border-strong);
+	border-radius: 10px;
+	background: var(--qz-bg-raised);
+	box-shadow: var(--qz-shadow-raised);
+	color: var(--qz-text);
+	font-size: 12px;
+	transform: translate(-50%, 12px);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--qz-dur) var(--qz-ease), transform var(--qz-dur) var(--qz-ease);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------------------------------------------------------------- draft panel */
+#draft-toggle { position: relative; }
+#draft-toggle[aria-expanded="true"] { background: var(--qz-active); color: var(--qz-text); }
+.draft-panel {
+	position: fixed;
+	z-index: 120;
+	top: calc(var(--qz-topbar-h) + var(--qz-shell-gap) + 8px);
+	right: var(--qz-shell-gap);
+	width: 300px;
+	padding: 12px;
+	background: var(--qz-bg-raised);
+	border: 1px solid var(--qz-border-strong);
+	border-radius: 12px;
+	box-shadow: var(--qz-shadow-raised);
+}
+.draft-panel h2 { margin: 0 0 2px; font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+.draft-panel p { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: var(--qz-text-2); }
+.draft-group { margin-top: 10px; }
+.draft-label { margin-bottom: 5px; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--qz-text-2); }
+.draft-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.draft-opt {
+	min-height: 26px;
+	padding: 0 8px;
+	border: 1px solid var(--qz-border);
+	border-radius: 6px;
+	background: var(--qz-bg-well);
+	color: var(--qz-text-2);
+	font-size: 12px;
+}
+.draft-opt:hover { color: var(--qz-text); }
+.draft-opt[aria-pressed="true"] {
+	background: var(--qz-bg-raised);
+	border-color: var(--qz-border-strong);
+	color: var(--qz-text);
+	font-weight: 550;
+}
+.draft-note { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--qz-border); font-size: 12px; line-height: 1.5; color: var(--qz-text-2); }
+
+/* mobile nav scrim */
+.nav-scrim {
+	display: none;
+	position: fixed;
+	inset: 0;
+	z-index: 95;
+	background: var(--qz-scrim);
+	backdrop-filter: blur(2px);
+}
+body.nav-open .nav-scrim { display: block; }
+
+/* ---------------------------------------------------------------- responsive */
+@media (max-width: 1180px) {
+	.span-7, .span-5 { grid-column: span 6; }
+	.ts-mesh { width: 132px; }
+	.steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1000px) {
+	:root { --qz-sidebar-w: 218px; --qz-content-pad-x: 24px; }
+	.settings-grid { grid-template-columns: minmax(0, 1fr); }
+	.span-7, .span-5 { grid-column: span 12; }
+	.ts-ribbon { grid-template-columns: minmax(0, 1fr); }
+	.ts-ribbon-side { justify-content: space-between; }
+	.ts-mesh { width: 154px; }
+}
+
+@media (max-width: 900px) {
+	#qz-sidebar { transform: translateX(calc(-100% - 24px)); }
+	body.nav-open #qz-sidebar { transform: translateX(0); }
+	header { left: var(--qz-shell-gap); }
+	#maincontent { margin-left: 0; }
+	#nav-toggle { display: inline-grid; }
+	.qz-page-head { align-items: flex-start; }
+}
+
+@media (max-width: 720px) {
+	.ts-tabbar {
+		position: sticky;
+		top: calc(var(--qz-topbar-h) + var(--qz-shell-gap) + 6px);
+		z-index: 45;
+		margin: 10px 0;
+		padding: 6px 0;
+		background: var(--qz-bg-base);
+		border-bottom: 1px solid var(--qz-border);
+	}
+	.qz-page-head { flex-direction: column; gap: 12px; }
+	.qz-page-head-actions { width: 100%; justify-content: flex-start; }
+	.ts-ribbon-side { flex-direction: column; align-items: flex-start; gap: 12px; }
+	.ts-mesh { width: 100%; max-width: 220px; height: 58px; }
+	.ts-ribbon-actions { width: 100%; }
+	.ts-ribbon-actions .btn.primary { flex: 1; }
+	.check-grid { grid-template-columns: minmax(0, 1fr); }
+	.check-item:nth-last-child(-n+2) { border-bottom: 1px solid var(--qz-border); }
+	.check-item:last-child { border-bottom: 0; }
+	.kv-grid { grid-template-columns: minmax(0, 1fr); }
+	.form-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+	.form-label { padding-top: 0; }
+	.steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+	.metric-row { grid-template-columns: 1fr 1fr; }
+	.savebar { flex-direction: column; align-items: stretch; }
+	.savebar-actions .btn { flex: 1; }
+	.page-foot { flex-direction: column; align-items: flex-start; }
+	.uptime { display: none; }
+	.demo-chip { display: none; }
+}
+
+@media (max-width: 560px) {
+	:root { --qz-content-pad-x: 16px; --qz-shell-gap: 10px; }
+	.ts-mesh { display: none; }
+	#maincontent { padding-top: calc(var(--qz-topbar-h) + var(--qz-shell-gap) + 16px); }
+	.qz-page-head h1 { font-size: 22px; }
+	.ts-ribbon { padding: 16px; }
+	.ts-card { padding: 16px; }
+	.ts-identity { gap: 4px; flex-direction: column; align-items: flex-start; }
+	#ip-value { font-size: 19px; }
+	.address-row { flex-wrap: wrap; gap: 2px 10px; }
+	.address-label { flex: 0 0 100%; }
+	.address-value { flex: 1; }
+	.card-head { flex-wrap: wrap; }
+	.card-actions { width: 100%; justify-content: flex-start; }
+	.checkbox-row { grid-template-columns: minmax(0, 1fr); }
+	.danger-row { flex-direction: column; align-items: flex-start; }
+	.log-toolbar .btn { flex: 1; }
+	.draft-panel { left: var(--qz-shell-gap); right: var(--qz-shell-gap); width: auto; }
+	.page-foot .foot-left { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		transition-duration: .01ms !important;
+		animation-duration: .01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+</style>
+</head>
+<body>
+<!-- Inline icon sprite: monoline 1.7px, currentColor. No emoji. -->
+<svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+	<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>
+	</symbol>
+	<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5s1.2-6.2 3.6-8.5z"/>
+	</symbol>
+	<symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M3.5 9.2a13 13 0 0 1 17 0M6.5 12.4a8.6 8.6 0 0 1 11 0M9.4 15.6a4.2 4.2 0 0 1 5.2 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/>
+	</symbol>
+	<symbol id="i-devices" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="3.5" y="5" width="12" height="9" rx="1.6"/><path d="M6.5 18h6M9.5 14v4"/><rect x="16.5" y="8" width="4" height="10" rx="1.4"/>
+	</symbol>
+	<symbol id="i-signal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M5 19v-3.5M9.7 19v-6M14.3 19v-9M19 19V6.5"/>
+	</symbol>
+	<symbol id="i-mesh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="5.5" r="2.2"/><circle cx="5.5" cy="18" r="2.2"/><circle cx="18.5" cy="18" r="2.2"/><path d="M10.6 7.4 6.8 15.9M13.4 7.4l3.8 8.5M7.7 18h8.6"/>
+	</symbol>
+	<symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="m12 3.5 8 4.2v8.6l-8 4.2-8-4.2V7.7z"/><path d="m4.3 7.9 7.7 4.1 7.7-4.1M12 12v8.3"/>
+	</symbol>
+	<symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="m7 9 3 3-3 3M12.5 15H17"/>
+	</symbol>
+	<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.1M12 18.4v2.1M20.5 12h-2.1M5.6 12H3.5M18.01 5.99l-1.49 1.49M7.48 16.52 5.99 18.01M18.01 18.01l-1.49-1.49M7.48 7.48 5.99 5.99"/>
+	</symbol>
+	<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M20 11.5a8 8 0 1 0-2.34 5.66"/><path d="M20 4.5v7h-7"/>
+	</symbol>
+	<symbol id="i-more" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+		<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>
+	</symbol>
+	<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>
+	</symbol>
+	<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+		<path d="m5 12.5 4.3 4.3L19 6.8"/>
+	</symbol>
+	<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<path d="m6 6 12 12M18 6 6 18"/>
+	</symbol>
+	<symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M12 4 21 19.5H3z"/><path d="M12 9v4.5M12 16.6v.1"/>
+	</symbol>
+	<symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M14 4.5h5.5V10M19.5 4.5 11 13"/><path d="M18 14.5v3a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3"/>
+	</symbol>
+	<symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<path d="m7 9.5 5 5 5-5"/>
+	</symbol>
+	<symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M12 3.5 20 6v5.2c0 4.8-3.2 7.7-8 9.3-4.8-1.6-8-4.5-8-9.3V6z"/><path d="m8.7 12 2.2 2.2 4.4-4.4"/>
+	</symbol>
+	<symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18h3.3a3.5 3.5 0 0 0 3.5-3.5v-5A3.5 3.5 0 0 1 18.5 6"/>
+	</symbol>
+	<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/>
+	</symbol>
+	<symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+		<path d="M9 6v12M15 6v12"/>
+	</symbol>
+	<symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+		<path d="M8 5.5v13l10-6.5z"/>
+	</symbol>
+	<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M12 4v16M6.5 14.5 12 20l5.5-5.5"/>
+	</symbol>
+	<symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M12 20V4M6.5 9.5 12 4l5.5 5.5"/>
+	</symbol>
+	<symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="8.5" cy="12" r="3.5"/><path d="M12 12h8.5M17.5 12v3M20.5 12v2"/>
+	</symbol>
+	<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="7" y="3.5" width="10" height="17" rx="2.2"/><path d="M10.5 17.5h3"/>
+	</symbol>
+	<symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="4.5" y="5" width="15" height="10" rx="1.8"/><path d="M3 18.5h18"/>
+	</symbol>
+	<symbol id="i-router" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="4" y="12.5" width="16" height="7" rx="1.8"/><path d="M7.5 16h.1M11 16h.1M8 12.5V9M16 12.5V9M12 12.5V7"/>
+	</symbol>
+	<symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7"/>
+	</symbol>
+	<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+	</symbol>
+	<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="8.5" r="3.2"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/>
+	</symbol>
+	<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>
+	</symbol>
+	<symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.8" fill="var(--qz-bg-raised)"/><circle cx="15" cy="12" r="1.8" fill="var(--qz-bg-raised)"/><circle cx="8" cy="17" r="1.8" fill="var(--qz-bg-raised)"/>
+	</symbol>
+	<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v2M12 18.5v2M20.5 12h-2M5.5 12h-2M18 6l-1.4 1.4M7.4 16.6 6 18M18 18l-1.4-1.4M7.4 7.4 6 6"/>
+	</symbol>
+	<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M20 14.2A8.5 8.5 0 0 1 9.8 4 8.5 8.5 0 1 0 20 14.2z"/>
+	</symbol>
+	<symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+		<path d="M4 7h16M4 12h16M4 17h16"/>
+	</symbol>
+</svg>
+
+<a class="skip-link" href="#maincontent">跳到主要内容</a>
+
+<aside id="qz-sidebar" aria-label="主导航">
+	<div class="brand">
+		<svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true">
+			<path d="M16 2.8 27.4 9v14L16 29.2 4.6 23V9z" fill="var(--qz-accent)" opacity=".14"/>
+			<path d="M16 2.8 27.4 9 16 15.4 4.6 9z" fill="var(--qz-accent)" opacity=".55"/>
+			<path d="M16 15.4 27.4 9v14L16 29.2z" fill="var(--qz-accent)" opacity=".32"/>
+			<path d="M16 15.4v13.8L4.6 23V9z" fill="var(--qz-accent)" opacity=".20"/>
+			<path d="M16 2.8 27.4 9 16 15.4 4.6 9zM16 15.4v13.8M4.6 9v14L16 29.2 27.4 23V9" fill="none" stroke="var(--qz-accent)" stroke-width="1.1" stroke-linejoin="round" opacity=".85"/>
+		</svg>
+		<div class="brand-text">
+			<strong>quartz-router</strong>
+			<small>QuartzWrt</small>
+		</div>
+	</div>
+
+	<nav class="nav-group" aria-label="总览">
+		<div class="nav-label">总览</div>
+		<div class="nav-list">
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>仪表盘</a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>网络<span class="nav-badge">WAN</span></a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg>无线</a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-devices"/></svg>设备</a>
+		</div>
+	</nav>
+
+	<nav class="nav-group" aria-label="服务">
+		<div class="nav-label">服务</div>
+		<div class="nav-list">
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg>蜂窝</a>
+			<a class="nav-item is-active" href="#" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-mesh"/></svg>Tailscale</a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Docker</a>
+		</div>
+	</nav>
+
+	<nav class="nav-group" aria-label="系统">
+		<div class="nav-label">系统</div>
+		<div class="nav-list">
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>软件包</a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>日志</a>
+			<a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>设置</a>
+		</div>
+	</nav>
+
+	<div class="sidebar-foot">
+		<span class="user-avatar"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-user"/></svg></span>
+		<div class="user-meta"><strong>root</strong><small>管理员 · v0.2.7</small></div>
+	</div>
+</aside>
+
+<header>
+	<button id="nav-toggle" class="icon-btn" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="qz-sidebar">
+		<svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+	</button>
+	<nav class="crumbs" aria-label="面包屑">
+		<span class="crumb-muted">VPN</span>
+		<span class="crumb-sep" aria-hidden="true">/</span>
+		<span class="crumb-current">Tailscale</span>
+	</nav>
+	<span class="uptime"><span class="dot" aria-hidden="true"></span>已运行 12 天</span>
+	<div class="topbar-right">
+		<button class="icon-btn" id="theme-toggle" type="button" aria-label="切换为深色外观" title="切换外观">
+			<svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>
+		</button>
+		<button class="icon-btn" id="draft-toggle" type="button" aria-label="打开设计草稿控制" aria-expanded="false" aria-controls="draft-panel" title="设计草稿控制">
+			<svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+		</button>
+		<button class="icon-btn" id="refresh-btn" type="button" aria-label="刷新状态" title="刷新状态">
+			<svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>
+		</button>
+	</div>
+</header>
+
+<main id="maincontent">
+	<div class="qz-page-head">
+		<div>
+			<div class="qz-eyebrow">VPN</div>
+			<h1>Tailscale</h1>
+			<p>把手机、办公室和路由器放进同一张私有网络。远程访问不需要公网 IP，也不需要在路由器上开放端口。</p>
+		</div>
+		<div class="qz-page-head-actions">
+			<span class="demo-chip"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"/></svg>设计示例数据</span>
+			<button class="btn" type="button" id="refresh-page">
+				<svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新
+			</button>
+		</div>
+	</div>
+
+	<section class="ts-ribbon" id="ribbon" data-state="running" aria-label="Tailscale 当前状态">
+		<div class="ts-ribbon-main">
+			<div class="ts-state-line">
+				<span class="state-dot ok" id="state-dot" aria-hidden="true"></span>
+				<span id="state-label">运行中</span>
+				<span class="state-sep" aria-hidden="true"></span>
+				<span class="state-node" id="node-name">quartz-router</span>
+				<span class="chip ok" id="node-chip"><span class="dot" aria-hidden="true"></span>节点已加入</span>
+			</div>
+			<div class="ts-identity">
+				<span class="ip-line">
+					<span id="ip-value">100.88.12.4</span>
+					<button class="copy-inline" type="button" data-copy="100.88.12.4" aria-label="复制 tailnet IPv4 地址" title="复制地址">
+						<svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+					</button>
+				</span>
+				<span id="dns-value">quartz-router.otter-tail.ts.net</span>
+			</div>
+			<div class="ts-meta" id="ribbon-meta">
+				<span><b id="meta-peers">3</b> 个节点在线</span>
+				<span class="sep" aria-hidden="true"></span>
+				<span>tailnet <b id="meta-tailnet">otter-tail</b></span>
+				<span class="sep" aria-hidden="true"></span>
+				<span id="meta-version">v1.104.1</span>
+			</div>
+		</div>
+		<div class="ts-ribbon-side">
+			<svg class="ts-mesh" viewBox="0 0 168 70" role="img" aria-label="手机、路由器与电脑通过 tailnet 互联的示意图">
+				<path class="mesh-line" d="M34 37 H68"/>
+				<path class="mesh-line" d="M100 37 H134"/>
+				<path class="mesh-line soft" d="M34 37 C60 10, 108 10, 134 37"/>
+				<g class="mesh-node">
+					<circle cx="24" cy="37" r="10"/>
+				</g>
+				<g class="mesh-node core">
+					<circle cx="84" cy="37" r="14"/>
+				</g>
+				<g class="mesh-node">
+					<circle cx="144" cy="37" r="10"/>
+				</g>
+			</svg>
+			<div class="ts-ribbon-actions">
+				<button class="btn primary" id="primary-action" type="button">
+					<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>
+					<span>打开管理台</span>
+				</button>
+				<div class="more-wrap">
+					<button class="icon-btn" id="more-btn" type="button" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">
+						<svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>
+					</button>
+					<div class="menu" id="more-menu" role="menu" hidden>
+						<button type="button" role="menuitem" id="menu-apply">
+							<svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>重新应用配置
+						</button>
+						<button type="button" role="menuitem" id="menu-diagnostics">
+							<svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>复制诊断信息
+						</button>
+						<div class="menu-sep" role="separator"></div>
+						<button type="button" role="menuitem" class="danger" id="menu-logout">
+							<svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg>登出并解除绑定
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<div class="ts-tabbar">
+		<div class="tablist" role="tablist" aria-label="Tailscale 页面">
+			<button class="tab" id="tab-overview" role="tab" type="button" aria-selected="true" aria-controls="panel-overview" tabindex="0">概览</button>
+			<button class="tab" id="tab-settings" role="tab" type="button" aria-selected="false" aria-controls="panel-settings" tabindex="-1">设置</button>
+			<button class="tab" id="tab-log" role="tab" type="button" aria-selected="false" aria-controls="panel-log" tabindex="-1">日志</button>
+		</div>
+		<div class="ts-live"><span class="dot" aria-hidden="true"></span>状态每 3 秒刷新 · <span id="last-refresh">刚刚</span></div>
+	</div>
+
+	<!-- ============================================================ 概览 -->
+	<section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+		<div class="ts-grid">
+			<article class="ts-card span-7" aria-labelledby="remote-title">
+				<div class="card-head">
+					<div>
+						<div class="card-title-row">
+							<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg></span>
+							<h2 class="card-title" id="remote-title">远程访问</h2>
+							<span class="chip accent" id="remote-badge">已就绪</span>
+						</div>
+						<div class="card-sub">Quartz App 内置 tsnet 节点，经同一张 tailnet 直接访问本机 443；不需要系统 VPN，也不需要公网端口。</div>
+					</div>
+					<div class="card-actions">
+						<button class="btn sm ghost" type="button" id="recheck-btn">
+							<svg class="icon icon-sm" aria-hidden="true"><use href="#i-shield"/></svg>重新检测
+						</button>
+					</div>
+				</div>
+
+				<div class="banner warn" id="banner-login" hidden>
+					<svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+					<div>
+						<strong>这台路由器还没有加入 tailnet</strong>
+						<p>生成登录链接并在浏览器完成授权；登录成功后页面会自动应用网络、防火墙与 MagicDNS 配置。</p>
+					</div>
+					<div class="banner-actions">
+						<button class="btn sm primary" type="button" data-open-login>去登录</button>
+					</div>
+				</div>
+
+				<div class="banner err" id="banner-error" hidden>
+					<svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+					<div>
+						<strong>tailscaled 连接异常</strong>
+						<p id="error-detail">无法读取 tailscale status --json。检查服务是否被手动停止，或查看日志页的 daemon.err。</p>
+					</div>
+					<div class="banner-actions">
+						<button class="btn sm" type="button" id="error-apply">重新应用</button>
+					</div>
+				</div>
+
+				<div class="banner info" id="banner-disabled" hidden>
+					<svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+					<div>
+						<strong>Tailscale 当前未启用</strong>
+						<p>启用后会启动 tailscaled，并自动创建 tailscale 接口、防火墙区域与 dnsmasq 转发；身份与 state 会保留。</p>
+					</div>
+					<div class="banner-actions">
+						<button class="btn sm primary" type="button" id="disabled-enable">启用</button>
+					</div>
+				</div>
+
+				<div class="card-body">
+					<div class="address-list" id="address-list">
+						<div class="address-row">
+							<span class="address-label">tailnet IPv4</span>
+							<span class="address-value"><strong id="addr-ip">100.88.12.4</strong></span>
+							<button class="copy-inline" type="button" data-copy="100.88.12.4" aria-label="复制 tailnet IPv4" title="复制 IPv4">
+								<svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+							</button>
+						</div>
+						<div class="address-row">
+							<span class="address-label">MagicDNS</span>
+							<span class="address-value" id="addr-dns">quartz-router.otter-tail.ts.net</span>
+							<button class="copy-inline" type="button" data-copy="quartz-router.otter-tail.ts.net" aria-label="复制 MagicDNS 名称" title="复制名称">
+								<svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>
+							</button>
+						</div>
+					</div>
+
+					<div class="check-grid" id="check-list" aria-label="远程访问自检结果"></div>
+
+					<div style="margin-top: 14px;">
+						<div class="card-sub" style="margin-bottom: 8px;">在 App 中接入</div>
+						<div class="steps" id="steps">
+							<div class="step done"><span class="step-num">1</span><strong>启用 Tailscale</strong><small>本页开关或助手 apply</small></div>
+							<div class="step done"><span class="step-num">2</span><strong>完成登录</strong><small>浏览器授权本机</small></div>
+							<div class="step done"><span class="step-num">3</span><strong>打开 App · 远程访问</strong><small>启用内嵌 tsnet 节点</small></div>
+							<div class="step active"><span class="step-num">4</span><strong>添加本机地址</strong><small>粘贴 IPv4 或 MagicDNS</small></div>
+						</div>
+					</div>
+				</div>
+				<div class="card-foot">证书固定仍由 App 完成；LuCI 只提供地址与连通性自检。</div>
+			</article>
+
+			<article class="ts-card span-5" aria-labelledby="iface-title">
+				<div class="card-head">
+					<div>
+						<div class="card-title-row">
+							<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span>
+							<h2 class="card-title" id="iface-title">接口与流量</h2>
+							<span class="chip mono">tailscale0</span>
+						</div>
+						<div class="card-sub">累计流量来自内核接口计数器，自本次启动计。</div>
+					</div>
+				</div>
+				<div class="card-body">
+					<div id="iface-live">
+						<div class="metric-row">
+							<div class="metric">
+								<div class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-down"/></svg>累计下行</div>
+								<div class="metric-value">84.2 <small>MB</small></div>
+							</div>
+							<div class="metric">
+								<div class="metric-label"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-up"/></svg>累计上行</div>
+								<div class="metric-value">12.7 <small>MB</small></div>
+							</div>
+						</div>
+						<dl class="kv-grid">
+							<div class="kv"><dt>IPv4</dt><dd class="mono">100.88.12.4</dd></div>
+							<div class="kv"><dt>IPv6</dt><dd class="mono">fd7a:115c:a1e0::4</dd></div>
+							<div class="kv"><dt>MTU</dt><dd class="mono">1280</dd></div>
+							<div class="kv"><dt>接口状态</dt><dd><span class="chip ok">UP</span></dd></div>
+						</dl>
+						<div style="margin-top: 12px;">
+							<div class="card-sub" style="margin-bottom: 6px;">已安装路由</div>
+							<div class="chip-row">
+								<span class="chip mono">192.168.8.0/24</span>
+								<span class="chip mono">10.0.0.0/24</span>
+							</div>
+						</div>
+					</div>
+					<div id="iface-empty" class="empty-state" hidden>
+						<strong>还没有 tailscale 接口</strong>
+						<p>完成启用与登录后，这里会显示 IPv4/IPv6、MTU 与累计流量。</p>
+					</div>
+				</div>
+				<div class="card-foot">数据来自 /sbin/ip -s -j ad；登录后由 tailscale0 提供。</div>
+			</article>
+
+			<article class="ts-card span-7" aria-labelledby="nodes-title">
+				<div class="card-head">
+					<div>
+						<div class="card-title-row">
+							<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-mesh"/></svg></span>
+							<h2 class="card-title" id="nodes-title">节点与网络</h2>
+							<span class="chip ok" id="peers-chip">3 个节点在线</span>
+						</div>
+						<div class="card-sub">本机与同一个 tailnet 内的其他设备。</div>
+					</div>
+					<div class="card-actions">
+						<button class="btn sm ghost" type="button" id="console-btn" data-toast="示例：将打开 Tailscale 管理台查看完整节点列表">
+							<svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"/></svg>管理台
+						</button>
+					</div>
+				</div>
+				<div class="card-body">
+					<div id="peers-live">
+						<div class="peer-list" aria-label="节点列表">
+							<div class="peer">
+								<span class="peer-icon"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-router"/></svg></span>
+								<div class="peer-main"><strong>quartz-router</strong><small>本机 · Linux · 100.88.12.4</small></div>
+								<span class="peer-state"><span class="dot" aria-hidden="true"></span>本机</span>
+							</div>
+							<div class="peer">
+								<span class="peer-icon"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-phone"/></svg></span>
+								<div class="peer-main"><strong>pixel-9</strong><small>Android · 100.88.12.31 · 直连</small></div>
+								<span class="peer-state"><span class="dot" aria-hidden="true"></span>在线</span>
+							</div>
+							<div class="peer">
+								<span class="peer-icon"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-laptop"/></svg></span>
+								<div class="peer-main"><strong>macbook-air</strong><small>macOS · 100.88.12.18 · DERP</small></div>
+								<span class="peer-state off"><span class="dot" aria-hidden="true"></span>2 分钟前</span>
+							</div>
+						</div>
+						<dl class="kv-grid" style="margin-top: 10px;">
+							<div class="kv"><dt>tailnet</dt><dd class="mono">otter-tail</dd></div>
+							<div class="kv"><dt>控制平面</dt><dd class="mono">tailscale.com</dd></div>
+							<div class="kv"><dt>出口节点</dt><dd class="mono">home-gateway</dd></div>
+							<div class="kv"><dt>最近握手</dt><dd class="mono">12 秒前</dd></div>
+						</dl>
+					</div>
+					<div id="peers-empty" class="empty-state" hidden>
+						<strong>还没有加入 tailnet</strong>
+						<p>登录后这里会显示本机、手机、电脑与出口节点；子网路由也会出现在下方。</p>
+					</div>
+				</div>
+			</article>
+
+			<article class="ts-card span-5" aria-labelledby="activity-title">
+				<div class="card-head">
+					<div>
+						<div class="card-title-row">
+							<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
+							<h2 class="card-title" id="activity-title">最近活动</h2>
+						</div>
+						<div class="card-sub">tailscaled 最近 6 条日志；完整日志在「日志」页。</div>
+					</div>
+					<div class="card-actions">
+						<button class="btn sm ghost" type="button" data-goto-tab="log">查看日志</button>
+					</div>
+				</div>
+				<div class="card-body">
+					<div id="activity-live">
+						<ul class="preview-log">
+							<li><span class="ts">14:32:08</span><span class="tx">magicsock: home DERP is now <span class="ok">tok</span></span></li>
+							<li><span class="ts">14:31:54</span><span class="tx">control: NetInfo: <span class="ok">netmap updated</span></span></li>
+							<li><span class="ts">14:30:41</span><span class="tx">dns: resolved <span class="ok">quartz-router</span> via MagicDNS</span></li>
+							<li><span class="ts">14:24:58</span><span class="tx">magicsock: derp-1: connecting to region 9</span></li>
+							<li><span class="ts">14:23:40</span><span class="tx">control: Registering with control server</span></li>
+							<li><span class="ts">14:22:17</span><span class="tx">tailscale_helper: <span class="ok">apply</span> done</span></li>
+						</ul>
+					</div>
+					<div id="activity-empty" class="empty-state" hidden>
+						<strong>启用后开始记录</strong>
+						<p>这里会显示 DERP、netmap、MagicDNS 等关键事件；不写入完整日志。</p>
+					</div>
+				</div>
+				<div class="card-foot">只展示与远程访问相关的最近事件。</div>
+			</article>
+		</div>
+	</section>
+
+	<!-- ============================================================ 设置 -->
+	<section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+		<div class="settings-grid">
+			<div class="settings-col">
+				<article class="ts-card form-card" aria-labelledby="basic-title">
+					<div class="card-head">
+						<div>
+							<div class="card-title-row">
+								<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></span>
+								<h2 class="card-title" id="basic-title">基础</h2>
+							</div>
+							<div class="card-sub">保存后立即调用 tailscale_helper apply，幂等同步接口、防火墙与 MagicDNS。</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-enabled">启用 Tailscale</label><small>关闭时保留 identity/state，下次启用免重登。</small></div>
+						<div class="form-field">
+							<label class="switch"><input id="f-enabled" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span class="switch-text">已启用</span></label>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-hostname">设备名</label><small>留空使用系统主机名。</small></div>
+						<div class="form-field"><input class="input" id="f-hostname" type="text" value="quartz-router" autocomplete="off"></div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-port">端口</label><small>tailscaled 的 UDP 监听端口。</small></div>
+						<div class="form-field"><input class="input mono" id="f-port" type="text" inputmode="numeric" value="41641"></div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-fw">防火墙模式</label><small>与基座 tailscale 包保持一致。</small></div>
+						<div class="form-field">
+							<select class="select" id="f-fw">
+								<option selected>nftables</option>
+								<option>iptables</option>
+							</select>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><span class="label-text">日志输出</span><small>写入 logd，日志页只筛选 tailscale。</small></div>
+						<div class="form-field">
+							<div class="checkbox-row">
+								<label class="checkbox"><input type="checkbox" checked><span><strong>StdOut</strong>记录程序活动</span></label>
+								<label class="checkbox"><input type="checkbox" checked><span><strong>StdErr</strong>记录错误与异常</span></label>
+							</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-ssh">SSH</label><small>在 tailnet 内暴露本机 SSH。</small></div>
+						<div class="form-field"><label class="switch"><input id="f-ssh" type="checkbox"><span class="switch-track" aria-hidden="true"></span><span class="switch-text">关闭</span></label></div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-shields">Shields Up</label><small>拒绝所有来自 tailnet 的入站连接。</small></div>
+						<div class="form-field"><label class="switch"><input id="f-shields" type="checkbox"><span class="switch-track" aria-hidden="true"></span><span class="switch-text">关闭</span></label></div>
+					</div>
+				</article>
+
+				<article class="ts-card form-card" aria-labelledby="route-title">
+					<div class="card-head">
+						<div>
+							<div class="card-title-row">
+								<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg></span>
+								<h2 class="card-title" id="route-title">路由与访问</h2>
+							</div>
+							<div class="card-sub">只暴露需要互通的网段；访问控制决定 tailnet 与 LAN/WAN 的转发方向。</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-accept-routes">接受子网路由</label><small>使用其他节点宣告的网段。</small></div>
+						<div class="form-field"><label class="switch"><input id="f-accept-routes" type="checkbox"><span class="switch-track" aria-hidden="true"></span><span class="switch-text">关闭</span></label></div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-exit">出口节点</label><small>把默认流量交给 tailnet 内一台机器。</small></div>
+						<div class="form-field">
+							<select class="select" id="f-exit">
+								<option selected>不使用</option>
+								<option>home-gateway · 在线</option>
+								<option>office-nas · 在线</option>
+							</select>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><span class="label-text">宣告子网</span><small>把本机背后的 LAN 网段带进 tailnet。</small></div>
+						<div class="form-field">
+							<div class="chip-row">
+								<span class="chip-x">192.168.8.0/24<button type="button" aria-label="移除 192.168.8.0/24"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+								<span class="chip-x">10.0.0.0/24<button type="button" aria-label="移除 10.0.0.0/24"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+								<button class="btn sm ghost" type="button" data-toast="示例：添加宣告子网">添加</button>
+							</div>
+							<div class="hint">示例：已宣告 2 条；保存后由 tailscale_helper 重建 network.ts_subnet*。</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-site">站点到站点</label><small>关闭 SNAT，让两端子网直接三层互通。</small></div>
+						<div class="form-field"><label class="switch"><input id="f-site" type="checkbox" checked><span class="switch-track" aria-hidden="true"></span><span class="switch-text">开启</span></label></div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><span class="label-text">接受子网</span><small>从其他节点接受的网段。</small></div>
+						<div class="form-field">
+							<div class="chip-row">
+								<span class="chip-x">10.0.0.0/24<button type="button" aria-label="移除 10.0.0.0/24"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+							</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><span class="label-text">访问控制</span><small>tailnet 与本机 LAN/WAN 的四个转发方向。</small></div>
+						<div class="form-field">
+							<div class="checkbox-row">
+								<label class="checkbox"><input type="checkbox" checked><span><strong>ts → LAN</strong>tailnet 访问本机 LAN</span></label>
+								<label class="checkbox"><input type="checkbox" checked><span><strong>ts → WAN</strong>tailnet 借道本机上网</span></label>
+								<label class="checkbox"><input type="checkbox" checked><span><strong>LAN → ts</strong>LAN 访问 tailnet</span></label>
+								<label class="checkbox"><input type="checkbox"><span><strong>WAN → ts</strong>WAN 访问 tailnet</span></label>
+							</div>
+						</div>
+					</div>
+				</article>
+			</div>
+
+			<div class="settings-col">
+				<article class="ts-card form-card" aria-labelledby="server-title">
+					<div class="card-head">
+						<div>
+							<div class="card-title-row">
+								<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
+								<h2 class="card-title" id="server-title">服务器</h2>
+							</div>
+							<div class="card-sub">默认使用官方控制平面；自建 headscale 时填写地址。</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-server">控制服务器</label><small>留空 = 官方 Tailscale。</small></div>
+						<div class="form-field">
+							<input class="input mono" id="f-server" type="text" placeholder="https://headscale.example.com" autocomplete="off">
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><label for="f-authkey">Auth Key</label><small>只用于首次登录，推荐交互登录。</small></div>
+						<div class="form-field">
+							<input class="input mono" id="f-authkey" type="password" placeholder="tskey-auth-…" autocomplete="off">
+							<div class="hint warn">只写不回显；明文存储于 /etc/config/tailscale，优先使用交互登录并在用后清除。</div>
+						</div>
+					</div>
+					<div class="form-row">
+						<div class="form-label"><span class="label-text">登录身份</span><small>来自 tailscale status。</small></div>
+						<div class="form-field">
+							<div class="kv" style="padding: 2px 0; border-bottom: 0;">
+								<dt>账号</dt>
+								<dd class="mono">ops@otter-tail.ts.net</dd>
+							</div>
+						</div>
+					</div>
+				</article>
+
+				<article class="ts-card" aria-labelledby="state-title">
+					<div class="card-head">
+						<div>
+							<div class="card-title-row">
+								<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></span>
+								<h2 class="card-title" id="state-title">配置状态</h2>
+								<span class="chip ok">已同步</span>
+							</div>
+							<div class="card-sub">只读；来自 tailscale_helper 的隐藏状态项。</div>
+						</div>
+					</div>
+					<div class="card-body">
+						<dl class="kv-grid" style="grid-template-columns: minmax(0, 1fr);">
+							<div class="kv"><dt>UCI</dt><dd class="mono">tailscale.settings</dd></div>
+							<div class="kv"><dt>最近 apply</dt><dd class="mono">14:32:08</dd></div>
+							<div class="kv"><dt>防火墙胶水</dt><dd class="mono">tszone + 3 fwd</dd></div>
+							<div class="kv"><dt>MagicDNS</dt><dd class="mono">otter-tail.ts.net</dd></div>
+							<div class="kv"><dt>state</dt><dd class="mono">已保留</dd></div>
+						</dl>
+					</div>
+					<div class="card-foot">登出才会清除身份；停用只停 daemon 并清胶水。</div>
+				</article>
+
+				<article class="ts-card danger-zone" aria-labelledby="danger-title">
+					<div class="card-head">
+						<div>
+							<div class="card-title-row">
+								<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg></span>
+								<h2 class="card-title" id="danger-title">危险操作</h2>
+							</div>
+							<div class="card-sub">影响远程访问链路；需要二次确认。</div>
+						</div>
+					</div>
+					<div class="danger-row">
+						<div><strong>重新应用配置</strong><p>将当前 UCI 重新同步到 tailscaled、防火墙与 dnsmasq。</p></div>
+						<button class="btn sm" type="button" id="danger-apply">重新应用</button>
+					</div>
+					<div class="danger-row">
+						<div><strong>登出并解除绑定</strong><p>清除本机身份并移除 MagicDNS/网络/防火墙胶水。</p></div>
+						<button class="btn sm danger" type="button" id="danger-logout">登出</button>
+					</div>
+					<div class="danger-row">
+						<div><strong>停用 Tailscale</strong><p>停止 daemon 并清理胶水；保留 state 以便下次启用。</p></div>
+						<button class="btn sm danger" type="button" id="danger-disable">停用</button>
+					</div>
+				</article>
+			</div>
+		</div>
+
+		<div class="savebar" id="savebar">
+			<div class="savebar-copy">上次应用：<strong id="save-state">2 分钟前</strong> · 保存会立即执行 helper apply</div>
+			<div class="savebar-actions">
+				<button class="btn" type="button" id="reset-btn">重置</button>
+				<button class="btn primary" type="button" id="save-btn">保存并应用</button>
+			</div>
+		</div>
+	</section>
+
+	<!-- ============================================================ 日志 -->
+	<section id="panel-log" role="tabpanel" aria-labelledby="tab-log" tabindex="0" hidden>
+		<article class="ts-card" aria-labelledby="log-title">
+			<div class="card-head">
+				<div>
+					<div class="card-title-row">
+						<span class="card-icon"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg></span>
+						<h2 class="card-title" id="log-title">Tailscale 日志</h2>
+						<span class="chip mono">logread -e tailscale</span>
+					</div>
+					<div class="card-sub">只显示 daemon.notice / daemon.err 中与 tailscale 相关的行；过滤在浏览器内完成。</div>
+				</div>
+			</div>
+			<div class="card-body">
+				<div class="log-toolbar">
+					<div class="search-wrap">
+						<svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+						<input class="input" id="log-filter" type="search" placeholder="过滤关键字，例如 derp、dns、error" aria-label="过滤日志">
+					</div>
+					<button class="btn" type="button" id="log-pause"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-pause"/></svg><span>暂停</span></button>
+					<button class="btn" type="button" id="log-refresh"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+					<button class="btn" type="button" id="log-head">头部</button>
+					<button class="btn" type="button" id="log-tail">尾部</button>
+					<span class="log-status" id="log-status"><span class="dot" aria-hidden="true"></span>实时</span>
+				</div>
+				<pre class="log-view" id="log-view" tabindex="0" aria-label="Tailscale 日志内容"></pre>
+				<div class="log-foot">
+					<span id="log-count">显示 8 / 8 行</span>
+					<button class="btn sm ghost" type="button" id="log-clear">清除筛选</button>
+				</div>
+			</div>
+		</article>
+	</section>
+
+	<footer class="page-foot">
+		<span class="foot-left"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-info"/></svg>设计草稿 · 页面结构与文案待确认后落地 LuCI</span>
+		<span>QuartzWrt · Tailscale 控制台 · 示例数据</span>
+	</footer>
+</main>
+
+<div class="nav-scrim" id="nav-scrim" aria-hidden="true"></div>
+
+<div class="draft-panel" id="draft-panel" hidden>
+	<h2>设计草稿控制</h2>
+	<p>切换状态与外观，检查五态与三 Tab 的布局；不会写入任何配置。</p>
+	<div class="draft-group">
+		<div class="draft-label">运行状态</div>
+		<div class="draft-options" role="group" aria-label="运行状态">
+			<button class="draft-opt" type="button" data-set-state="running" aria-pressed="true">运行中</button>
+			<button class="draft-opt" type="button" data-set-state="needslogin" aria-pressed="false">待登录</button>
+			<button class="draft-opt" type="button" data-set-state="disabled" aria-pressed="false">未启用</button>
+			<button class="draft-opt" type="button" data-set-state="error" aria-pressed="false">异常</button>
+			<button class="draft-opt" type="button" data-set-state="starting" aria-pressed="false">启动中</button>
+		</div>
+	</div>
+	<div class="draft-group">
+		<div class="draft-label">外观</div>
+		<div class="draft-options" role="group" aria-label="外观">
+			<button class="draft-opt" type="button" data-set-theme="light" aria-pressed="true">浅色</button>
+			<button class="draft-opt" type="button" data-set-theme="dark" aria-pressed="false">深色</button>
+		</div>
+	</div>
+	<div class="draft-note">示例数据：100.88.12.4 / otter-tail / v1.104.1。真实页面由 quartz.tailscale.status 提供。</div>
+</div>
+
+<dialog id="logout-dialog" aria-labelledby="logout-title">
+	<div class="dialog-head">
+		<div><h2 id="logout-title">登出并解除绑定？</h2><p>本机会离开 tailnet，同时移除 MagicDNS、network.tailscale 与防火墙 ts* 胶水。state 会保留，但需要重新登录才能远程访问。</p></div>
+		<button class="icon-btn" type="button" data-close-dialog aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+	</div>
+	<div class="dialog-foot">
+		<button class="btn" type="button" data-close-dialog>取消</button>
+		<button class="btn danger" type="button" id="confirm-logout">登出并清理</button>
+	</div>
+</dialog>
+
+<dialog id="login-dialog" aria-labelledby="login-title">
+	<div class="dialog-head">
+		<div><h2 id="login-title">完成 Tailscale 登录</h2><p>在浏览器打开下面的链接并为 <span class="mono">quartz-router</span> 授权。链接约 15 分钟内有效。</p></div>
+		<button class="icon-btn" type="button" data-close-dialog aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+	</div>
+	<div class="dialog-body">
+		<div class="dialog-url"><span>https://login.tailscale.com/a/2f9c4e7a19b3</span><button class="copy-inline" type="button" data-copy="https://login.tailscale.com/a/2f9c4e7a19b3" aria-label="复制登录链接" title="复制链接"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+		<p class="hint" style="margin: 8px 0 0; font-size: 12px; color: var(--qz-text-2);">示例链接。真实页面由 quartz.tailscale.login 启动 tailscale login 并轮询 AuthURL。</p>
+	</div>
+	<div class="dialog-foot">
+		<button class="btn" type="button" data-close-dialog>稍后</button>
+		<button class="btn" type="button" id="open-login-page">打开登录页</button>
+		<button class="btn primary" type="button" id="confirm-login">我已登录</button>
+	</div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+/* ------------------------------------------------------------------ data */
+var STATES = {
+	running: {
+		label: '运行中', tone: 'ok', chip: '节点已加入', chipTone: 'ok',
+		ip: '100.88.12.4', dns: 'quartz-router.otter-tail.ts.net',
+		peers: '3', tailnet: 'otter-tail', version: 'v1.104.1',
+		primary: '打开管理台', primaryIcon: 'i-external', primaryAction: 'dashboard',
+		remoteBadge: '已就绪', remoteTone: 'accent',
+		checks: [
+			{ t: '服务运行', d: 'tailscaled 已启动', s: 'ok' },
+			{ t: '已登录', d: 'ops@otter-tail.ts.net', s: 'ok' },
+			{ t: 'App API 443', d: 'quartz-app-api 正在监听', s: 'ok' },
+			{ t: '防火墙放行', d: 'tszone input ACCEPT', s: 'ok' },
+			{ t: 'MagicDNS', d: 'dnsmasq 转发 tailnet 域名', s: 'ok' },
+			{ t: '证书固定', d: 'App 侧 TOFU 已完成', s: 'ok' }
+		],
+		steps: ['done', 'done', 'done', 'active']
+	},
+	needslogin: {
+		label: '待登录', tone: 'warn', chip: '尚未授权', chipTone: 'warn',
+		ip: '—', dns: '等待登录后分配 MagicDNS 名称',
+		peers: '0', tailnet: '—', version: 'v1.104.1',
+		primary: '完成登录', primaryIcon: 'i-key', primaryAction: 'login',
+		remoteBadge: '待登录', remoteTone: 'warn',
+		checks: [
+			{ t: '服务运行', d: 'tailscaled 已启动', s: 'ok' },
+			{ t: '已登录', d: '需要浏览器授权', s: 'warn' },
+			{ t: 'App API 443', d: 'quartz-app-api 正在监听', s: 'ok' },
+			{ t: '防火墙放行', d: '登录后自动创建 tszone', s: 'idle' },
+			{ t: 'MagicDNS', d: '登录后自动写入 dnsmasq', s: 'idle' },
+			{ t: '证书固定', d: '等待首次连接', s: 'idle' }
+		],
+		steps: ['done', 'active', '', '']
+	},
+	disabled: {
+		label: '未启用', tone: 'idle', chip: '已停用', chipTone: '',
+		ip: '—', dns: '启用后加入 tailnet',
+		peers: '0', tailnet: '—', version: '—',
+		primary: '启用 Tailscale', primaryIcon: 'i-play', primaryAction: 'enable',
+		remoteBadge: '未启用', remoteTone: '',
+		checks: [
+			{ t: '服务运行', d: 'tailscaled 未启动', s: 'idle' },
+			{ t: '已登录', d: '保留上次身份/state', s: 'idle' },
+			{ t: 'App API 443', d: 'quartz-app-api 仍在监听', s: 'ok' },
+			{ t: '防火墙放行', d: '未创建 tszone', s: 'idle' },
+			{ t: 'MagicDNS', d: '未写入 dnsmasq', s: 'idle' },
+			{ t: '证书固定', d: '等待启用', s: 'idle' }
+		],
+		steps: ['active', '', '', '']
+	},
+	error: {
+		label: '连接异常', tone: 'err', chip: '需要处理', chipTone: 'err',
+		ip: '100.88.12.4', dns: 'quartz-router.otter-tail.ts.net',
+		peers: '—', tailnet: 'otter-tail', version: 'v1.104.1',
+		primary: '重新应用', primaryIcon: 'i-refresh', primaryAction: 'apply',
+		remoteBadge: '异常', remoteTone: 'err',
+		checks: [
+			{ t: '服务运行', d: '进程存在，但 backend 无响应', s: 'err' },
+			{ t: '已登录', d: '上次已知账号 ops@…', s: 'warn' },
+			{ t: 'App API 443', d: 'quartz-app-api 正在监听', s: 'ok' },
+			{ t: '防火墙放行', d: 'tszone 规则存在', s: 'ok' },
+			{ t: 'MagicDNS', d: 'dnsmasq 条目存在', s: 'ok' },
+			{ t: '证书固定', d: '等待服务恢复', s: 'warn' }
+		],
+		steps: ['done', 'done', 'done', 'active']
+	},
+	starting: {
+		label: '正在启动', tone: 'starting', chip: '等待 daemon', chipTone: '',
+		ip: '—', dns: '等待 tailscaled 就绪',
+		peers: '—', tailnet: '—', version: '—',
+		primary: '正在连接…', primaryIcon: 'i-refresh', primaryAction: 'wait',
+		remoteBadge: '启动中', remoteTone: '',
+		checks: [
+			{ t: '服务运行', d: 'tailscaled 正在启动', s: 'warn' },
+			{ t: '已登录', d: '等待 backend 状态', s: 'idle' },
+			{ t: 'App API 443', d: 'quartz-app-api 正在监听', s: 'ok' },
+			{ t: '防火墙放行', d: '等待接口就绪', s: 'idle' },
+			{ t: 'MagicDNS', d: '等待接口就绪', s: 'idle' },
+			{ t: '证书固定', d: '等待首次连接', s: 'idle' }
+		],
+		steps: ['active', '', '', '']
+	}
+};
+
+var state = 'running';
+
+/* ------------------------------------------------------------------ helpers */
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+function icon(id, cls) {
+	return '<svg class="icon ' + (cls || '') + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
+}
+
+function toast(msg) {
+	var el = $('#toast');
+	el.textContent = msg;
+	el.classList.add('show');
+	clearTimeout(toast._t);
+	toast._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+}
+
+function copyText(text, okMsg) {
+	function fallback() {
+		var ta = document.createElement('textarea');
+		ta.value = text;
+		ta.setAttribute('readonly', '');
+		ta.style.position = 'fixed';
+		ta.style.opacity = '0';
+		document.body.appendChild(ta);
+		ta.select();
+		try { document.execCommand('copy'); toast(okMsg || '已复制'); }
+		catch (e) { toast('复制失败，请手动选择文本'); }
+		document.body.removeChild(ta);
+	}
+	if (navigator.clipboard && window.isSecureContext) {
+		navigator.clipboard.writeText(text).then(function () { toast(okMsg || '已复制'); }, fallback);
+	} else {
+		fallback();
+	}
+}
+
+/* ------------------------------------------------------------------ state */
+function setState(next) {
+	state = next;
+	var s = STATES[next];
+	var ribbon = $('#ribbon');
+	ribbon.setAttribute('data-state', next);
+	$('#state-label').textContent = s.label;
+	$('#state-dot').className = 'state-dot ' + (s.tone === 'idle' ? '' : s.tone);
+	$('#node-chip').className = 'chip ' + (s.chipTone || '');
+	$('#node-chip').textContent = '';
+	var dot = document.createElement('span');
+	dot.className = 'dot';
+	dot.setAttribute('aria-hidden', 'true');
+	$('#node-chip').appendChild(dot);
+	$('#node-chip').appendChild(document.createTextNode(s.chip));
+
+	$('#ip-value').textContent = s.ip;
+	$('#dns-value').textContent = s.dns;
+	$('#addr-ip').textContent = s.ip;
+	$('#addr-dns').textContent = s.dns;
+	$('#meta-peers').textContent = s.peers;
+	$('#meta-tailnet').textContent = s.tailnet;
+	$('#meta-version').textContent = s.version;
+
+	var primary = $('#primary-action');
+	primary.disabled = next === 'starting';
+	primary.innerHTML = icon(s.primaryIcon) + '<span>' + s.primary + '</span>';
+	primary.dataset.action = s.primaryAction;
+
+	$('#remote-badge').className = 'chip ' + (s.remoteTone || '');
+	$('#remote-badge').textContent = s.remoteBadge;
+	$('#peers-chip').className = 'chip ' + (s.tone === 'ok' ? 'ok' : '');
+	$('#peers-chip').textContent = (next === 'running' || next === 'error') ? '3 个节点在线'
+		: next === 'needslogin' ? '0 个节点在线'
+		: next === 'starting' ? '状态未知' : '未加入';
+
+	var hasIp = !!s.ip && s.ip !== '—';
+	var hasDns = !!s.dns && s.dns.indexOf('等待') !== 0 && s.dns.indexOf('启用') !== 0;
+	var ipBtn = $('.ip-line .copy-inline');
+	ipBtn.disabled = !hasIp;
+	if (hasIp) ipBtn.dataset.copy = s.ip;
+	var cardCopy = $$('.address-row .copy-inline');
+	cardCopy[0].disabled = !hasIp;
+	if (hasIp) cardCopy[0].dataset.copy = s.ip;
+	cardCopy[1].disabled = !hasDns;
+	if (hasDns) cardCopy[1].dataset.copy = s.dns;
+	var consoleBtn = $('#console-btn');
+	if (consoleBtn) consoleBtn.disabled = next === 'disabled' || next === 'starting';
+
+	$('#banner-login').hidden = next !== 'needslogin';
+	$('#banner-error').hidden = next !== 'error';
+	$('#banner-disabled').hidden = next !== 'disabled';
+
+	var checks = $('#check-list');
+	checks.innerHTML = '';
+	s.checks.forEach(function (c) {
+		var item = document.createElement('div');
+		item.className = 'check-item';
+		var mark = document.createElement('span');
+		mark.className = 'check-mark ' + (c.s === 'ok' ? '' : c.s);
+		mark.innerHTML = c.s === 'ok' ? icon('i-check', 'icon-sm') : (c.s === 'warn' ? icon('i-alert', 'icon-sm') : (c.s === 'err' ? icon('i-x', 'icon-sm') : icon('i-info', 'icon-sm')));
+		var copy = document.createElement('div');
+		copy.className = 'check-copy';
+		var strong = document.createElement('strong');
+		strong.textContent = c.t;
+		var small = document.createElement('small');
+		small.textContent = c.d;
+		copy.appendChild(strong);
+		copy.appendChild(small);
+		item.appendChild(mark);
+		item.appendChild(copy);
+		checks.appendChild(item);
+	});
+
+	$$('#steps .step').forEach(function (el, i) {
+		el.className = 'step' + (s.steps[i] ? ' ' + s.steps[i] : '');
+	});
+
+	$('#iface-live').hidden = next !== 'running' && next !== 'error';
+	$('#iface-empty').hidden = next === 'running' || next === 'error';
+	$('#peers-live').hidden = next !== 'running' && next !== 'error';
+	$('#peers-empty').hidden = next === 'running' || next === 'error';
+	$('#activity-live').hidden = next !== 'running' && next !== 'error';
+	$('#activity-empty').hidden = next === 'running' || next === 'error';
+
+	$$('.draft-opt[data-set-state]').forEach(function (b) {
+		b.setAttribute('aria-pressed', b.dataset.setState === next ? 'true' : 'false');
+	});
+	$('#last-refresh').textContent = '刚刚';
+}
+
+/* ------------------------------------------------------------------ tabs */
+var tabIds = ['overview', 'settings', 'log'];
+function selectTab(name, focus) {
+	tabIds.forEach(function (id) {
+		var tab = document.getElementById('tab-' + id);
+		var panel = document.getElementById('panel-' + id);
+		var on = id === name;
+		tab.setAttribute('aria-selected', on ? 'true' : 'false');
+		tab.tabIndex = on ? 0 : -1;
+		panel.hidden = !on;
+	});
+	$('#savebar').hidden = name !== 'settings';
+	if (focus) document.getElementById('tab-' + name).focus();
+}
+
+$$('.tab').forEach(function (tab) {
+	tab.addEventListener('click', function () {
+		selectTab(tab.id.replace('tab-', ''));
+	});
+	tab.addEventListener('keydown', function (e) {
+		var i = tabIds.indexOf(tab.id.replace('tab-', ''));
+		var next = null;
+		if (e.key === 'ArrowRight') next = (i + 1) % tabIds.length;
+		if (e.key === 'ArrowLeft') next = (i - 1 + tabIds.length) % tabIds.length;
+		if (e.key === 'Home') next = 0;
+		if (e.key === 'End') next = tabIds.length - 1;
+		if (next !== null) {
+			e.preventDefault();
+			selectTab(tabIds[next], true);
+		}
+	});
+});
+
+$$('[data-goto-tab]').forEach(function (b) {
+	b.addEventListener('click', function () { selectTab(b.dataset.gotoTab); });
+});
+
+/* ------------------------------------------------------------------ theme */
+function setTheme(dark) {
+	document.documentElement.setAttribute('data-darkmode', dark ? 'true' : 'false');
+	var btn = $('#theme-toggle');
+	btn.innerHTML = icon(dark ? 'i-sun' : 'i-moon');
+	btn.setAttribute('aria-label', dark ? '切换为浅色外观' : '切换为深色外观');
+	$$('.draft-opt[data-set-theme]').forEach(function (b) {
+		b.setAttribute('aria-pressed', (b.dataset.setTheme === 'dark') === dark ? 'true' : 'false');
+	});
+}
+
+$('#theme-toggle').addEventListener('click', function () {
+	setTheme(document.documentElement.getAttribute('data-darkmode') !== 'true');
+});
+$$('.draft-opt[data-set-theme]').forEach(function (b) {
+	b.addEventListener('click', function () { setTheme(b.dataset.setTheme === 'dark'); });
+});
+
+/* ------------------------------------------------------------------ draft panel */
+function toggleDraft(open) {
+	var panel = $('#draft-panel');
+	var btn = $('#draft-toggle');
+	var next = typeof open === 'boolean' ? open : panel.hidden;
+	panel.hidden = !next;
+	btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+}
+$('#draft-toggle').addEventListener('click', function () { toggleDraft(); });
+document.addEventListener('click', function (e) {
+	var panel = $('#draft-panel');
+	if (panel.hidden) return;
+	if (panel.contains(e.target) || $('#draft-toggle').contains(e.target)) return;
+	toggleDraft(false);
+});
+document.addEventListener('keydown', function (e) {
+	if (e.key === 'Escape') {
+		toggleDraft(false);
+		closeMore();
+		document.body.classList.remove('nav-open');
+		$('#nav-toggle').setAttribute('aria-expanded', 'false');
+	}
+});
+$$('.draft-opt[data-set-state]').forEach(function (b) {
+	b.addEventListener('click', function () { setState(b.dataset.setState); toast('示例：已切换到「' + STATES[b.dataset.setState].label + '」'); });
+});
+
+/* ------------------------------------------------------------------ nav */
+$('#nav-toggle').addEventListener('click', function () {
+	var open = !document.body.classList.contains('nav-open');
+	document.body.classList.toggle('nav-open', open);
+	$('#nav-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+$('#nav-scrim').addEventListener('click', function () {
+	document.body.classList.remove('nav-open');
+	$('#nav-toggle').setAttribute('aria-expanded', 'false');
+});
+
+/* ------------------------------------------------------------------ more menu */
+function closeMore() {
+	$('#more-menu').hidden = true;
+	$('#more-btn').setAttribute('aria-expanded', 'false');
+}
+$('#more-btn').addEventListener('click', function (e) {
+	e.stopPropagation();
+	var menu = $('#more-menu');
+	var open = menu.hidden;
+	menu.hidden = !open;
+	$('#more-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.addEventListener('click', function (e) {
+	if (!$('.more-wrap').contains(e.target)) closeMore();
+});
+$('#menu-apply').addEventListener('click', function () { closeMore(); toast('示例：已重新执行 tailscale_helper apply'); });
+$('#menu-diagnostics').addEventListener('click', function () {
+	closeMore();
+	copyText('tailscale=1.104.1 state=' + state + ' ip=' + STATES[state].ip + ' dns=' + STATES[state].dns, '诊断信息已复制');
+});
+$('#menu-logout').addEventListener('click', function () { closeMore(); if (state === 'running' || state === 'error') $('#logout-dialog').showModal(); });
+
+/* ------------------------------------------------------------------ primary actions */
+$('#primary-action').addEventListener('click', function () {
+	var action = $('#primary-action').dataset.action;
+	if (action === 'dashboard') toast('示例：将打开 Tailscale 管理台（login.tailscale.com/admin/machines）');
+	else if (action === 'login') $('#login-dialog').showModal();
+	else if (action === 'enable') { setState('running'); toast('示例：已启用 Tailscale 并应用配置'); }
+	else if (action === 'apply') { setState('running'); toast('示例：已重新应用配置'); }
+});
+$('#error-apply').addEventListener('click', function () { setState('running'); toast('示例：已重新应用配置'); });
+$('#disabled-enable').addEventListener('click', function () { setState('running'); toast('示例：已启用 Tailscale'); });
+$('[data-open-login]').addEventListener('click', function () { $('#login-dialog').showModal(); });
+
+/* ------------------------------------------------------------------ dialogs */
+$$('[data-close-dialog]').forEach(function (b) {
+	b.addEventListener('click', function () { b.closest('dialog').close(); });
+});
+$('#confirm-logout').addEventListener('click', function () {
+	$('#logout-dialog').close();
+	setState('needslogin');
+	toast('示例：已登出并清理 MagicDNS/网络/防火墙胶水');
+});
+$('#open-login-page').addEventListener('click', function () { toast('示例：已在浏览器打开 Tailscale 登录页'); });
+$('#confirm-login').addEventListener('click', function () {
+	$('#login-dialog').close();
+	setState('running');
+	toast('示例：登录完成，配置已自动应用');
+});
+
+/* ------------------------------------------------------------------ settings */
+$('#save-btn').addEventListener('click', function () {
+	$('#save-state').textContent = '刚刚';
+	$('#last-refresh').textContent = '刚刚';
+	toast('示例：已保存并应用 tailscale_helper');
+});
+$('#reset-btn').addEventListener('click', function () { toast('示例：表单已恢复到上次保存的值'); });
+$('#danger-apply').addEventListener('click', function () { toast('示例：已重新应用配置'); });
+$('#danger-logout').addEventListener('click', function () { $('#logout-dialog').showModal(); });
+$('#danger-disable').addEventListener('click', function () { setState('disabled'); toast('示例：已停用 Tailscale 并清理胶水'); });
+
+/* ------------------------------------------------------------------ logs */
+var LOGS = [
+	{ t: '14:32:08', lv: 'daemon.notice', c: 'ok', m: 'magicsock: home DERP is now tok' },
+	{ t: '14:31:54', lv: 'daemon.notice', c: 'ok', m: 'control: NetInfo: netmap updated; 3 peers online' },
+	{ t: '14:30:41', lv: 'daemon.notice', c: 'ok', m: 'dns: resolved quartz-router via MagicDNS (100.100.100.100)' },
+	{ t: '14:29:17', lv: 'daemon.notice', c: 'ok', m: 'tailscale_helper: firewall_zone_reconcile ts_ac_lan=1 lan_ac_ts=1' },
+	{ t: '14:28:02', lv: 'daemon.err', c: 'err', m: 'health: error reading netstat: no such file or directory (retrying)' },
+	{ t: '14:27:44', lv: 'daemon.notice', c: 'ok', m: 'magicsock: endpoint update: relay=derp-tok-1' },
+	{ t: '14:26:30', lv: 'daemon.notice', c: 'ok', m: 'dns: dnsmasq server=/otter-tail.ts.net/100.100.100.100' },
+	{ t: '14:25:11', lv: 'daemon.warn', c: 'warn', m: 'netcheck: netmon: interface tailscale0 is down; waiting' }
+];
+var paused = false;
+function renderLogs() {
+	var q = $('#log-filter').value.trim().toLowerCase();
+	var view = $('#log-view');
+	view.textContent = '';
+	var shown = 0;
+	LOGS.forEach(function (row) {
+		if (q && (row.m + ' ' + row.lv).toLowerCase().indexOf(q) === -1) return;
+		shown++;
+		var line = document.createElement('div');
+		line.className = 'log-line';
+		var ts = document.createElement('span'); ts.className = 'lts'; ts.textContent = row.t;
+		var lv = document.createElement('span'); lv.className = 'llv ' + row.c; lv.textContent = row.lv;
+		var msg = document.createElement('span'); msg.className = 'lmsg';
+		if (q) {
+			var idx = row.m.toLowerCase().indexOf(q);
+			if (idx !== -1) {
+				msg.appendChild(document.createTextNode(row.m.slice(0, idx)));
+				var mark = document.createElement('mark'); mark.textContent = row.m.slice(idx, idx + q.length);
+				msg.appendChild(mark);
+				msg.appendChild(document.createTextNode(row.m.slice(idx + q.length)));
+			} else {
+				msg.textContent = row.m;
+			}
+		} else {
+			msg.textContent = row.m;
+		}
+		line.appendChild(ts); line.appendChild(lv); line.appendChild(msg);
+		view.appendChild(line);
+	});
+	if (shown === 0) {
+		var empty = document.createElement('span');
+		empty.className = 'lts';
+		empty.textContent = '没有匹配的日志行。';
+		view.appendChild(empty);
+	}
+	$('#log-count').textContent = '显示 ' + shown + ' / ' + LOGS.length + ' 行';
+}
+$('#log-filter').addEventListener('input', renderLogs);
+$('#log-clear').addEventListener('click', function () { $('#log-filter').value = ''; renderLogs(); });
+$('#log-refresh').addEventListener('click', function () { $('#last-refresh').textContent = '刚刚'; toast('示例：已刷新 tailscale 日志'); });
+$('#log-pause').addEventListener('click', function () {
+	paused = !paused;
+	var btn = $('#log-pause');
+	btn.innerHTML = icon(paused ? 'i-play' : 'i-pause', 'icon-sm') + '<span>' + (paused ? '继续' : '暂停') + '</span>';
+	$('#log-status').classList.toggle('paused', paused);
+	$('#log-status').innerHTML = '<span class="dot" aria-hidden="true"></span>' + (paused ? '已暂停' : '实时');
+	toast(paused ? '示例：已暂停自动刷新' : '示例：已恢复自动刷新');
+});
+$('#log-head').addEventListener('click', function () { $('#log-view').scrollTop = 0; });
+$('#log-tail').addEventListener('click', function () { $('#log-view').scrollTop = $('#log-view').scrollHeight; });
+
+/* ------------------------------------------------------------------ copy / toast misc */
+$$('[data-copy]').forEach(function (b) {
+	b.addEventListener('click', function () { copyText(b.dataset.copy, '已复制'); });
+});
+$$('[data-toast]').forEach(function (b) {
+	b.addEventListener('click', function () { toast(b.dataset.toast); });
+});
+$('#recheck-btn').addEventListener('click', function () { var ok = STATES[state].checks.filter(function(c){ return c.s === 'ok'; }).length; toast('示例：自检完成，' + ok + '/' + STATES[state].checks.length + ' 项通过'); $('#last-refresh').textContent = '刚刚'; });
+$('#refresh-btn').addEventListener('click', function () { toast('示例：状态已刷新'); $('#last-refresh').textContent = '刚刚'; });
+$('#refresh-page').addEventListener('click', function () { toast('示例：状态已刷新'); $('#last-refresh').textContent = '刚刚'; });
+
+/* ------------------------------------------------------------------ init */
+renderLogs();
+setState('running');
+setTheme(false);
+selectTab('overview');
+</script>
+</body>
+</html>
