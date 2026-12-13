@@ -309,6 +309,22 @@ stage**——stage1=仅旧版 / stage2=含新版，模拟"上游发布新版本"
 | 扩展 | 新条目 = registry 一行 + 单测；新对象（如 ddns bridge）= 同样只加行（前缀路由由 `Handles` 判定），机制不变 |
 | 数值入参 | App 传 JSON number 亦可（dispatch 层整数值 → 十进制串，再交条目校验器）；小数丢弃 |
 
+### 5.1.2 tailscale 契约条目（WP-20，2026-12-12）
+
+| 条目 | 参数 | 上游 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `tailscale.status` | — | `quartz.tailscale status` | 状态/节点/路由/登录 URL；只读 |
+| `tailscale.self_check` | — | `quartz.tailscale self_check` | daemon/登录/IP/App API/防火墙/MagicDNS 自检 |
+| `tailscale.login` | — | `quartz.tailscale login` | 生成/复用登录 URL；转发超时 25s |
+| `tailscale.logout` | — | `quartz.tailscale logout` | 登出 + helper cleanup；转发超时 15s |
+| `tailscale.apply` | — | `quartz.tailscale apply` | helper apply；转发超时 30s |
+| `tailscale.config_get` | — | `quartz.tailscale config_get` | 读白名单配置（不含 authkey） |
+| `tailscale.config_set` | 平铺白名单键（`enabled`/`hostname`/`port`/`fw_mode`/`access_*`/`advertise_routes`/…） | `quartz.tailscale config_set` | 转发层用 `shapeData` 包成 `{data:{…}}`；不开放 `authkey` |
+
+超时：`entry.timeout` 覆盖默认 5s（login 25s / logout 15s / apply 30s / config_set 10s），避免
+helper 或登录轮询被默认超时截断。契约细节与安全边界见
+`luci/applications/luci-app-tailscale-quartz/docs/API.md`。
+
 ### 5.1.1 qmodem 蜂窝域条目（2026-10-18，W6.12 蜂窝轮）
 
 **写入面 15 条**（`qmodem.*`）：拨号 `dial`/`hang`/`redial`、`set_usb_mode`、`set_lockband`、`set_network_prefer`、`send_at`、`send_sms`、`delete_sms`、`set_sms_storage`、`set_traffic_reset_schedule`、`clear_stats`/`save_stats`/`clear_dial_log`、`reboot`、`set_sim_slot`、`set_imei`。
@@ -532,3 +548,8 @@ DEPENDS:=$(GO_ARCH_DEPENDS) +uhttpd +uhttpd-mod-ubus +rpcd +px5g +umdns
 *v1.4 2026-10-19 —— **路由器 tab 后端补强（W6.9/W6.10 前端落地同批）**：①新增 `config.rollback`（VM 实测 `config.revert` 不能撤销已生效配置且会解除回滚计时器 → 立即回滚必须 `uci rollback`；PKG_RELEASE 9）；②`internal/ubusfwd` 增 `luci.init_list` / `luci.init_action` / `luci.timezones` 三条转发条目（启动项页与时区选择器数据源；`init_action.name` 严格字符集 + `..` 拒绝、action 枚举）；③修复 `main_test.go` 方法面断言仍写死 9 个方法的历史遗留（配置面加入后必然失败，已扩到 16 并显式列出）。VM 验收 15/15（`dev/vm-accept-router.sh`，含 rollback 往返与 luci 负例）；App e2e 23 项 ALL PASS。*
 *v1.5 2026-10-19 —— **W6.11 静态租约切片**：①`config.add` / `config.delete`（暂存语义，同 apply/confirm 安全网；`config.add` 只收注册字段 + `Required` 必填，`config.delete` 仅允许 `Deletable` 节）；②`dhcp` 注册表增 `@host`（name/mac/ip/dns/leasetime/duid；mac 必填、格式校验；host 可删除）；③`methodList`/ACL 增两方法（18 方法面）；PKG_RELEASE 10；单测覆盖 add/delete/必填/白名单/非可删节；App 侧 DHCP 页静态租约增删（build 9）。*
 *v1.6 2026-10-19 —— **W6.11 静态路由/规则切片**：`network` 注册表增 `@route`（interface/target/netmask/gateway/metric/source/table/onlink/disabled；target 必填）与 `@rule`（in/out/src/dest/lookup/priority/disabled），均 `Deletable`；复用 `config.add/delete`（暂存 + apply/confirm）；PKG_RELEASE 11；真机 add→apply→confirm→delete→apply→confirm 验证通过。App 静态路由页（build 10）。*
+
+## 2026-12-13 — tailscale.logout 长超时
+
+- `tailscale.logout` 的 app-api 转发超时由默认 5s 放宽到 15s；logout 包含 `tailscale_helper cleanup`，5s 会在已成功时先截断响应。App 侧同时改为动作结束后以 status 刷新为准。
+- 实测 NL68K logout 1.9s；重新登录后 tailscaled 可能残留 `13 add route failures` health，`ip route show table 52` 为空；重启 tailscaled + helper apply，或 `tailscale set --accept-routes=false/true` 可恢复路由并清空 health。

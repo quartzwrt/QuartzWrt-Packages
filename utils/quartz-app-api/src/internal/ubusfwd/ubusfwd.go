@@ -72,6 +72,8 @@ var (
 	indexListRe = regexp.MustCompile(`^[0-9]{1,3}( [0-9]{1,3}){0,19}$`)
 	labelRe     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,15}$`)
 	initNameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	cidrRe      = regexp.MustCompile(`^([0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-fA-F:]+/[0-9]{1,3})$`)
+	urlRe       = regexp.MustCompile(`^https?://[A-Za-z0-9._:/-]+$`)
 )
 
 // 参数类型。
@@ -96,6 +98,8 @@ const (
 	kindJSONObj   // 厂商方言对象参数（field.sub 子模式）
 	kindJSONArr   // 厂商方言数组参数（元素 ∈ field.allowed）
 	kindInitName  // procd init 脚本名（/etc/init.d/<name>；字符集 + 长度）
+	kindCIDRList  // 空格/逗号分隔 CIDR 列表（允许空串 = 清除）
+	kindURLOpt    // http(s) URL（允许空串 = 清除）
 )
 
 type field struct {
@@ -130,6 +134,8 @@ type entry struct {
 	// modem_id）——App 统一以 `config_section` 传参，转发时按此名重建。
 	sectionKey string
 	fields     map[string]field
+	// timeout 覆盖默认 5s（tailscale.login/apply 需要等待 helper/登录 URL）。
+	timeout time.Duration
 }
 
 var registry = []entry{
@@ -162,6 +168,65 @@ var registry = []entry{
 		// （该状态不在 daemon 快照内）；状态/流量类读面一律走快照，见包注释。
 		id: "bandix.limits", object: "quartz.bandix", method: "limits", shape: shapeNone,
 		fields: map[string]field{},
+	},
+
+	// ---------------- tailscale（WP-20 契约；QuartzWrt Tailscale 控制台） ----------------
+	{
+		id: "tailscale.status", object: "quartz.tailscale", method: "status", shape: shapeNone,
+		fields: map[string]field{},
+	},
+	{
+		id: "tailscale.self_check", object: "quartz.tailscale", method: "self_check", shape: shapeNone,
+		fields: map[string]field{},
+	},
+	{
+		// 生成/复用交互登录 URL；ucode 内部最多轮询 15s。
+		id: "tailscale.login", object: "quartz.tailscale", method: "login", shape: shapeNone,
+		timeout: 25 * time.Second,
+		fields:  map[string]field{},
+	},
+	{
+		// logout 包含 tailscale_helper cleanup；给 15s，避免默认 5s 截断已成功的结果。
+		id: "tailscale.logout", object: "quartz.tailscale", method: "logout", shape: shapeNone,
+		timeout: 15 * time.Second,
+		fields:  map[string]field{},
+	},
+	{
+		// tailscale_helper apply 需确保 daemon/网络 reload；放宽到 30s。
+		id: "tailscale.apply", object: "quartz.tailscale", method: "apply", shape: shapeNone,
+		timeout: 30 * time.Second,
+		fields:  map[string]field{},
+	},
+	{
+		id: "tailscale.config_get", object: "quartz.tailscale", method: "config_get", shape: shapeNone,
+		fields: map[string]field{},
+	},
+	{
+		// 写面白名单；authkey 故意不开放给 App（只写项留在 LuCI 表单）。
+		id: "tailscale.config_set", object: "quartz.tailscale", method: "config_set", shape: shapeData,
+		timeout: 10 * time.Second,
+		fields: map[string]field{
+			"enabled":                    {kind: kindUint, max: 1, optional: true},
+			"hostname":                   {kind: kindHostOpt, optional: true},
+			"port":                       {kind: kindUint, min: 1, max: 65535, optional: true},
+			"fw_mode":                    {kind: kindEnum, allowed: []string{"nftables", "iptables"}, optional: true},
+			"log_stdout":                 {kind: kindUint, max: 1, optional: true},
+			"log_stderr":                 {kind: kindUint, max: 1, optional: true},
+			"accept_routes":              {kind: kindUint, max: 1, optional: true},
+			"accept_dns":                 {kind: kindUint, max: 1, optional: true},
+			"advertise_exit_node":        {kind: kindUint, max: 1, optional: true},
+			"exit_node":                  {kind: kindHostOpt, optional: true},
+			"advertise_routes":           {kind: kindCIDRList, optional: true},
+			"disable_snat_subnet_routes": {kind: kindUint, max: 1, optional: true},
+			"subnet_routes":              {kind: kindCIDRList, optional: true},
+			"access_ts_ac_lan":           {kind: kindUint, max: 1, optional: true},
+			"access_ts_ac_wan":           {kind: kindUint, max: 1, optional: true},
+			"access_lan_ac_ts":           {kind: kindUint, max: 1, optional: true},
+			"access_wan_ac_ts":           {kind: kindUint, max: 1, optional: true},
+			"ssh":                        {kind: kindUint, max: 1, optional: true},
+			"shields_up":                 {kind: kindUint, max: 1, optional: true},
+			"login_server":               {kind: kindURLOpt, optional: true},
+		},
 	},
 
 	// ---------------- qmodem · 写面（W6.12 蜂窝轮） ----------------
@@ -514,8 +579,12 @@ func (m *Manager) Execute(ctx context.Context, id string, args map[string]string
 		argv = append(argv, body)
 	}
 
+	to := Timeout
+	if ent.timeout > 0 {
+		to = ent.timeout
+	}
 	start := time.Now()
-	cctx, cancel := context.WithTimeout(ctx, Timeout)
+	cctx, cancel := context.WithTimeout(ctx, to)
 	defer cancel()
 	raw, err := m.Run(cctx, "ubus", argv...)
 	dur := time.Since(start)
@@ -840,6 +909,28 @@ func (m *Manager) validateValue(name string, spec field, v string, section strin
 			res[k] = val
 		}
 		return res, nil
+	case kindCIDRList:
+		if v == "" {
+			return "", nil
+		}
+		parts := strings.Fields(strings.ReplaceAll(v, ",", " "))
+		if len(parts) == 0 || len(parts) > 16 {
+			return bad("invalid CIDR list")
+		}
+		for _, part := range parts {
+			if !cidrRe.MatchString(part) {
+				return bad("invalid CIDR list")
+			}
+		}
+		return strings.Join(parts, " "), nil
+	case kindURLOpt:
+		if v == "" {
+			return "", nil
+		}
+		if !urlRe.MatchString(v) {
+			return bad("invalid URL")
+		}
+		return v, nil
 	case kindJSONArr:
 		var arr []string
 		if json.Unmarshal([]byte(v), &arr) != nil || len(arr) == 0 || len(arr) > 8 {

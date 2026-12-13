@@ -27,12 +27,15 @@ func newMgr(c *capture) *Manager { return &Manager{Run: c.run} }
 
 func TestHandles(t *testing.T) {
 	for _, id := range []string{"bandix.limit_default_set", "bandix.whitelist_add",
-		"bandix.whitelist_delete", "bandix.whitelist_enabled", "bandix.hostname_set"} {
+		"bandix.whitelist_delete", "bandix.whitelist_enabled", "bandix.hostname_set",
+		"tailscale.status", "tailscale.self_check", "tailscale.login", "tailscale.logout",
+		"tailscale.apply", "tailscale.config_get", "tailscale.config_set"} {
 		if !Handles(id) {
 			t.Fatalf("Handles(%q) = false", id)
 		}
 	}
-	for _, id := range []string{"bandix.status", "bandix.installUpdate", "packages.refresh", "", "bandix"} {
+	for _, id := range []string{"bandix.status", "bandix.installUpdate", "packages.refresh", "",
+		"bandix", "tailscale.config_delete", "tailscale.status.extra"} {
 		if Handles(id) {
 			t.Fatalf("Handles(%q) = true（不应注册）", id)
 		}
@@ -64,6 +67,12 @@ func TestExecuteArgValidation(t *testing.T) {
 		{"rate out of range", "bandix.limit_default_set", map[string]string{"wan_rx_rate_limit": "1099511627777", "wan_tx_rate_limit": "0"}, envelope.CodeBadRequest},
 		{"enabled out of range", "bandix.whitelist_enabled", map[string]string{"enabled": "2"}, envelope.CodeBadRequest},
 		{"bad hostname", "bandix.hostname_set", map[string]string{"mac": "aa:bb:cc:dd:ee:ff", "hostname": "bad host"}, envelope.CodeBadRequest},
+		{"tailscale unknown arg", "tailscale.config_set", map[string]string{"rm": "1"}, envelope.CodeForbiddenAction},
+		{"tailscale bad bool", "tailscale.config_set", map[string]string{"enabled": "2"}, envelope.CodeBadRequest},
+		{"tailscale bad port", "tailscale.config_set", map[string]string{"port": "70000"}, envelope.CodeBadRequest},
+		{"tailscale bad cidr", "tailscale.config_set", map[string]string{"advertise_routes": "192.168.1.0"}, envelope.CodeBadRequest},
+		{"tailscale bad url", "tailscale.config_set", map[string]string{"login_server": "ftp://example.com"}, envelope.CodeBadRequest},
+		{"tailscale no-arg rejects args", "tailscale.apply", map[string]string{"x": "1"}, envelope.CodeForbiddenAction},
 	}
 	for _, tc := range cases {
 		_, e := m.Execute(context.Background(), tc.id, tc.args)
@@ -95,6 +104,41 @@ func TestExecuteWrapping(t *testing.T) {
 	}
 	if c.argv[3] != "hostname_set" || c.argv[4] != `{"hostname":"","mac":"aa:bb:cc:dd:ee:ff"}` {
 		t.Fatalf("flat payload = %v", c.argv)
+	}
+}
+
+// tailscale.config_set：白名单字段收进 data 对象；CIDR 列表归一为空格分隔。
+func TestExecuteTailscaleConfigSet(t *testing.T) {
+	c := &capture{raw: `{"ok":true}`}
+	m := newMgr(c)
+	if _, e := m.Execute(context.Background(), "tailscale.config_set", map[string]string{
+		"enabled":          "1",
+		"advertise_routes": "192.168.1.0/24,10.0.0.0/8",
+		"login_server":     "https://hs.example.com",
+	}); e != nil {
+		t.Fatalf("config_set: %v", e)
+	}
+	want := []string{"ubus", "call", "quartz.tailscale", "config_set",
+		`{"data":{"advertise_routes":"192.168.1.0/24 10.0.0.0/8","enabled":1,"login_server":"https://hs.example.com"}}`}
+	if strings.Join(c.argv, " ") != strings.Join(want, " ") {
+		t.Fatalf("argv = %v", c.argv)
+	}
+}
+
+// 无参 tailscale 读条目：不追加 JSON argv；传参即拒。
+func TestExecuteTailscaleStatusNoArgs(t *testing.T) {
+	c := &capture{raw: `{"installed":true,"running":true}`}
+	m := newMgr(c)
+	res, e := m.Execute(context.Background(), "tailscale.status", nil)
+	if e != nil {
+		t.Fatalf("tailscale.status: %v", e)
+	}
+	want := []string{"ubus", "call", "quartz.tailscale", "status"}
+	if strings.Join(c.argv, " ") != strings.Join(want, " ") {
+		t.Fatalf("argv = %v", c.argv)
+	}
+	if res["action"] != "tailscale.status" {
+		t.Fatalf("result = %+v", res)
 	}
 }
 
