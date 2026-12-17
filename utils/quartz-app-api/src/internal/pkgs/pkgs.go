@@ -12,6 +12,7 @@
 //	packages.refresh → apk update         （拉取仓库索引）
 //	packages.upgrade → apk upgrade [name] （name 空 = 全部升级）
 //	packages.remove  → apk del <name>     （卸载，危险动作；确认层在 App 侧）
+//	packages.install → apk add <name>     （安装，危险动作；确认层在 App 侧）
 //
 // 纪律（与 actions 包同款）：参数只做字符集白名单校验，绝不拼接 shell；
 // exec.CommandContext 直执行（LookPath 解析 apk）；结果截断进 in-band 信封 +
@@ -229,6 +230,15 @@ func (m *Manager) Action(ctx context.Context, action, name string) (map[string]a
 			return nil, envelope.ED(envelope.CodeForbiddenAction, "invalid package name", name)
 		}
 		args = []string{"del", name}
+		timeout = ActionTimeout
+	case "packages.install":
+		if name == "" {
+			return nil, envelope.E(envelope.CodeBadRequest, "package name required")
+		}
+		if !nameRe.MatchString(name) {
+			return nil, envelope.ED(envelope.CodeForbiddenAction, "invalid package name", name)
+		}
+		args = []string{"add", name}
 		timeout = ActionTimeout
 	default:
 		return nil, envelope.ED(envelope.CodeForbiddenAction, "unknown action", action)

@@ -279,3 +279,20 @@ func TestPermissionDeniedMapping(t *testing.T) {
 		t.Fatalf("permission denied mapping: %+v", e)
 	}
 }
+
+func TestWriteSSIDAllowsUTF8AndRejectsInvalid(t *testing.T) {
+	c := &cap{byMeth: map[string]string{"set": `{}`, "changes": `{}`}}
+	m := newMgr(c, "sid-1")
+	if _, e := m.Write("dev", "wireless", "@wifi-iface[0]", "ssid", "我的网络"); e != nil {
+		t.Fatalf("utf-8 ssid rejected: %+v", e)
+	}
+	if _, e := m.Write("dev", "wireless", "@wifi-iface[0]", "ssid", "一二三四五六七八九十甲"); e == nil {
+		t.Fatal("overlong utf-8 ssid accepted")
+	}
+	if _, e := m.Write("dev", "wireless", "@wifi-iface[0]", "ssid", "bad\nssid"); e == nil {
+		t.Fatal("control character accepted")
+	}
+	if _, e := m.Write("dev", "wireless", "@wifi-iface[0]", "ssid", ""); e == nil {
+		t.Fatal("empty ssid accepted")
+	}
+}

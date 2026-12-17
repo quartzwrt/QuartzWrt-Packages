@@ -22,6 +22,8 @@
 					"config.rollback",
 					"config.add",
 					"config.delete",
+					"config.status",
+					"config.reauth",
 					"cron.read",
 					"cron.write",
 					"device.caps",
@@ -34,9 +36,12 @@
 					"diagnostics.ping",
 					"diagnostics.traceroute",
 					"diagnostics.nslookup",
+					"diagnostics.bufferbloat",
 					"wifi.scan",
+					"wifi.status",
 					"system.processes",
-					"firmware.status"
+					"firmware.status",
+					"firmware.ota_check"
 				]
 			}
 		}

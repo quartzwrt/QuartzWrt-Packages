@@ -98,23 +98,28 @@ func methodList() map[string]any {
 		"config.rollback": map[string]any{"access_token": "string"},
 		"config.add":      map[string]any{"access_token": "string", "config": "string", "section_type": "string", "values": map[string]any{}},
 		"config.delete":   map[string]any{"access_token": "string", "config": "string", "section": "string"},
+		"config.status":   map[string]any{"access_token": "string"},
+		"config.reauth":   map[string]any{"access_token": "string", "password": "string"},
 		// 计划任务（W6.11；非 UCI：固定 /etc/crontabs/root）
 		"cron.read":  map[string]any{"access_token": "string"},
 		"cron.write": map[string]any{"access_token": "string", "content": "string"},
 		// 设备只读状态（Phase 2 M0；UCI + sysfs，不写）
-		"device.caps":            map[string]any{"access_token": "string"},
-		"device.screen.get":      map[string]any{"access_token": "string"},
-		"device.fan.get":         map[string]any{"access_token": "string"},
-		"device.cpufreq.get":     map[string]any{"access_token": "string"},
-		"device.screen.set":      map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
-		"device.fan.set":         map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
-		"device.cpufreq.set":     map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
-		"diagnostics.ping":       map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
-		"diagnostics.traceroute": map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
-		"diagnostics.nslookup":   map[string]any{"access_token": "string", "host": "string", "server": "string"},
-		"wifi.scan":              map[string]any{"access_token": "string", "device": "string"},
-		"system.processes":       map[string]any{"access_token": "string"},
-		"firmware.status":        map[string]any{"access_token": "string"},
+		"device.caps":             map[string]any{"access_token": "string"},
+		"device.screen.get":       map[string]any{"access_token": "string"},
+		"device.fan.get":          map[string]any{"access_token": "string"},
+		"device.cpufreq.get":      map[string]any{"access_token": "string"},
+		"device.screen.set":       map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
+		"device.fan.set":          map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
+		"device.cpufreq.set":      map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
+		"diagnostics.ping":        map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
+		"diagnostics.traceroute":  map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
+		"diagnostics.nslookup":    map[string]any{"access_token": "string", "host": "string", "server": "string"},
+		"diagnostics.bufferbloat": map[string]any{"access_token": "string"},
+		"wifi.scan":               map[string]any{"access_token": "string", "device": "string"},
+		"wifi.status":             map[string]any{"access_token": "string"},
+		"system.processes":        map[string]any{"access_token": "string"},
+		"firmware.status":         map[string]any{"access_token": "string"},
+		"firmware.ota_check":      map[string]any{"access_token": "string"},
 	}
 }
 
@@ -187,6 +192,10 @@ func budget(method string, args map[string]any) time.Duration {
 		}
 	case "diagnostics.ping", "diagnostics.traceroute", "diagnostics.nslookup", "wifi.scan":
 		return 20 * time.Second
+	case "diagnostics.bufferbloat":
+		return 45 * time.Second
+	case "firmware.ota_check":
+		return 30 * time.Second
 	}
 	return pluginTimeout
 }
@@ -235,6 +244,52 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 			"config": str(args, "config"), "section": str(args, "section"),
 			"option": str(args, "option"), "value": v,
 		})
+
+	case "config.status":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(configSessionStatus(dev))
+
+	// 配置会话自愈：已配对的设备用 root 密码换一条新的 rpcd 会话，
+	// 不重发令牌、不删除配对。失败与登录共用全局限速，避免爆破。
+	case "config.reauth":
+		dev, e := svc.Authenticate(str(args, "access_token"))
+		if e != nil {
+			return envelope.Err(e)
+		}
+		password := str(args, "password")
+		if strings.TrimSpace(password) == "" {
+			return envelope.Err(envelope.E(envelope.CodeBadRequest, "password required"))
+		}
+		now := time.Now()
+		if locked, retry := svc.Limiter.Check(ratelimit.GlobalKey, now); locked {
+			_ = retry
+			return envelope.Err(envelope.E(envelope.CodeRateLimited, "too many failed attempts"))
+		}
+		sid, exp, err := openConfigSession(ctx, "root", password)
+		if err != nil {
+			_ = svc.Limiter.Fail(ratelimit.GlobalKey, now)
+			audit.Logf("config reauth fail device=%s err=%v", dev.ID, err)
+			return envelope.Err(envelope.E(envelope.CodeInvalidCredentials, "invalid credentials"))
+		}
+		_ = svc.Limiter.Reset(ratelimit.GlobalKey, now)
+		if _, uerr := svc.Store.Update(func(st *store.State) error {
+			d := st.Find(dev.ID)
+			if d == nil {
+				return errors.New("unknown device")
+			}
+			d.ConfigSID = sid
+			d.ConfigSIDExp = exp
+			return nil
+		}); uerr != nil {
+			return envelope.Err(envelope.ED(envelope.CodeInternal, "state write failed", uerr.Error()))
+		}
+		audit.Logf("config reauth device=%s", dev.ID)
+		dev.ConfigSID = sid
+		dev.ConfigSIDExp = exp
+		return envelope.OK(configSessionStatus(dev))
 
 	case "config.write", "config.revert", "config.changes", "config.apply", "config.confirm", "config.rollback", "config.add", "config.delete":
 		dev, e := svc.Authenticate(str(args, "access_token"))
@@ -450,11 +505,23 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 		}
 		return envelope.OK(asMap(r))
 
+	case "diagnostics.bufferbloat":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(asMap(diagnostics.New().Bufferbloat(ctx)))
+
 	case "firmware.status":
 		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
 			return envelope.Err(e)
 		}
 		return envelope.OK(asMap(firmware.Status()))
+
+	case "firmware.ota_check":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(asMap(firmware.OTACheck(ctx)))
 
 	case "system.processes":
 		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
@@ -475,6 +542,12 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 			return envelope.Err(envelope.ED(envelope.CodeBadRequest, "wifi scan failed", err.Error()))
 		}
 		return envelope.OK(asMap(r))
+
+	case "wifi.status":
+		if _, e := svc.Authenticate(str(args, "access_token")); e != nil {
+			return envelope.Err(e)
+		}
+		return envelope.OK(asMap(wifi.New().Status(ctx)))
 
 	case "device.caps", "device.screen.get", "device.fan.get", "device.cpufreq.get":
 		// Phase 2 M0：只读设备状态；能力/字段由 internal/device 探测。
@@ -695,6 +768,20 @@ func destroySession(ctx context.Context, sid string) error {
 	}
 	req, _ := json.Marshal(map[string]string{"ubus_rpc_session": sid})
 	return ubusCommand(ctx, "call", "session", "destroy", string(req)).Run()
+}
+
+// configSessionStatus 返回配置会话可用性（App 设置页与写面前置检查）。
+func configSessionStatus(dev store.Device) map[string]any {
+	now := time.Now().Unix()
+	left := dev.ConfigSIDExp - now
+	if left < 0 {
+		left = 0
+	}
+	valid := dev.ConfigSID != "" && (dev.ConfigSIDExp == 0 || now < dev.ConfigSIDExp-60)
+	return map[string]any{
+		"valid":      valid,
+		"expires_in": left,
+	}
 }
 
 // deviceConfigSID 取设备持久化的配置会话 sid（过期视为不可用）。

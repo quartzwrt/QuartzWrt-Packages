@@ -16,6 +16,7 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/quartzwrt/quartz-app-api/internal/envelope"
 )
@@ -47,6 +48,7 @@ type optionSpec struct {
 	Pattern   *regexp.Regexp
 	Sensitive bool // 读面掩码（wifi key / pppoe 口令）
 	Required  bool // config.add 时必填
+	SSID      bool // SSID：允许 UTF-8 可打印字符，1–32 字节，拒绝控制字符
 }
 
 // sectionSpec 一个 section 类型。
@@ -65,7 +67,6 @@ type configSpec struct {
 var (
 	reHostname    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$`)
 	reMAC         = regexp.MustCompile(`^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$`)
-	reSSID        = regexp.MustCompile(`^[\x20-\x7e]{1,32}$`)
 	reKeyStr      = regexp.MustCompile(`^[\x20-\x7e]{8,63}$`)
 	reCountry     = regexp.MustCompile(`^[A-Z]{2}$`)
 	reChan        = regexp.MustCompile(`^(auto|[0-9]{1,4})$`)
@@ -144,7 +145,7 @@ var registry = []configSpec{
 				"distance":     {Kind: kUint, Max: 100000},
 			}},
 			"@wifi-iface": {Type: "wifi-iface", Options: map[string]optionSpec{
-				"ssid":       {Kind: kStr, Pattern: reSSID},
+				"ssid":       {Kind: kStr, SSID: true},
 				"encryption": {Kind: kEnum, Allowed: encryptionAllowed},
 				"key":        {Kind: kStr, Pattern: reKeyStr, Sensitive: true},
 				"hidden":     {Kind: kBool},
@@ -537,6 +538,20 @@ func validateValue(o optionSpec, v any) (any, *envelope.Error) {
 		}
 		if o.MaxLen > 0 && len(s) > o.MaxLen {
 			return bad("string too long")
+		}
+		if o.SSID {
+			if len(s) == 0 || len(s) > 32 {
+				return bad("ssid must be 1-32 bytes")
+			}
+			for _, r := range s {
+				if unicode.IsControl(r) {
+					return bad("ssid contains control character")
+				}
+			}
+			if s == "__masked__" {
+				return bad("masked placeholder rejected")
+			}
+			return s, nil
 		}
 		if o.Pattern != nil && !o.Pattern.MatchString(s) {
 			return bad("string rejected by charset")

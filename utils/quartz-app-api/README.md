@@ -30,7 +30,9 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `refresh` | refresh | 旋转换发（旧令牌复用 → 吊销设备） |
 | `logout` | refresh | 删除设备记录 |
 | `status` | access | 快照（= daemon `/api/v1/status` 同数据模型） |
-| `action` | access | 见下（含 `packages.refresh/upgrade/remove`） |
+| `config.status` | access | 配置会话可用性（`valid` / `expires_in`） |
+| `config.reauth` | access + 管理员密码 | `{password}`；换新配置会话（不重发令牌、不删配对，与登录共用限速） |
+| `action` | access | 见下（含 `packages.refresh/upgrade/remove/install`） |
 | `devices` | access | 已配对设备清单 |
 | `revoke` | access | 吊销设备（含自身） |
 | `packages` | access | 软件包读（scope=installed/upgradable/available/history，分页） |
@@ -43,16 +45,19 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `diagnostics.ping` | access | `{host,count?,timeout?}`；仅 IP/DNS 名，15s/64KiB 上限 |
 | `diagnostics.traceroute` | access | `{host,max_hops?}`；`-n` 不反解 |
 | `diagnostics.nslookup` | access | `{host,server?}`；server 仅 IP |
+| `diagnostics.bufferbloat` | access | 无参；本地下载/上传负载延迟增量与 A+–F 评级（45s 预算） |
 | `wifi.scan` | access | `{device?}`；iwinfo 扫描，触发一次射频扫描，最多 100 条 |
+| `wifi.status` | access | iwinfo info/assoclist 只读运行态（频段/信道/质量/客户端数） |
 | `system.processes` | access | 只读进程表（ps w，最多 500 行；无 kill） |
 | `firmware.status` | access | 固件描述/发行版/版本/target/OTA 源（只读，不含刷机） |
+| `firmware.ota_check` | access | 调 `/usr/sbin/quartz-ota-update --check`，解析 current / available / error 三态 |
 | `device.screen.set` | access | 屏幕亮度 10–100 / theme(auto,light,dark) / rotate(0/90/180/270) / pages(overview,network,cellular,system)；UCI set/commit + reload |
 
 ### 动作（`action` 方法）
 
 `service.{start,stop,restart}`（白名单，含 `bandix`）/ `system.reboot` / `docker.container.*` /
 **`packages.refresh`**（`apk update`）/ **`packages.upgrade`**（`{name?}`，空=全部）/
-**`packages.remove`**（`{name}`，危险动作，App 侧确认层）/
+**`packages.remove`**（`{name}`，危险动作，App 侧确认层）/ **`packages.install`**（`{name}`，`apk add`，字符集校验 + 确认层）/
 **bandix 写面转发项**（DESIGN §5.1；**无任意透传**，条目逐条显式注册）：
 
 ```

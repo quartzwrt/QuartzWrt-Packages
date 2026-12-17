@@ -348,14 +348,15 @@ func lastArgvJSON(t *testing.T, c *capture) map[string]any {
 
 func TestHandlesQmodem(t *testing.T) {
 	for _, id := range []string{"qmodem.dial", "qmodem.set_lockband", "qmodem.send_at",
-		"qmodem.set_imei", "qmodem.at_cfg", "qmodem.tty_ports", "qmodem.set_network_prefer"} {
+		"qmodem.set_imei", "qmodem.at_cfg", "qmodem.tty_ports", "qmodem.set_network_prefer",
+		"qmodem.set_neighborcell", "qmodem.current_band_capabilities"} {
 		if !Handles(id) {
 			t.Fatalf("Handles(%q) = false", id)
 		}
 	}
 	// 未注册的 qmodem 方法与危险/越界面（扫描、移除模组、5G LAN、写入式 set）一律拒绝
 	for _, id := range []string{"qmodem.scan_all", "qmodem.remove_modem", "qmodem.set_5g_lan",
-		"qmodem.set_neighborcell", "qmodem.info", "qmodem.exec", ""} {
+		"qmodem.info", "qmodem.exec", ""} {
 		if Handles(id) {
 			t.Fatalf("Handles(%q) = true（不应注册）", id)
 		}
@@ -475,6 +476,10 @@ func TestQmodemArgValidation(t *testing.T) {
 		{"prefer 元素非枚举", "qmodem.set_network_prefer", map[string]string{"config_section": sec, "params": `["2G"]`}, envelope.CodeBadRequest},
 		{"slot 非枚举", "qmodem.set_sim_slot", map[string]string{"config_section": sec, "slot": "3"}, envelope.CodeBadRequest},
 		{"reboot method 非枚举", "qmodem.reboot", map[string]string{"config_section": sec, "params": `{"method":"nuke"}`}, envelope.CodeBadRequest},
+		{"cell rat 非枚举", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"2","pci":"900","arfcn":"620640","band":"78","scs":"1","en_boot_hook":"0"}`}, envelope.CodeBadRequest},
+		{"cell pci 注入", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"1","pci":"900;reboot","arfcn":"620640","band":"78","scs":"1","en_boot_hook":"0"}`}, envelope.CodeBadRequest},
+		{"cell arfcn 非数字", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"1","pci":"900","arfcn":"abc","band":"78","scs":"1","en_boot_hook":"0"}`}, envelope.CodeBadRequest},
+		{"cell 未知键", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"1","sudo":1}`}, envelope.CodeForbiddenAction},
 		{"未知参数键", "qmodem.dial", map[string]string{"config_section": sec, "extra": "1"}, envelope.CodeForbiddenAction},
 	}
 	for _, tc := range cases {
@@ -491,6 +496,9 @@ func TestQmodemArgValidation(t *testing.T) {
 		{"at 合法", "qmodem.send_at", map[string]string{"config_section": sec, "params": `{"at":"AT+QENG=\"servingcell\"","port":"/dev/ttyUSB2"}`}},
 		{"imei 合法", "qmodem.set_imei", map[string]string{"config_section": sec, "imei": "861234567890123"}},
 		{"lockband 合法", "qmodem.set_lockband", map[string]string{"config_section": sec, "params": `{"band_class":"NR","lock_band":"41,78,79"}`}},
+		{"lockband 解锁空串", "qmodem.set_lockband", map[string]string{"config_section": sec, "params": `{"band_class":"NR","lock_band":""}`}},
+		{"cell lock 合法", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"1","pci":"900","arfcn":"620640","band":"78","scs":"1","en_boot_hook":"0"}`}},
+		{"cell unlock 空串", "qmodem.set_neighborcell", map[string]string{"config_section": sec, "params": `{"rat":"0","pci":"","arfcn":"","band":"","scs":"","en_boot_hook":"0"}`}},
 		{"prefer 合法", "qmodem.set_network_prefer", map[string]string{"config_section": sec, "params": `["4G","5G"]`}},
 		{"槽位 0 基合法", "qmodem.set_sim_slot", map[string]string{"config_section": sec, "slot": "0"}},
 		{"槽位 1 基合法", "qmodem.set_sim_slot", map[string]string{"config_section": sec, "slot": "1"}},

@@ -103,14 +103,15 @@ const (
 )
 
 type field struct {
-	kind     kind
-	min      uint64
-	max      uint64
-	allowed  []string
-	minLen   int
-	maxLen   int
-	optional bool             // 缺省即不传（如 at_cfg 的 lang）
-	sub      map[string]field // kindJSONObj 的子模式
+	kind       kind
+	min        uint64
+	max        uint64
+	allowed    []string
+	minLen     int
+	maxLen     int
+	optional   bool             // 缺省即不传（如 at_cfg 的 lang）
+	allowEmpty bool             // 允许空串（如 set_neighborcell 解锁用的 "" 字段）
+	sub        map[string]field // kindJSONObj 的子模式
 }
 
 // 上游 JSON 形态。
@@ -261,9 +262,27 @@ var registry = []entry{
 			"config_section": {kind: kindSection},
 			"params": {kind: kindJSONObj, sub: map[string]field{
 				"band_class": {kind: kindEnum, allowed: []string{"LTE", "NR"}},
-				"lock_band":  {kind: kindLabel, maxLen: 64},
+				"lock_band":  {kind: kindLabel, maxLen: 64, allowEmpty: true},
 			}},
 		},
+		timeout: 20 * time.Second,
+	},
+	{
+		// 小区锁定/解锁（qmodem 上游按厂商方言翻译：FM350 用 +EMMCHLCK 且
+		// 需重启模组生效；FM150/Quectel 用 +GTCELLLOCK）。解锁 = pci/arfcn 为空。
+		id: "qmodem.set_neighborcell", object: "qmodem", method: "set_neighborcell", shape: shapeSectionParams,
+		fields: map[string]field{
+			"config_section": {kind: kindSection},
+			"params": {kind: kindJSONObj, sub: map[string]field{
+				"rat":          {kind: kindEnum, allowed: []string{"0", "1"}},
+				"pci":          {kind: kindDigits, minLen: 1, maxLen: 8, allowEmpty: true},
+				"arfcn":        {kind: kindDigits, minLen: 1, maxLen: 12, allowEmpty: true},
+				"band":         {kind: kindDigits, minLen: 1, maxLen: 4, allowEmpty: true},
+				"scs":          {kind: kindEnum, allowed: []string{"0", "1"}, allowEmpty: true},
+				"en_boot_hook": {kind: kindEnum, allowed: []string{"0", "1"}},
+			}},
+		},
+		timeout: 20 * time.Second,
 	},
 	{
 		// 网络偏好（厂商方言参数，结构校验）：上游实现接收**字符串数组**
@@ -452,6 +471,10 @@ var registry = []entry{
 	},
 	{
 		id: "qmodem.current_band", object: "qmodem", method: "get_current_band", shape: shapeSectionOnly,
+		fields: map[string]field{"config_section": {kind: kindSection}},
+	},
+	{
+		id: "qmodem.current_band_capabilities", object: "qmodem", method: "get_current_band_capabilities", shape: shapeSectionOnly,
 		fields: map[string]field{"config_section": {kind: kindSection}},
 	},
 	{
@@ -743,6 +766,9 @@ func (m *Manager) validate(ent *entry, args map[string]string) (map[string]any, 
 func (m *Manager) validateValue(name string, spec field, v string, section string) (any, *envelope.Error) {
 	bad := func(what string) (any, *envelope.Error) {
 		return nil, envelope.ED(envelope.CodeBadRequest, what, name+": "+truncate(v, 60))
+	}
+	if v == "" && spec.allowEmpty {
+		return "", nil
 	}
 	switch spec.kind {
 	case kindMAC:

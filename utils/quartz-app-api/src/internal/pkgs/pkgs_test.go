@@ -228,6 +228,7 @@ func TestActionsCommandConstruction(t *testing.T) {
 		{"packages.upgrade", "", []string{"upgrade"}},
 		{"packages.upgrade", "ttyd", []string{"upgrade", "ttyd"}},
 		{"packages.remove", "ttyd", []string{"del", "ttyd"}},
+		{"packages.install", "ttyd", []string{"add", "ttyd"}},
 	}
 	for _, c := range cases {
 		m, f := newTestManager(t, func(args []string) ([]byte, error) { return []byte("OK"), nil })
@@ -250,7 +251,9 @@ func TestActionValidation(t *testing.T) {
 		{"packages.remove", "-f"},                      // 选项注入
 		{"packages.upgrade", "ttyd --force-overwrite"}, // 参数注入
 		{"packages.upgrade", strings.Repeat("a", 129)},
-		{"packages.install", "x"}, // 未注册（安装浏览 v1 后置）
+		{"packages.install", ""},               // 必填
+		{"packages.install", "ttyd; rm -rf /"}, // 注入
+		{"packages.install", "-f"},             // 选项注入
 	}
 	for _, c := range bad {
 		_, errE := m.Action(context.Background(), c.action, c.name)
