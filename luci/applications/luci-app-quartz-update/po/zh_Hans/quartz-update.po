@@ -261,3 +261,36 @@ msgstr "非 QuartzWrt 固件不适用。"
 
 msgid "Use LuCI System → Backup / Flash Firmware for this firmware."
 msgstr "请在 LuCI「系统 → 备份与更新」中升级当前固件。"
+
+msgid "Reinstall user-installed packages after upgrade (%s)"
+msgstr "更新后自动重装用户安装的软件包（%s 个）"
+
+msgid "Reinstall user-installed packages after upgrade"
+msgstr "更新后自动重装用户安装的软件包"
+
+msgid "After reboot the device reinstalls previously added packages from the signed software source. Requires network access."
+msgstr "重启后设备会从签名软件源自动重装此前用户安装的软件包，需要可用的网络连接。"
+
+msgid "Not available without keeping configuration."
+msgstr "不保留配置时不可用。"
+
+msgid "Packages after last upgrade"
+msgstr "上次升级后的软件包恢复"
+
+msgid "Restoring"
+msgstr "正在恢复"
+
+msgid "Waiting for network"
+msgstr "等待网络"
+
+msgid "Restored"
+msgstr "已恢复"
+
+msgid "Partly restored"
+msgstr "部分恢复"
+
+msgid "Restore failed"
+msgstr "恢复失败"
+
+msgid "Total %s · reinstalled %s · skipped %s · failed %s"
+msgstr "共 %s 个 · 已重装 %s 个 · 已跳过 %s 个 · 失败 %s 个"

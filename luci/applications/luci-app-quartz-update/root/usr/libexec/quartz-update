@@ -11,7 +11,7 @@
 #   status 给 LuCI 轮询的轻量状态。
 #
 # ACL 只暴露固定子命令（见同包 rpcd/acl.d），镜像/API 地址只从 UCI 读取，
-# 不接受任意 URL 或参数；apply 的保留配置开关只有两种固定写法。
+# 不接受任意 URL 或参数；apply 只接受固定的保留配置/恢复软件包开关组合。
 #
 # 配置（/etc/config/quartz，section ota）：
 #   github_api     默认 https://api.github.com
@@ -77,6 +77,17 @@ arch_id() {
 	sed -n "s/^DISTRIB_ARCH='\(.*\)'$/\1/p" /etc/openwrt_release 2>/dev/null | head -n 1
 }
 
+# 用户安装的包数：/etc/apk/world 相对镜像原始 /rom/etc/apk/world 的新增条目。
+# 只用于升级弹窗展示数量（真正恢复由 sysupgrade -k 的 overlay 清单决定）；
+# /rom 不存在（非 squashfs 系统）时返回 0。
+user_package_count() {
+	[ -r /etc/apk/world ] || { printf '0'; return 0; }
+	[ -r /rom/etc/apk/world ] || { printf '0'; return 0; }
+	awk 'FNR==NR { line=$0; sub(/[<>=~].*$/, "", line); if (line != "") base[line]=1; next }
+	     { line=$0; sub(/[<>=~].*$/, "", line); if (line != "" && !(line in base) && !(line in seen)) { seen[line]=1; n++ } }
+	     END { print n+0 }' /rom/etc/apk/world /etc/apk/world 2>/dev/null
+}
+
 conf() {
 	local key="$1" def="$2" val
 	val="$(uci_get "quartz.ota.$key")"
@@ -98,11 +109,11 @@ write_status() {
 	local state="$1" stage="$2" message="$3" now
 	now="$(date +%s)"
 	write_json_atomic "$STATUS_JSON" \
-		"{\"state\":\"$(json_escape "$state")\",\"stage\":\"$(json_escape "$stage")\",\"message\":\"$(json_escape "$message")\",\"keep_config\":${KEEP_CONFIG:-0},\"started_at\":${STARTED_AT:-$now},\"updated_at\":$now}"
+		"{\"state\":\"$(json_escape "$state")\",\"stage\":\"$(json_escape "$stage")\",\"message\":\"$(json_escape "$message")\",\"keep_config\":${KEEP_CONFIG:-0},\"restore_packages\":${RESTORE_PACKAGES:-1},\"started_at\":${STARTED_AT:-$now},\"updated_at\":$now}"
 }
 
 meta_base() {
-	local now build desc target arch dev ota api repo mirror ttl err quartz
+	local now build desc target arch dev ota api repo mirror ttl err quartz upk
 	now="$(date +%s)"
 	build="$(local_build_id)"; [ -n "$build" ] || build=unknown
 	desc="$(local_description)"
@@ -121,11 +132,13 @@ meta_base() {
 	if [ -f /etc/quartz-release ] || [ -f /etc/quartz-build-id ]; then
 		quartz=1
 	fi
-	printf '{"local":{"quartz":%s,"build_id":"%s","description":"%s","target":"%s","arch":"%s","device":"%s"},"config":{"github_api":"%s","github_repo":"%s","github_mirror":"%s","check_ttl":%s,"ota_url":"%s"},"now":%s}' \
+	upk="$(user_package_count)"
+	[ -n "$upk" ] || upk=0
+	printf '{"local":{"quartz":%s,"build_id":"%s","description":"%s","target":"%s","arch":"%s","device":"%s"},"config":{"github_api":"%s","github_repo":"%s","github_mirror":"%s","check_ttl":%s,"ota_url":"%s"},"packages":{"user_installed":%s},"now":%s}' \
 		"$quartz" "$(json_escape "$build")" "$(json_escape "$desc")" "$(json_escape "$target")" \
 		"$(json_escape "$arch")" "$(json_escape "$dev")" "$(json_escape "$api")" \
 		"$(json_escape "$repo")" "$(json_escape "$mirror")" "${ttl:-21600}" \
-		"$(json_escape "$ota")" "$now"
+		"$(json_escape "$ota")" "$upk" "$now"
 }
 
 fetch_release() {
@@ -243,12 +256,16 @@ lock_alive() {
 }
 
 cmd_apply() {
-	local keep=0
-	case "${1:-}" in
-		--keep-config) keep=1 ;;
-		--no-keep-config) keep=0 ;;
-		*) echo '{"ok":false,"error":"bad_arguments"}'; exit 1 ;;
-	esac
+	local keep=0 restore=1
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--keep-config) keep=1 ;;
+			--no-keep-config) keep=0 ;;
+			--no-restore-packages) restore=0 ;;
+			*) echo '{"ok":false,"error":"bad_arguments"}'; exit 1 ;;
+		esac
+		shift
+	done
 	ensure_state_dir
 
 	if lock_alive; then
@@ -260,16 +277,17 @@ cmd_apply() {
 
 	: > "$APPLY_LOG"
 	KEEP_CONFIG="$keep"
+	RESTORE_PACKAGES=$((keep * restore))
 	STARTED_AT="$(date +%s)"
 	write_status running starting "正在启动升级任务"
 	printf '%s\n' "$$" > "$LOCK_PID"
 
 	if command -v setsid >/dev/null 2>&1; then
-		setsid "$SELF" run "$keep" </dev/null >>"$RUN_LOG" 2>&1 &
+		setsid "$SELF" run "$keep" "$restore" </dev/null >>"$RUN_LOG" 2>&1 &
 	else
-		nohup "$SELF" run "$keep" </dev/null >>"$RUN_LOG" 2>&1 &
+		nohup "$SELF" run "$keep" "$restore" </dev/null >>"$RUN_LOG" 2>&1 &
 	fi
-	echo '{"ok":true,"state":"running","keep_config":'"$keep"'}'
+	echo '{"ok":true,"state":"running","keep_config":'"$keep"',"restore_packages":'"$RESTORE_PACKAGES"'}'
 }
 
 stage_from_log() {
@@ -287,8 +305,9 @@ stage_from_log() {
 }
 
 cmd_run() {
-	local keep="$1" rc pid last stage
+	local keep="${1:-0}" restore="${2:-1}" rc pid last stage
 	KEEP_CONFIG="$keep"
+	RESTORE_PACKAGES=$((keep * restore))
 	STARTED_AT="$(date +%s)"
 	trap 'rm -rf "$LOCK_DIR"' EXIT INT TERM
 
@@ -313,8 +332,10 @@ cmd_run() {
 		exit 1
 	fi
 
-	if [ "$keep" = 1 ]; then
+	if [ "$keep" = 1 ] && [ "$restore" = 1 ]; then
 		"$OTA" --apply --keep-config >>"$APPLY_LOG" 2>&1 &
+	elif [ "$keep" = 1 ]; then
+		"$OTA" --apply --keep-config --no-restore-packages >>"$APPLY_LOG" 2>&1 &
 	else
 		"$OTA" --apply >>"$APPLY_LOG" 2>&1 &
 	fi
@@ -342,7 +363,7 @@ cmd_status() {
 		cat "$STATUS_JSON"
 		printf '\n'
 	else
-		echo '{"state":"idle","stage":"idle","message":"","keep_config":0,"started_at":0,"updated_at":0}'
+		echo '{"state":"idle","stage":"idle","message":"","keep_config":0,"restore_packages":0,"started_at":0,"updated_at":0}'
 	fi
 }
 
@@ -353,14 +374,14 @@ case "${1:-}" in
 		;;
 	apply)
 		shift
-		cmd_apply "${1:-}"
+		cmd_apply "$@"
 		;;
 	status)
 		cmd_status
 		;;
 	run)
 		shift
-		cmd_run "${1:-0}"
+		cmd_run "$@"
 		;;
 	*)
 		echo '{"ok":false,"error":"usage"}'

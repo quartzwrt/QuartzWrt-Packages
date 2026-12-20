@@ -7,11 +7,14 @@
 # 本脚本管**固件镜像**通道，用 usign——设备上没有 openssl CLI，usign 随基座自带。
 #
 # 用法:
-#   quartz-ota-update [--url URL] [--check|--apply] [--force] [--keep-config] [--image NAME]
+#   quartz-ota-update [--url URL] [--check|--apply] [--force] [--keep-config]
+#                     [--no-restore-packages] [--image NAME]
 #
 #   默认 --check：比对版本并打印结论（退出码 0=已最新，10=有新版本，1=错误）
 #   --apply     ：下载镜像 → 校验 sha256 → sysupgrade（默认 -n 不保留配置；--keep-config 保留）
 #   --force     ：build id 相同时也执行（重装/回退场景）
+#   --no-restore-packages：--keep-config 时也不传 sysupgrade -k，不恢复用户安装的软件包
+#                 （默认保留配置时传 -k：新固件首启由 quartz-package-restore 自动重装）
 #
 # URL 来源（按序）：--url / uci quartz.ota.url / /etc/quartz-ota.url 文件内容。
 # 清单路径（per-device，2026-11-22 起）：
@@ -30,6 +33,7 @@ URL=""
 MODE="check"
 FORCE=0
 KEEP_CONFIG=0
+RESTORE_PACKAGES=1
 IMAGE_NAME=""
 PUBKEY=/etc/quartz-ota.pub
 LOCAL_ID_FILE=/etc/quartz-build-id
@@ -43,6 +47,7 @@ while [ $# -gt 0 ]; do
 		--apply) MODE="apply"; shift ;;
 		--force) FORCE=1; shift ;;
 		--keep-config) KEEP_CONFIG=1; shift ;;
+		--no-restore-packages) RESTORE_PACKAGES=0; shift ;;
 		--image) IMAGE_NAME="$2"; shift 2 ;;
 		-h|--help) usage ;;
 		*) echo "未知参数：$1（-h 看用法）" >&2; exit 2 ;;
@@ -179,9 +184,19 @@ else
 fi
 
 # ⑤ 执行升级（写入后由 sysupgrade 重启）
+# 保留配置且启用恢复时传 -k：sysupgrade 会把已装包清单（含 overlay=用户安装）
+# 写入备份归档 /etc/backup/installed_packages.txt，新固件首启
+# /usr/libexec/quartz-package-restore 读取并自动重装。
+if [ "$KEEP_CONFIG" = 1 ] && [ "$RESTORE_PACKAGES" = 1 ]; then
+	echo "==> 记录用户软件包列表（sysupgrade -k；升级后自动重装）"
+fi
 echo "==> 开始升级（sysupgrade $([ "$KEEP_CONFIG" = 1 ] && echo '' || echo '-n')）"
 if [ "$KEEP_CONFIG" = 1 ]; then
-	sysupgrade "$IMG"
+	if [ "$RESTORE_PACKAGES" = 1 ]; then
+		sysupgrade -k "$IMG"
+	else
+		sysupgrade "$IMG"
+	fi
 else
 	sysupgrade -n "$IMG"
 fi

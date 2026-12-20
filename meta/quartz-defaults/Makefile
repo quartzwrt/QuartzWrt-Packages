@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=quartz-defaults
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 # r4（2026-10-16）：files/quartz-release 改为兜底文案——实际版本串由 Builder 构建期写入
 # （覆盖本包文件，见 QuartzWrt-Builder scripts/build-local.sh 步骤 5d）。
 # r5（2026-11-01）：新增 /etc/uci-defaults/99-quartz-hostname——把 base-files 的默认
@@ -19,6 +19,10 @@ PKG_RELEASE:=9
 # 导致主题 feed 已发布但固件不消费）。
 # r9（2026-12-05）：预装 luci-app-quartz-update（WP-19 专属更新页：GitHub 检测 +
 # 复用本包 quartz-ota-update 的官方签名 OTA 升级）。
+# r10（2026-12-20）：升级后自动重装用户安装的软件包——quartz-ota-update 在
+# --keep-config 时传 sysupgrade -k；新增 /usr/libexec/quartz-package-restore 与
+# /etc/init.d/quartz-package-restore，新固件首启读取 /etc/backup/installed_packages.txt
+# 的 overlay 条目并 apk add（跳过已安装包；不阻塞启动）。
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -92,6 +96,11 @@ define Package/quartz-defaults/install
 	# WP-9：OTA 通道原型（检查/执行固件升级；信任链 = 清单签名 → 镜像 sha256）
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/usr/sbin/quartz-ota-update $(1)/usr/sbin/quartz-ota-update
+	# r10：升级后用户软件包恢复（sysupgrade -k 清单 + 首启 procd 服务）
+	$(INSTALL_DIR) $(1)/usr/libexec
+	$(INSTALL_BIN) ./files/usr/libexec/quartz-package-restore $(1)/usr/libexec/quartz-package-restore
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/etc/init.d/quartz-package-restore $(1)/etc/init.d/quartz-package-restore
 	# D10 阶段 1：自有 feed 接入（仅当配置了根 URL；留空则不落文件，防死链 #41）
 	# 同根生成 /etc/quartz-ota.url（quartz-ota-update 缺省读它；uci quartz.ota.url 可覆盖）
 	# 注意：本块是 `\` 续行的 shell 命令，**不得在中间插入 `#` 注释行**——shell 会把

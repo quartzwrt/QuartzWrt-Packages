@@ -12,6 +12,9 @@
 				"/usr/libexec/quartz-update status": [
 					"exec"
 				],
+				"/etc/quartz-package-restore.json": [
+					"read"
+				],
 				"/tmp/quartz-update/release.json": [
 					"read"
 				],
@@ -45,6 +48,9 @@
 					"exec"
 				],
 				"/usr/libexec/quartz-update apply --no-keep-config": [
+					"exec"
+				],
+				"/usr/libexec/quartz-update apply --keep-config --no-restore-packages": [
 					"exec"
 				]
 			},

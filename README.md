@@ -28,7 +28,7 @@ QuartzWrt 的 Web 界面、Android App 与蜂窝管理共用一套数据契约�
 | `luci/applications/luci-app-dashboard` | 概览仪表盘（Vue SPA）：系统、网络、蜂窝、Docker、Bandix、服务与设备 |
 | `luci/applications/luci-app-quartz-config` | 主题配置：不透明度、模糊、默认外观、壁纸上传 |
 | `luci/applications/luci-app-quartzmodem` | QuartzModem：qmodem 的现代化界面，覆盖信号、小区、拨号、SIM / 短信、AT 与流量 |
-| `luci/applications/luci-app-quartz-update` | 更新中心：GitHub Release 检测、签名 OTA 检查与应用升级 |
+| `luci/applications/luci-app-quartz-update` | 更新中心：GitHub Release 检测、签名 OTA 检查与升级（保留配置升级后自动重装用户安装的软件包，可取消；展示恢复结果） |
 | `luci/applications/luci-app-quartz-screen-xgp` | 西瓜皮小屏（GC9307）的页面、亮度、方向与夜间调光 |
 | `luci/applications/luci-app-tailscale-quartz` | Tailscale 控制台：Quartz UI + `quartz.tailscale` 契约，与 daemon / App 远程访问联动 |
 | `luci/applications/luci-app-usb-tether` | USB 网络共享入口 |

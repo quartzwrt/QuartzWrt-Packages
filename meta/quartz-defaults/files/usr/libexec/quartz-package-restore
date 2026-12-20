@@ -1,0 +1,172 @@
+#!/bin/sh
+# QuartzWrt 升级后用户软件包恢复
+#
+# 输入：/etc/backup/installed_packages.txt
+#   sysupgrade -k 生成的已装包清单（每行 "<包名>\t<rom|overlay|unknown>"），
+#   随配置备份恢复进新 rootfs。其中 overlay = 用户运行时安装的包；
+#   rom = 镜像自带包（包括之后被升级过的），不重装。
+# 输出：
+#   /etc/quartz-package-restore.json  最近一次恢复状态（更新中心页面展示）
+#   /tmp/quartz-package-restore.log   本次运行日志
+# 行为：
+#   - 只处理 overlay 条目；严格校验包名（拒绝选项前缀/空格/非法字符），去重；
+#   - 等待默认路由 + apk update 成功（有界重试）；联网/源失败写 waiting 并保留清单，
+#     下次启动由 /etc/init.d/quartz-package-restore 重试；
+#   - 跳过新镜像中已安装的包；其余逐个 apk add <裸包名>（不使用版本/哈希钉，
+#     不使用 --allow-untrusted，签名校验走系统已配置的签名软件源）；
+#   - 单个包失败不中断其余包；处理完删除清单（避免反复重试同一失败包）；
+#   - 后台运行，不阻塞启动；不修改新镜像自带的 /etc/apk/world。
+
+PENDING=/etc/backup/installed_packages.txt
+RESULT=/etc/quartz-package-restore.json
+LOG=/tmp/quartz-package-restore.log
+MAX_ATTEMPTS="${QUARTZ_RESTORE_MAX_ATTEMPTS:-30}"
+RETRY_INTERVAL="${QUARTZ_RESTORE_RETRY_INTERVAL:-10}"
+APK_TIMEOUT="${QUARTZ_RESTORE_APK_TIMEOUT:-60}"
+
+TOTAL=0
+INSTALLED=0
+SKIPPED=0
+STARTED_AT=0
+FINISHED_AT=0
+
+log() {
+	printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG"
+	logger -t quartz-package-restore "$*" 2>/dev/null || true
+}
+
+json_escape() {
+	printf '%s' "$1" | tr -d '\r' | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\n' ' '
+}
+
+write_result() {
+	local state="$1" message="$2" now failed_json="[" first=1 pkg
+	now="$(date +%s)"
+	if [ -s "$FAILED_FILE" ]; then
+		while IFS= read -r pkg; do
+			[ -n "$pkg" ] || continue
+			if [ "$first" = 1 ]; then
+				first=0
+			else
+				failed_json="$failed_json,"
+			fi
+			failed_json="$failed_json\"$(json_escape "$pkg")\""
+		done <"$FAILED_FILE"
+	fi
+	failed_json="$failed_json]"
+	local tmp="$RESULT.tmp.$$"
+	printf '{"state":"%s","total":%s,"installed":%s,"skipped":%s,"failed":%s,"started_at":%s,"finished_at":%s,"message":"%s"}\n' \
+		"$(json_escape "$state")" "$TOTAL" "$INSTALLED" "$SKIPPED" "$failed_json" \
+		"$STARTED_AT" "$FINISHED_AT" "$(json_escape "$message")" >"$tmp" &&
+		mv -f "$tmp" "$RESULT"
+	chmod 0644 "$RESULT" 2>/dev/null || true
+}
+
+valid_name() {
+	case "$1" in
+		[A-Za-z0-9]*) ;;
+		*) return 1 ;;
+	esac
+	case "$1" in
+		*[!A-Za-z0-9._+~-]*) return 1 ;;
+	esac
+	return 0
+}
+
+route_ready() {
+	command -v ip >/dev/null 2>&1 || return 0
+	ip route 2>/dev/null | grep -q '^default'
+}
+
+# 无清单/空清单：无事可做（不覆盖上一次的结果 JSON）
+[ -f "$PENDING" ] || exit 0
+if [ ! -s "$PENDING" ]; then
+	rm -f "$PENDING"
+	exit 0
+fi
+
+: >"$LOG"
+TMPD="$(mktemp -d /tmp/quartz-pkg-restore.XXXXXX)" || exit 0
+FAILED_FILE="$TMPD/failed"
+NAMES_FILE="$TMPD/names"
+: >"$FAILED_FILE"
+: >"$NAMES_FILE"
+trap 'rm -rf "$TMPD"' EXIT INT TERM
+
+# 取 overlay 条目（用户安装），去重后再做名字校验
+awk -F '\t' '$2 == "overlay" { print $1 }' "$PENDING" 2>/dev/null | sort -u >"$TMPD/raw"
+while IFS= read -r name; do
+	[ -n "$name" ] || continue
+	if ! valid_name "$name"; then
+		log "忽略非法包名：$name"
+		continue
+	fi
+	printf '%s\n' "$name" >>"$NAMES_FILE"
+done <"$TMPD/raw"
+
+TOTAL="$(wc -l <"$NAMES_FILE" | tr -d ' ')"
+if [ "$TOTAL" -eq 0 ]; then
+	rm -f "$PENDING"
+	log "清单中没有可恢复的 overlay 包，已清理"
+	exit 0
+fi
+
+STARTED_AT="$(date +%s)"
+write_result running "正在等待网络并恢复用户软件包"
+
+# 等待默认路由 + 软件源索引可用（有界重试；不阻塞启动）
+updated=0
+attempt=0
+while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
+	attempt=$((attempt + 1))
+	if route_ready; then
+		if apk --timeout "$APK_TIMEOUT" update >>"$LOG" 2>&1; then
+			updated=1
+			break
+		fi
+		log "apk update 失败（第 $attempt/$MAX_ATTEMPTS 次）"
+	else
+		log "等待默认路由（第 $attempt/$MAX_ATTEMPTS 次）"
+	fi
+	sleep "$RETRY_INTERVAL"
+done
+
+if [ "$updated" != 1 ]; then
+	write_result waiting "等待网络或软件源超时，将在下次启动重试"
+	log "等待网络/软件源超时，保留清单等待下次启动重试"
+	exit 0
+fi
+
+# 逐个安装：裸包名、逐个成败隔离、已安装则跳过
+while IFS= read -r pkg; do
+	[ -n "$pkg" ] || continue
+	if apk info -e "$pkg" >/dev/null 2>&1; then
+		SKIPPED=$((SKIPPED + 1))
+		log "已安装，跳过：$pkg"
+		continue
+	fi
+	if apk --timeout "$APK_TIMEOUT" add "$pkg" >>"$LOG" 2>&1; then
+		INSTALLED=$((INSTALLED + 1))
+		log "已重装：$pkg"
+	else
+		printf '%s\n' "$pkg" >>"$FAILED_FILE"
+		log "重装失败：$pkg"
+	fi
+done <"$NAMES_FILE"
+
+FINISHED_AT="$(date +%s)"
+rm -f "$PENDING"
+
+failed_count="$(wc -l <"$FAILED_FILE" | tr -d ' ')"
+if [ "$failed_count" -eq 0 ]; then
+	write_result success "用户软件包恢复完成"
+	log "恢复完成：共 $TOTAL 个，重装 $INSTALLED 个，跳过 $SKIPPED 个"
+else
+	if [ "$INSTALLED" -eq 0 ] && [ "$SKIPPED" -eq 0 ]; then
+		write_result failed "用户软件包恢复失败"
+	else
+		write_result partial "部分用户软件包恢复失败"
+	fi
+	log "恢复结束：共 $TOTAL 个，重装 $INSTALLED 个，跳过 $SKIPPED 个，失败 $failed_count 个"
+fi
+exit 0

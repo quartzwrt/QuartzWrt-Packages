@@ -67,7 +67,12 @@ var CSS = '\
 #qz-update-page .qz-up-field{display:flex;flex-direction:column;gap:4px;font-size:13px}\
 #qz-update-page .qz-up-field span{color:var(--qz-text-2,#737373)}\
 #qz-update-page .qz-up-field input{width:100%;box-sizing:border-box}\
-#qz-update-page .qz-up-keep{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:13px}\
+#qz-update-page .qz-up-keep{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:13px}\
+#qz-update-page .qz-up-keep.qz-up-disabled{opacity:.55}\
+#qz-update-page .qz-up-restore{margin-top:12px;padding-top:10px;border-top:1px solid var(--qz-border,rgba(127,127,127,.14))}\
+#qz-update-page .qz-up-restore h5{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}\
+#qz-update-page .qz-up-restore .qz-up-hint{margin-top:4px}\
+#qz-update-page .qz-up-keep + .qz-up-hint{margin-top:0}\
 #qz-update-page .qz-up-link{color:var(--qz-accent,#0a58ca);text-decoration:none}\
 #qz-update-page .qz-up-link:hover{text-decoration:underline}\
 #qz-update-page details>summary{list-style:none}\
@@ -347,19 +352,23 @@ var STATUS_LABEL = {
 
 return view.extend({
 	load: function() {
-		return uci.load('quartz').catch(function() {}).then(function() {
-			return fs.exec('/usr/libexec/quartz-update', [ 'check' ]).catch(function() {
-				return null;
-			});
-		}).then(function(res) {
-			var meta = jparse(res);
+		return Promise.all([
+			uci.load('quartz').catch(function() {}).then(function() {
+				return fs.exec('/usr/libexec/quartz-update', [ 'check' ]).catch(function() {
+					return null;
+				});
+			}),
+			readJson('/etc/quartz-package-restore.json')
+		]).then(function(res) {
+			var meta = jparse(res[0]);
+			var restore = res[1];
 			if (!meta)
-				return { meta: null, release: null };
+				return { meta: null, release: null, restore: restore };
 			var rel = (meta.github && meta.github.ok)
 				? readJson(meta.github.release_file)
 				: Promise.resolve(null);
 			return rel.then(function(release) {
-				return { meta: meta, release: release };
+				return { meta: meta, release: release, restore: restore };
 			});
 		});
 	},
@@ -372,6 +381,7 @@ return view.extend({
 		var self = this;
 		self.meta = data ? data.meta : null;
 		self.release = data ? data.release : null;
+		self.restoreResult = data ? data.restore : null;
 		self.status = null;
 		self.logText = '';
 		self.pollTimer = null;
@@ -611,8 +621,45 @@ return view.extend({
 			});
 		}
 
+		self.renderRestore();
+
 		self.btnApply.disabled = !isQuartz || !ota.available;
 		self.btnApply.title = !isQuartz ? _('Not a QuartzWrt firmware') : (ota.available ? '' : _('No upgrade is available from the official OTA source.'));
+	},
+
+	renderRestore: function() {
+		var self = this;
+		var r = self.restoreResult;
+		if (!r || typeof r !== 'object' || !r.state)
+			return;
+		var meta = self.meta || {};
+		var local = meta.local || {};
+		if (local.quartz === 0 || local.quartz === false)
+			return;
+		var labels = {
+			running: _('Restoring'),
+			waiting: _('Waiting for network'),
+			success: _('Restored'),
+			partial: _('Partly restored'),
+			failed: _('Restore failed')
+		};
+		var kind = r.state === 'success' ? 'ok'
+			: (r.state === 'partial' || r.state === 'waiting' || r.state === 'running') ? 'warn' : 'err';
+		var failed = Array.isArray(r.failed) ? r.failed : [];
+		var box = E('div', { 'class': 'qz-up-restore' }, [
+			E('h5', {}, [
+				_('Packages after last upgrade'),
+				badge(kind, labels[r.state] || r.state)
+			]),
+			E('p', { 'class': 'qz-up-hint' },
+				_('Total %s · reinstalled %s · skipped %s · failed %s').format(
+					r.total || 0, r.installed || 0, r.skipped || 0, failed.length))
+		]);
+		if (r.message)
+			box.appendChild(E('p', { 'class': 'qz-up-hint' }, r.message));
+		if (failed.length)
+			box.appendChild(E('div', { 'class': 'qz-up-log' }, failed.join('\n')));
+		self.otaCard.appendChild(box);
 	},
 
 	releaseStatus: function() {
@@ -668,10 +715,28 @@ return view.extend({
 	confirmApply: function() {
 		var self = this;
 		var keep = E('input', { 'type': 'checkbox', 'checked': 'checked' });
+		var restore = E('input', { 'type': 'checkbox', 'checked': 'checked' });
+		var userPkgs = (self.meta && self.meta.packages && self.meta.packages.user_installed) || 0;
+		var restoreLabel = userPkgs > 0
+			? _('Reinstall user-installed packages after upgrade (%s)').format(userPkgs)
+			: _('Reinstall user-installed packages after upgrade');
+		var restoreRow = E('label', { 'class': 'qz-up-keep' }, [ restore, E('span', {}, restoreLabel) ]);
+		var restoreHint = E('p', { 'class': 'qz-up-hint' },
+			_('After reboot the device reinstalls previously added packages from the signed software source. Requires network access.'));
+		var syncRestore = function() {
+			restore.disabled = !keep.checked;
+			restoreRow.className = 'qz-up-keep' + (keep.checked ? '' : ' qz-up-disabled');
+			restoreHint.textContent = keep.checked
+				? _('After reboot the device reinstalls previously added packages from the signed software source. Requires network access.')
+				: _('Not available without keeping configuration.');
+		};
+		keep.addEventListener('change', syncRestore);
 		ui.showModal(_('Upgrade firmware'), [
 			E('p', {}, _('The device will download the signed image from the official OTA source, verify it and reboot. Do not power off during the upgrade.')),
 			E('label', { 'class': 'qz-up-keep' }, [ keep, E('span', {}, _('Keep configuration')) ]),
 			E('p', { 'class': 'qz-up-hint' }, _('Unchecking wipes the current configuration (sysupgrade -n). Keeping it is recommended.')),
+			restoreRow,
+			restoreHint,
 			E('div', { 'class': 'right' }, [
 				E('button', { 'class': 'btn', 'click': ui.hideModal }, _('Cancel')),
 				' ',
@@ -679,17 +744,20 @@ return view.extend({
 					'class': 'btn cbi-button cbi-button-negative',
 					'click': ui.createHandlerFn(this, function() {
 						ui.hideModal();
-						return self.startApply(keep.checked);
+						return self.startApply(keep.checked, keep.checked && restore.checked);
 					})
 				}, _('Upgrade'))
 			])
 		]);
 	},
 
-	startApply: function(keep) {
+	startApply: function(keep, restore) {
 		var self = this;
 		var now = Math.floor(Date.now() / 1000);
 		var args = [ 'apply', keep ? '--keep-config' : '--no-keep-config' ];
+		if (keep && !restore)
+			args.push('--no-restore-packages');
+		var restoreFlag = (keep && restore) ? 1 : 0;
 
 		/* 先乐观显示进度：rpcd 的 file exec 会等子进程的 stdout/stderr 管道 EOF，
 		 * 后台 runner 可能让它等很久；不能把“开始升级”的 UI 绑在这个响应上。 */
@@ -699,6 +767,7 @@ return view.extend({
 			state: 'running',
 			stage: 'starting',
 			keep_config: keep ? 1 : 0,
+			restore_packages: restoreFlag,
 			started_at: now,
 			updated_at: now,
 			message: ''
@@ -715,6 +784,7 @@ return view.extend({
 					stage: 'error',
 					message: _('Unable to start the upgrade. Check the OTA source and log.'),
 					keep_config: keep ? 1 : 0,
+					restore_packages: restoreFlag,
 					started_at: now,
 					updated_at: Math.floor(Date.now() / 1000)
 				};
@@ -790,6 +860,7 @@ return view.extend({
 						stage: 'error',
 						message: _('Connection lost. The device may be rebooting; reload after 2–3 minutes.'),
 						keep_config: self.status ? self.status.keep_config : 0,
+						restore_packages: self.status ? self.status.restore_packages : 0,
 						started_at: self.status ? self.status.started_at : 0,
 						updated_at: Math.floor(Date.now() / 1000)
 					};

@@ -19,7 +19,8 @@ LUCI_SUBMENU_FORCED:=1. Base
 LUCI_BASENAME:=quartz-update
 
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=2
+# r3：升级弹窗支持关闭“重装用户安装的软件包”；展示上次升级后的包恢复结果
+PKG_RELEASE:=3
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=QuartzWrt
 

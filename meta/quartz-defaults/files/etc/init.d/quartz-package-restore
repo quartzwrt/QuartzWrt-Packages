@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# quartz-package-restore — 升级后首启恢复用户安装的软件包
+#
+# 仅当 sysupgrade -k 留下的 /etc/backup/installed_packages.txt 存在时启动
+# /usr/libexec/quartz-package-restore（procd 后台实例，不阻塞启动）。
+# START=99：在基础网络服务之后；worker 自身还会等待默认路由与 apk update。
+# 镜像构建由 include/rootfs.mk 自动 enable 本脚本（无需手工 rc.d 链接）。
+
+USE_PROCD=1
+START=99
+STOP=10
+
+start_service() {
+	[ -s /etc/backup/installed_packages.txt ] || return 0
+	procd_open_instance
+	procd_set_param command /usr/libexec/quartz-package-restore
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
