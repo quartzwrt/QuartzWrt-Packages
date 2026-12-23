@@ -105,6 +105,7 @@ at boot if the object is missing.
 - Neighbor entries are normalized across vendors: NR fibocom (`ss_rsrp/ss_rsrq/ss_sinr`), Quectel (`rsrp/rsrq`, `neighbourcell` intra/inter), Gosuncn/OpenLuAT; bands become digit-only plus a `n78`/`B3` label; out-of-range sentinel values (255/25599) are dropped.
 - Pre-0.2.2 qmodem Fibocom neighbor columns were shifted; the adapter detects that shape (`legacy: true`) and converts the recoverable fields, so an app-only update does not show nonsense.
 - `lockcell_status` is normalized from Fibocom's 7-field object and Quectel's `NR/LTE` keys; `lockcell_boot_hook` is returned as `{enabled, delay, at_cmds}`.
+- Dial rates (`dial.rx_bps/tx_bps`) are overlaid from the modem's `network` netdev counters (`/sys/class/net/<iface>/statistics/{rx,tx}_bytes`) whenever the dial is running: Fibocom's MediaTek branch (FM350) has no `AT+GTSTATIS` rate command, and the netdev counters are fresher than qmodem's 10s-cached AT rates on other vendors. A small state file per section under `/tmp/quartz-modem-api/` keeps the baseline between the short-lived rpcd calls; the first call primes a 250ms window, later calls use the elapsed interval (≥1s; stale baselines re-prime, counter resets clamp to 0). If the interface is missing, `network_info` rates are kept.
 
 ## Build / test
 

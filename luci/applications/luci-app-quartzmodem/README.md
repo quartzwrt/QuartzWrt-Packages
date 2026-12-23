@@ -140,7 +140,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
   - 查询 `AT+EMMCHLCK?`（`0` 或 `1,<act>,<type>,<arfcn>,<pci>[,<scs>]`），解除 `AT+EMMCHLCK=0`。
   - 锁定记录立即写入，但**需重启模组/CFUN 循环后才驻留目标小区**；解除立即生效。`get_neighborcell` 的 `lockcell_status` 对 MTK 改读 EMMCHLCK。
 - **GTACT**：FM350 拒绝 `AT+GTACT=14,,,<list>`；`fibocom_gtact_params` 对 MTK 固定发 `,6,3,`（如 `14,6,3,5078`、`17,6,6,...` 由锁频分支生成）。**NR 频段锁定保留当前 RAT 偏好**（`fibocom_gtact_lock_params` 用 `GTACT_PARAM1`，14/16/17/20 原样，非法值回落 17）：5G-only 模组锁 n78 现在发 `14,6,6,5078`，不再被硬编码 17 切成 LTE+NR；LTE 类仍走 17 以同时保留 LTE+NR。
-- **温度**：`+GTSENRDTEMP` 返回毫度（`31070`=31.07°C）；新增 `fibocom_temp_from_millideg` 换算，修复旧 `${response:0:2}` 把 `9500` 显示成 95°C 的问题（<10°C 场景）。
+- **温度**：`+GTSENRDTEMP` 返回毫度（`31070`=31.07°C）；新增 `fibocom_temp_from_millideg` 换算，修复旧 `${response:0:2}` 把 `9500` 显示成 95°C 的问题（<10°C 场景）。FM350（MTK）改用 `AT+GTSENRDTEMP=0` 读全部 23 个通道：按手册 §18.3 原始值 0 表示通道未装配/不可用，不再显示成 0°C；优先 sensor 1（soc_max），否则取最高有效通道，全 0 时不出温度条目（UI 显示「—」）。
 - **运营商英文名归一**：适配层 `OperatorName` 把 `China Unicom/CHN-UNICOM`→中国联通、`China Mobile/CMCC`→中国移动、`China Telecom/CHN-CT`→中国电信、`China Broadnet/Broadcast`→中国广电；避免 GTCURCAR 与 COPS 回退导致名称中英摆动。
 - 邻区越界值：FM350 偶发 `rxlev/ss_rsrp=686/445`（3GPP 上限 255），脚本丢弃该测量，不再输出 529/304 dBm。
 
@@ -149,6 +149,7 @@ env PATH="/path/to/build/staging_dir/host/bin:/usr/local/sbin:/usr/local/bin:/us
 - `BandFromNRARFCN()`（Go 与 shell 同表）：服务小区/邻区/锁定表单在 band 为空时从 ARFCN 推导；`cell_lock_set` 允许 Band 留空。
 - `cell_unlock` 对 MTK 返回 `reboot_required=false`（EMMCHLCK=0 立即生效）；锁定仍返回 `reboot_required=true`。
 - FM350 的 `ss_sinr` 已是 dB，适配层按 dB 透传；越界 RSRP/RSRQ 继续由 `clampMeasurements` 丢弃。
+- `snapshot` 的 `dial.rx_bps/tx_bps`：拨号运行时优先取模组 `network` 网卡计数器（`/sys/class/net/<if>/statistics/{rx,tx}_bytes`，按 section 在 `/tmp/quartz-modem-api/` 保存基线；首次 250ms 预热，≥1s 用间隔差值，过期重新预热，计数器回绕归零）覆盖 qmodem 的 AT 速率；FM350 的 `network_info` 没有 `AT+GTSTATIS` 速率字段，靠该覆盖显示上/下行。接口缺失时保留 `network_info` 原值。
 
 **前端**
 - 连接页：型号匹配 FM350 且 APN 为空时显示警示（空 APN 会使 `AT+CGACT=1,0` 返回 `+CME ERROR 5848`，无法拨号）；APN 占位符改为“必填，如 3gnet / cmnet / ctnet”。

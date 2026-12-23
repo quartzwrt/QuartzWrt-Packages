@@ -56,6 +56,7 @@ type Collector struct {
 	Series   SeriesReader
 	Network  NetworkReader
 	IPv4     IPv4Reader
+	Rate     RateReader
 }
 
 // Info returns the modem list from UCI without AT round-trips.
@@ -85,13 +86,22 @@ func (c *Collector) Snapshot(section string) (*model.Snapshot, error) {
 			m.USBSpeedMbps, m.USBVersion = mbps, ver
 		}
 	}
+	network := ""
+	if c.Network != nil {
+		network = c.Network(section)
+	}
 	if m.Dial != nil && m.Dial.IPv4 == "" && c.IPv4 != nil {
-		network := ""
-		if c.Network != nil {
-			network = c.Network(section)
-		}
 		if ip := c.IPv4(section, network); ip != "" {
 			m.Dial.IPv4 = ip
+		}
+	}
+	// Overlay live dial rates from the modem's netdev counters when available.
+	// Fibocom's MediaTek branch (FM350) has no AT rate command, and even on
+	// vendors that do (AT+GTSTATIS is cached 10s) the interface counters are
+	// fresher; fall back to qmodem's network_info values otherwise.
+	if m.Dial != nil && m.Dial.Running && c.Rate != nil && network != "" {
+		if rx, tx, ok := c.Rate(section, network); ok {
+			m.Dial.RxBps, m.Dial.TxBps = rx, tx
 		}
 	}
 	return &model.Snapshot{

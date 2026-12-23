@@ -455,4 +455,48 @@ func TestSnapshotIPFallback(t *testing.T) {
 	if snap.Modem.Dial == nil || snap.Modem.Dial.IPv4 != "10.0.0.2" {
 		t.Fatalf("dial ipv4: %+v", snap.Modem.Dial)
 	}
+	// No Rate reader: qmodem's network_info rates stay untouched.
+	if snap.Modem.Dial.RxBps != 45528 || snap.Modem.Dial.TxBps != 996 {
+		t.Fatalf("qmodem rates must be kept without overlay: %+v", snap.Modem.Dial)
+	}
+}
+
+func TestSnapshotRateOverlay(t *testing.T) {
+	calls := 0
+	c := &Collector{
+		Fetch:   fm150Fixture("8_1").fetch,
+		Network: func(section string) string { return "eth2" },
+		Rate: func(section, ifname string) (int64, int64, bool) {
+			calls++
+			if section != "8_1" || ifname != "eth2" {
+				return 0, 0, false
+			}
+			return 123456, 7890, true
+		},
+	}
+	snap, err := c.Snapshot("8_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The netdev overlay replaces qmodem's AT rates (10s cache; FM350 has none).
+	if calls != 1 || snap.Modem.Dial == nil ||
+		snap.Modem.Dial.RxBps != 123456 || snap.Modem.Dial.TxBps != 7890 {
+		t.Fatalf("overlay dial rates: calls=%d dial=%+v", calls, snap.Modem.Dial)
+	}
+}
+
+func TestSnapshotRateOverlaySkipsDisconnected(t *testing.T) {
+	f := fm150Fixture("8_1")
+	f["8_1.dial_status"] = `{"running":"false"}`
+	c := &Collector{
+		Fetch:   f.fetch,
+		Network: func(section string) string { return "eth2" },
+		Rate: func(section, ifname string) (int64, int64, bool) {
+			t.Fatal("rate overlay must not run when dial is disconnected")
+			return 0, 0, false
+		},
+	}
+	if _, err := c.Snapshot("8_1"); err != nil {
+		t.Fatal(err)
+	}
 }

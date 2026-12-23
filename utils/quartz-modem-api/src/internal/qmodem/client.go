@@ -188,5 +188,6 @@ func NewCollector() *Collector {
 		Series:   Series,
 		Network:  Network,
 		IPv4:     IPv4,
+		Rate:     NetRate,
 	}
 }
