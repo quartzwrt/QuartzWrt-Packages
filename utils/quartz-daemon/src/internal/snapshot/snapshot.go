@@ -31,6 +31,8 @@ const (
 	MaxCellularSeries = 60
 	// MaxServingCells cellular 每模组 serving_cells 上限。
 	MaxServingCells = 4
+	// MaxFanSensors fan.sensors 上限（契约 §3.11）。
+	MaxFanSensors = 8
 )
 
 // Snapshot 是快照顶层结构（契约 §2）。
@@ -48,6 +50,7 @@ type Snapshot struct {
 	Bandix    *Bandix        `json:"bandix,omitempty"`
 	Cellular  *Cellular      `json:"cellular,omitempty"`
 	Battery   *Battery       `json:"battery,omitempty"`
+	Fan       *Fan           `json:"fan,omitempty"`
 	Errors    []string       `json:"errors"`
 }
 
@@ -97,6 +100,45 @@ type Battery struct {
 	EnergyFullWh  float64 `json:"energy_full_wh"`
 	Technology    string  `json:"technology,omitempty"`
 	Manufacturer  string  `json:"manufacturer,omitempty"`
+}
+
+// Fan 风扇控制状态节（契约 §3.11；2026-12-26 加法，fancontrol 2.3+）。
+// 配置存在即 available=true；运行态来自 fancontrol 的 status JSON，
+// 文件缺失或过期时 running=false（卡片仍显示已停用/未运行，不产生 errors）。
+type Fan struct {
+	Available     bool        `json:"available"`
+	Enabled       bool        `json:"enabled"`
+	Running       bool        `json:"running"`
+	Status        string      `json:"status,omitempty"` // running / standby / failsafe / disabled / not-running
+	PWM           *int        `json:"pwm,omitempty"`
+	PWMMax        int         `json:"pwm_max,omitempty"`
+	PWMPct        *float64    `json:"pwm_pct,omitempty"`
+	RPM           *int        `json:"rpm,omitempty"`
+	TempC         *float64    `json:"temp_c,omitempty"`
+	DrivingSource string      `json:"driving_source,omitempty"`
+	Fault         string      `json:"fault,omitempty"`
+	Sensors       []FanSensor `json:"sensors,omitempty"` // ≤8
+	Curve         *FanCurve   `json:"curve,omitempty"`
+}
+
+// FanSensor 参与/可参与温控的传感器（fancontrol 状态文件 sources 子集）。
+type FanSensor struct {
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	TempC     *float64 `json:"temp_c,omitempty"`
+	Selected  bool     `json:"selected"`
+	Available bool     `json:"available"`
+	Driving   bool     `json:"driving,omitempty"`
+}
+
+// FanCurve 已保存曲线的关键阈值（Dashboard 脚注与迷你曲线用）。
+type FanCurve struct {
+	StartC     int `json:"start_c"`
+	FullC      int `json:"full_c"`
+	Hysteresis int `json:"hysteresis"`
+	StartPWM   int `json:"start_pwm,omitempty"`
+	MaxPWM     int `json:"max_pwm,omitempty"`
 }
 
 // WAN 广域网接口状态（契约 §3.3）。
@@ -448,6 +490,7 @@ func Marshal(s *Snapshot) ([]byte, error) {
 	// 防御性兜底：丢可选节（罕见路径；正常数据量级在 ~3KB）
 	s.Clients = nil
 	s.Cellular = nil
+	s.Fan = nil
 	s.Net.Series = Series{Step: s.Interval}
 	b, err = json.Marshal(s)
 	if err != nil {

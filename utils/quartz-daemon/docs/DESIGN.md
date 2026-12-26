@@ -190,6 +190,13 @@
 
 **拨号速率快车道覆盖（2026-12-05 加法）**：`dial.rx_bps/tx_bps` 原本来自 `network_info` 的 `+GTSTATIS`（AT，上游缓存 10s），卡片上"拨号 ↓/↑"因此 10s 才动。快周期在装配快照后调用 `cellularDialOverlay()`：**`net.wan.cellular` 为 true（`wwan*` 或 qmodem 数据接口，如 FM350 的 `eth2`）且仅单模组**时，用 `net.wan` 的接口计数器（同 1s 粒度）覆盖拨号速率、`ipv4` 缺失时回填 WAN IPv4；返回浅拷贝，**不改写慢车道缓存**（Fast/Slow 共用指针）。多模组 / 以太网 WAN 时保持原值（无法把接口可靠映射到具体模组）。信号/服务小区/流量/SIM 等 AT 字段不受影响（仍 10s，避免放大 AT 压力）。
 
+### 3.11 `fan` 节（2026-12-26 加法，快车道纯文件读）
+
+- 数据源：`/etc/config/fancontrol`（解析 `enabled`、曲线 `start_temp/full_speed_temp/hysteresis`、`interval`）与 `/var/run/fancontrol.status.json`（fancontrol 2.3+ 原子写入；`v=1`、`running`、`status`、`pwm/pwm_max/pwm_pct/rpm/temperature_c/driving_source/fault/sources/curve/fan_file`）。
+- 纯文件读取，无 ubus/exec/AT；`enabled=false` 时直接 `disabled`，不读运行态；运行态缺失、JSON 非法/`v=0`、`ts` 超过 `3×interval+10s`（允许 30s 时钟回拨）→ `running=false, status="not-running"`，**不记 `errors`**。
+- `sensors` 原样转发 ≤8 条（`id/kind/name/temp_c/selected/available/driving`）；`curve` 优先取运行态（含 `start_pwm/max_pwm`），否则取配置文件。
+- 用户态 `fan` 在最终体积兜底阶梯中可被丢弃（与 `clients/cellular` 同级），正常量级 <1KB。
+
 ## 4. 输出、自守与错误语义（契约 §6 生产者义务逐条落地）
 
 | 契约义务 | 实现 |

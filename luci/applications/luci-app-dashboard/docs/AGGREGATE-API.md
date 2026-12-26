@@ -35,6 +35,7 @@
 | `bandix` | object | 是 | §3.7（WP-8 bridge 链路，慢刷 10s）；整节缺失 = 上游不可用（errors 记一条）；`available=false` = 未装/未开（卡片隐藏） |
 | `cellular` | object | 是 | §3.9（W6.12 蜂窝轮，慢刷 10s）；整节缺失 = 采集异常；`available=false` = 未装 qmodem/无模组（tab 与卡片一起隐藏） |
 | `battery` | object | 是 | §3.10（2026-11-09 加法，Photonicat 电池轮）；`available=false` = 无电池/pcat-mgr 未运行 → 电池卡隐藏 |
+| `fan` | object | 是 | §3.11（2026-12-26 加法，风扇控制 2.3+）；整节缺失 = 未安装 fancontrol → 卡片隐藏；`available=false` 语义保留给未来 |
 | `errors` | array\<string\> | 否（可为空数组） | 采集失败项，机器可读短串，如 `"docker: socket unavailable"` |
 
 ## 3. 各节字段
@@ -183,6 +184,35 @@
 - `available=false` 时除 `available` 外的字段可为零值/空串，消费方不得据此展示数值。
 - 消费方义务：`available !== true` 或整节缺失 → 不渲染电池卡。
 
+### 3.11 `fan`（可空；2026-12-26 加法，风扇控制 2.3+）
+
+数据源：`/etc/config/fancontrol`（UCI 导出文件，读取 `enabled`、曲线与 `interval`）+
+`/var/run/fancontrol.status.json`（fancontrol 守护进程原子写入的结构化运行态）。纯文件读，
+daemon 不执行 ubus/AT；未安装 fancontrol（无配置文件）→ 整节省略；配置存在但运行态文件
+缺失/过期（`ts` 超过 `3×interval+10s`）→ `running=false`、`status="not-running"`，不记
+`errors`。本节为可选加法，不升契约版本。
+
+| 字段 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `available` | bool | `true` = 检测到 `/etc/config/fancontrol`；消费方以 `available === true` 作为卡片显示条件 |
+| `enabled` | bool | 配置中的 `fancontrol.settings.enabled` |
+| `running` | bool | 守护进程运行态文件新鲜且有效（`enabled=false` 时恒为 false） |
+| `status` | string | `running` / `standby` / `failsafe` / `disabled` / `not-running`（展示层负责本地化） |
+| `pwm` | int（可选） | 当前 PWM 输出（0–255）；仅 `running=true` 时出现 |
+| `pwm_max` | int（可选） | PWM 满量程（当前为 255） |
+| `pwm_pct` | number（可选） | `pwm/pwm_max` 百分比（0–100，1 位小数）；缺省时可由 `pwm/pwm_max` 计算 |
+| `rpm` | int（可选） | 实测转速；无转速反馈时省略 |
+| `temp_c` | number（可选） | 当前有效温度（所选来源最高温，°C）；保护态/待机无读数时省略 |
+| `driving_source` | string（可选） | 当前最高温来源 id（`cpu` / `wifi:…` / `modem:…`） |
+| `fault` | string（可选） | 故障码（当前仅 `no-temperature-source`，`status="failsafe"` 时出现） |
+| `sensors` | array（可选，≤8） | 传感器摘要：`{id, kind, name, temp_c?, selected, available, driving?}`；`kind` 为 `cpu`/`wifi`/`modem`/`unknown`；`temp_c` 缺失/不可用时省略 |
+| `curve` | object（可选） | 当前曲线摘要：`{start_c, full_c, hysteresis, start_pwm?, max_pwm?}`；`start_pwm`/`max_pwm` 来自运行态，用于迷你曲线 |
+
+- 消费方义务：`fan` 缺失或 `fan.available !== true` → 不渲染卡片；`running=false` 时区分
+  `enabled=false`（已停用）与 `enabled=true`（已启用但服务未运行）；`status="failsafe"`
+  按告警展示但不得用红色铺底；`sensors` 为空时不得伪造读数。
+- `fan` 节不进入 `errors[]`：未安装/服务停用/运行态过期均属正常状态。
+
 ## 4. 完整示例（基准，同时见 `dev/mock/status.json`）
 
 ```json
@@ -261,3 +291,4 @@
 
 *2026-12-05 加法五（不升版）：`cellular.modems[].dial` 的速率/IPv4 在默认路由为 `wwan*`（单模组）时随快车道 1s 刷新（接口计数器，不发 AT）；信号/服务小区/流量/SIM 等 AT 字段保持 10s 慢车道。dashboard 蜂窝卡移除 RSRP 折线图（`signal.series` 保留给 App）。*
 *2026-12-11 加法六（不升版）：`wan.cellular`（默认路由是否由模组数据面承载；FM350 走 `eth2` 而非 `wwan*`）+ `cellular.modems[].network`；`dial` 快车道覆盖改以 `wan.cellular` 为准；`wan.proto` 改为默认路由接口优先（modem 拨号时不再取备用 wan 的 dhcp）。dashboard 上行卡据此把蜂窝标为「主上行」。*
+*2026-12-26 加法七（不升版）：新增可选节 `fan`（§3.11，fancontrol 2.3+ 的 `/var/run/fancontrol.status.json` + UCI 配置，纯文件读）；含 `status/pwm/rpm/temp_c/driving_source/sensors/curve`，`fan.sensors ≤ 8`；Dashboard 新增全宽「温度与风扇」条件卡，`dev/mock/status.json` 已同步。*

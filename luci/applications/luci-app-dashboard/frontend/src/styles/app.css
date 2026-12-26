@@ -407,6 +407,73 @@ a.qzd-status-attention { cursor: pointer; }
 .qzd-docker-foot-r { margin-left: auto; }
 
 /* ==========================================================================
+ * 温度与风扇（契约 §3.11）
+ * ========================================================================== */
+.qzd-fan-meta-right { margin-left: auto; }
+.qzd-fan-grid {
+	display: grid;
+	grid-template-columns: minmax(140px, .8fr) minmax(170px, .95fr) minmax(0, 2.2fr);
+	gap: 16px; align-items: stretch; margin-top: 2px;
+}
+.qzd-fan-grid > div + div { padding-left: 16px; border-left: 1px solid var(--qz-border); }
+.qzd-fan-block { min-width: 0; }
+.qzd-fan-k { font-size: 12px; color: var(--qz-text-2); }
+.qzd-fan-state { margin-top: 3px; font-size: 12.5px; font-weight: 600; }
+.qzd-fan-state.is-warn { color: var(--qz-warn-text, var(--qz-warn)); }
+.qzd-fan-big {
+	display: flex; align-items: baseline; gap: 4px; margin-top: 4px;
+	font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums;
+}
+.qzd-fan-big b { font-size: 28px; line-height: 1.1; font-weight: 500; letter-spacing: -.02em; }
+.qzd-fan-big span { font-size: 12px; color: var(--qz-text-2); }
+.qzd-fan-bar { height: 5px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--qz-active); }
+.qzd-fan-bar i { display: block; height: 100%; border-radius: 3px; background: var(--qz-accent); }
+.qzd-fan-sub { margin-top: 5px; font-size: 12px; color: var(--qz-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qzd-fan-driver { margin-top: 5px; font-size: 12px; color: var(--qz-text-2); overflow-wrap: anywhere; }
+.qzd-fan-driver b { font-weight: 600; color: var(--qz-text); }
+.qzd-fan-ramp { display: block; width: 100%; height: 24px; margin-top: 8px; overflow: visible; }
+.qzd-fan-ramp-muted { fill: none; stroke: var(--qz-border-strong); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 3; }
+.qzd-fan-ramp-line { fill: none; stroke: var(--qz-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qzd-fan-ramp-dot { fill: var(--qz-bg-panel); stroke: var(--qz-accent); stroke-width: 2; }
+.qzd-fan-sensors-wrap { min-width: 0; }
+.qzd-fan-sensors { display: grid; grid-template-columns: repeat(var(--fan-cols, 3), minmax(0, 1fr)); gap: 0; margin-top: 4px; }
+.qzd-fan-sensor { min-width: 0; padding: 0 12px; }
+.qzd-fan-sensor:first-child { padding-left: 0; }
+.qzd-fan-sensor + .qzd-fan-sensor { border-left: 1px solid var(--qz-border); }
+.qzd-fan-sensor-top { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--qz-text-2); }
+.qzd-fan-sensor-top .qzd-dot { width: 6px; height: 6px; flex: none; }
+.qzd-fan-sensor-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qzd-fan-sensor-val { display: flex; align-items: baseline; gap: 3px; margin-top: 4px; font-family: var(--qz-font-mono); font-variant-numeric: tabular-nums; }
+.qzd-fan-sensor-val b { font-size: 18px; line-height: 1.15; font-weight: 500; }
+.qzd-fan-sensor-val span { font-size: 12px; color: var(--qz-text-2); }
+.qzd-fan-sensor-sub { margin-top: 2px; min-height: 16px; font-size: 12px; color: var(--qz-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qzd-fan-sensor-sub.is-driver { color: var(--qz-accent-text); }
+.qzd-fan-sensor.is-unavailable .qzd-fan-sensor-val b { color: var(--qz-text-3); font-weight: 400; }
+.qzd-fan-no-sensors { padding: 8px 0; font-size: 12px; color: var(--qz-text-2); }
+.qzd-fan-foot {
+	display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
+	margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--qz-border);
+	font-size: 12px; color: var(--qz-text-2);
+}
+.qzd-fan-foot-r { margin-left: auto; }
+@media (max-width: 1180px) {
+	.qzd-fan-grid { grid-template-columns: 1fr 1fr; }
+	.qzd-fan-sensors-wrap { grid-column: 1 / -1; padding-left: 0 !important; padding-top: 14px; border-left: 0 !important; border-top: 1px solid var(--qz-border); }
+}
+@media (max-width: 620px) {
+	.qzd-fan-grid { grid-template-columns: 1fr; gap: 14px; }
+	.qzd-fan-grid > div + div { padding-left: 0; padding-top: 14px; border-left: 0; border-top: 1px solid var(--qz-border); }
+	.qzd-fan-sensors-wrap { padding-top: 14px; }
+	.qzd-fan-sensors { grid-template-columns: 1fr; gap: 10px; }
+	.qzd-fan-sensor { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; padding: 0; }
+	.qzd-fan-sensor + .qzd-fan-sensor { border-left: 0; }
+	.qzd-fan-sensor-top { grid-column: 1; }
+	.qzd-fan-sensor-val { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin-top: 0; }
+	.qzd-fan-sensor-sub { grid-column: 1; }
+	.qzd-fan-foot-r { margin-left: 0; }
+}
+
+/* ==========================================================================
  * 电池
  * ========================================================================== */
 .qzd-batt-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; margin-top: 2px; }

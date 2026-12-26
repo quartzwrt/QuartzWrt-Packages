@@ -18,6 +18,7 @@ MAX_BANDIX_TOP = 8
 MAX_CELLULAR_MODEMS = 4
 MAX_CELLULAR_SERIES = 60
 MAX_SERVING_CELLS = 4
+MAX_FAN_SENSORS = 8
 
 errors: list[str] = []
 
@@ -360,6 +361,71 @@ def main() -> int:
                 v = bt.get(k)
                 if v is not None and not isinstance(v, str):
                     err(f"battery.{k}: not string/absent")
+
+    # fan（契约 §3.11 加法；可空）
+    fn = s.get("fan")
+    if fn is not None:
+        if not isinstance(fn, dict):
+            err("fan: not object/null")
+        elif not isinstance(fn.get("available"), bool):
+            err("fan.available: not bool")
+        elif fn["available"]:
+            for k in ("enabled", "running"):
+                if not isinstance(fn.get(k), bool):
+                    err(f"fan.{k}: not bool")
+            st = fn.get("status")
+            if st is not None and (not isinstance(st, str) or st not in (
+                    "running", "standby", "failsafe", "disabled", "not-running")):
+                err(f"fan.status: bad ({st!r})")
+            for k in ("pwm", "pwm_max", "rpm"):
+                v = fn.get(k)
+                if v is not None and (not is_int(v) or v < 0):
+                    err(f"fan.{k}: not non-negative int/absent")
+            if fn.get("pwm") is not None and fn["pwm"] > 255:
+                err("fan.pwm: > 255")
+            pctv = fn.get("pwm_pct")
+            if pctv is not None and (not is_num(pctv) or not (0 <= pctv <= 100)):
+                err(f"fan.pwm_pct: not in 0..100 ({pctv!r})")
+            tp = fn.get("temp_c")
+            if tp is not None and not is_num(tp):
+                err("fan.temp_c: not number/absent")
+            for k in ("driving_source", "fault"):
+                v = fn.get(k)
+                if v is not None and not isinstance(v, str):
+                    err(f"fan.{k}: not string/absent")
+            sensors = fn.get("sensors")
+            if sensors is not None:
+                if not isinstance(sensors, list) or len(sensors) > MAX_FAN_SENSORS:
+                    err(f"fan.sensors: not list/≤{MAX_FAN_SENSORS}")
+                else:
+                    for i, se in enumerate(sensors):
+                        if not isinstance(se, dict):
+                            err(f"fan.sensors[{i}]: not object")
+                            continue
+                        for k in ("id", "kind", "name"):
+                            if not isinstance(se.get(k), str) or not se.get(k):
+                                err(f"fan.sensors[{i}].{k}: missing/not string")
+                        for k in ("selected", "available"):
+                            if not isinstance(se.get(k), bool):
+                                err(f"fan.sensors[{i}].{k}: not bool")
+                        stc = se.get("temp_c")
+                        if stc is not None and not is_num(stc):
+                            err(f"fan.sensors[{i}].temp_c: not number/absent")
+                        drv = se.get("driving")
+                        if drv is not None and not isinstance(drv, bool):
+                            err(f"fan.sensors[{i}].driving: not bool/absent")
+            cv = fn.get("curve")
+            if cv is not None:
+                if not isinstance(cv, dict):
+                    err("fan.curve: not object/absent")
+                else:
+                    for k in ("start_c", "full_c", "hysteresis"):
+                        if not is_int(cv.get(k)):
+                            err(f"fan.curve.{k}: not int")
+                    for k in ("start_pwm", "max_pwm"):
+                        v = cv.get(k)
+                        if v is not None and (not is_int(v) or not (0 <= v <= 255)):
+                            err(f"fan.curve.{k}: not 0..255 int/absent")
 
     # errors
     er = s.get("errors")

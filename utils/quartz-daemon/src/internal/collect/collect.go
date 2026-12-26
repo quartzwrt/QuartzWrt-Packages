@@ -165,6 +165,8 @@ func (c *Collector) Fast() ([]byte, error) {
 	s.System = c.systemFast()
 	s.Net = c.netFast(t0, proto, cellular)
 	s.Battery = c.batteryFast()
+	/* 风扇：fancontrol 的配置 + 运行时 JSON（纯文件读，无 AT/ubus；契约 §3.11） */
+	s.Fan = collectFan(t0)
 	s.Docker = docker
 	s.Clients = clients
 	s.Bandix = bandix

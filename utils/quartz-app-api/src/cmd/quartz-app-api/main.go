@@ -109,7 +109,7 @@ func methodList() map[string]any {
 		"device.fan.get":          map[string]any{"access_token": "string"},
 		"device.cpufreq.get":      map[string]any{"access_token": "string"},
 		"device.screen.set":       map[string]any{"access_token": "string", "brightness": "Integer", "theme": "string", "rotate": "Integer", "pages": "Array"},
-		"device.fan.set":          map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer"},
+		"device.fan.set":          map[string]any{"access_token": "string", "enabled": "Boolean", "start_temp": "Integer", "full_speed_temp": "Integer", "start_speed": "Integer", "max_speed": "Integer", "hysteresis": "Integer", "interval": "Integer", "temp_sources": "Array"},
 		"device.cpufreq.set":      map[string]any{"access_token": "string", "governor": "string", "min_khz": "Integer", "max_khz": "Integer"},
 		"diagnostics.ping":        map[string]any{"access_token": "string", "host": "string", "count": "Integer", "timeout": "Integer"},
 		"diagnostics.traceroute":  map[string]any{"access_token": "string", "host": "string", "max_hops": "Integer"},
@@ -161,6 +161,25 @@ func str(args map[string]any, key string) string {
 		return v
 	}
 	return ""
+}
+
+// stringSlice 接受 JSON 数组（[]any / []string）并逐项要求字符串。
+func stringSlice(v any) ([]string, bool) {
+	switch a := v.(type) {
+	case []string:
+		return a, true
+	case []any:
+		out := make([]string, 0, len(a))
+		for _, item := range a {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 // intOf 读整型参数（JSON 反序列化为 float64；缺省 0 交由层内默认值处理）。
@@ -430,6 +449,14 @@ func dispatch(method string, args map[string]any) (resp map[string]any) {
 			n := intOf(args, f.name)
 			*f.dst = &n
 			changed = append(changed, fmt.Sprintf("%s=%d", f.name, n))
+		}
+		if v, ok := args["temp_sources"]; ok {
+			list, ok := stringSlice(v)
+			if !ok {
+				return envelope.Err(envelope.E(envelope.CodeBadRequest, "temp_sources must be an array of strings"))
+			}
+			patch.TempSources = &list
+			changed = append(changed, fmt.Sprintf("temp_sources=%d", len(list)))
 		}
 		if len(changed) == 0 {
 			return envelope.Err(envelope.E(envelope.CodeBadRequest, "no fan field"))

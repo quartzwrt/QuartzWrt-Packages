@@ -8,6 +8,7 @@
 import UplinkCard from '../components/cards/UplinkCard.vue';
 import SystemCard from '../components/cards/SystemCard.vue';
 import QModemCard from '../components/cards/QModemCard.vue';
+import FanCard from '../components/cards/FanCard.vue';
 import DevicesCard from '../components/cards/DevicesCard.vue';
 import ServicesCard from '../components/cards/ServicesCard.vue';
 import DockerCard from '../components/cards/DockerCard.vue';
@@ -29,6 +30,12 @@ export default [
 		/* 契约 §3.9：available!==true / 无模组 → 整卡隐藏 */
 		visible: (p) => !!(p.cellular && p.cellular.available === true
 			&& Array.isArray(p.cellular.modems) && p.cellular.modems.length)
+	},
+	{
+		id: 'fan', title: 'Thermal & fan', span: 12, component: FanCard,
+		link: 'admin/services/fancontrol', linkLabel: 'Fan Control',
+		/* 契约 §3.11：fan 节仅在 fancontrol 已安装时存在（available=true） */
+		visible: (p) => !!(p.fan && p.fan.available === true)
 	},
 	{
 		id: 'devices', title: 'Devices & traffic', span: 8, component: DevicesCard,

@@ -50,7 +50,7 @@
       "ipv6": "2408:8459:1930:4e9a:549c:1ef9:780e:6166"
     },
     "series": {
-      "step": 2,
+      "step": 1,
       "rx": [
         848641,
         1064985,
@@ -364,6 +364,25 @@
       "schedule_count": 3,
       "quota_count": 1
     }
+  },
+  "fan": {
+    "available": true,
+    "enabled": true,
+    "running": true,
+    "status": "running",
+    "pwm": 140,
+    "pwm_max": 255,
+    "pwm_pct": 54.9,
+    "rpm": 1808,
+    "temp_c": 54.2,
+    "driving_source": "cpu",
+    "fault": "",
+    "sensors": [
+      { "id": "cpu", "kind": "cpu", "name": "CPU / SoC", "temp_c": 54.2, "selected": true, "available": true, "driving": true },
+      { "id": "modem:modem1", "kind": "modem", "name": "modem1", "temp_c": 43.8, "selected": true, "available": true },
+      { "id": "wifi:mt7915_phy0", "kind": "wifi", "name": "mt7915_phy0", "temp_c": 51.6, "selected": true, "available": true }
+    ],
+    "curve": { "start_c": 40, "full_c": 75, "hysteresis": 3, "start_pwm": 64, "max_pwm": 255 }
   },
   "errors": [],
   "cellular": {

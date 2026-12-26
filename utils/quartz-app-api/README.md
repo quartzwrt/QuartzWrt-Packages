@@ -38,9 +38,9 @@ App ──HTTPS 443──▶ uhttpd 'app' 实例 ──/ubus──▶ rpcd(ACL) 
 | `packages` | access | 软件包读（scope=installed/upgradable/available/history，分页） |
 | `device.caps` | access | Phase 2 设备能力：screen/fan/cpufreq 是否 supported |
 | `device.screen.get` | access | 屏幕 UCI：enabled/brightness/theme/rotate/pages/night |
-| `device.fan.get` | access | 风扇 UCI + sysfs：pwm/温度/曲线 |
+| `device.fan.get` | access | 风扇配置 + 运行态（`running/status/pwm_pct/rpm/temp_c/temp_sources/driving_source/sensors/fault`）+ 既有 UCI/sysfs 字段；优先读 `/var/run/fancontrol.status.json`，缺失时回退旧读取 |
 | `device.cpufreq.get` | access | CPU governor/min/max/cur/available |
-| `device.fan.set` | access | 风扇 enabled/曲线/转速；失败 PWM=255 兜底 |
+| `device.fan.set` | access | 风扇 enabled/曲线/转速；可选 `temp_sources` 字符串数组（省略则保留原选择）；失败 PWM=255 兜底 |
 | `device.cpufreq.set` | access | governor/min/max；UCI + sysfs，失败回滚 |
 | `diagnostics.ping` | access | `{host,count?,timeout?}`；仅 IP/DNS 名，15s/64KiB 上限 |
 | `diagnostics.traceroute` | access | `{host,max_hops?}`；`-n` 不反解 |

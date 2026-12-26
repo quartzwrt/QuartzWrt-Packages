@@ -770,3 +770,93 @@ msgstr "主频"
 
 msgid "Max"
 msgstr "最高"
+
+msgid "Not running"
+msgstr "未运行"
+
+msgid "Protecting"
+msgstr "保护中"
+
+msgid "Standby"
+msgstr "待机"
+
+msgid "Automatic control is off"
+msgstr "自动温控未启用"
+
+msgid "Service is not running"
+msgstr "服务未运行"
+
+msgid "All selected temperature sources are unavailable"
+msgstr "全部已选温度来源不可用"
+
+msgid "Below start temperature"
+msgstr "低于起转温度"
+
+msgid "selected source(s) unavailable"
+msgstr "个已选来源不可用"
+
+msgid "Highest selected source"
+msgstr "所选来源最高温"
+
+msgid "Current driver"
+msgstr "当前驱动"
+
+msgid "Selected"
+msgstr "已选"
+
+msgid "Not selected"
+msgstr "未参与"
+
+msgid "Fan follows the kernel thermal policy or default PWM"
+msgstr "风扇由内核散热策略或默认 PWM 控制"
+
+msgid "Enable automatic fan control to use the selected temperature sources."
+msgstr "启用自动温控后才会按所选温度来源调速。"
+
+msgid "Fan control service is not running"
+msgstr "风扇控制服务未运行"
+
+msgid "No live PWM or temperature reading is available from fancontrol."
+msgstr "未从 fancontrol 获取到实时 PWM 或温度读数。"
+
+msgid "Fan"
+msgstr "风扇"
+
+msgid "Fail-safe output"
+msgstr "保护输出"
+
+msgid "PWM output"
+msgstr "PWM 输出"
+
+msgid "Effective temperature"
+msgstr "有效温度"
+
+msgid "No available selected temperature source"
+msgstr "没有可用的已选温度来源"
+
+msgid "Driver source"
+msgstr "驱动来源"
+
+msgid "Temperature sources"
+msgstr "温度来源"
+
+msgid "No temperature sources detected"
+msgstr "未发现温度来源"
+
+msgid "Curve"
+msgstr "曲线"
+
+msgid "more source(s) not shown"
+msgstr "路来源未显示"
+
+msgid "Fail-safe full speed"
+msgstr "保护全速"
+
+msgid "source(s) unavailable"
+msgstr "个来源不可用"
+
+msgid "Thermal & fan"
+msgstr "温度与风扇"
+
+msgid "Fan Control"
+msgstr "风扇控制"
