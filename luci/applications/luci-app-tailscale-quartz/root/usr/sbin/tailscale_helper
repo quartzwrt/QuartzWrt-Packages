@@ -99,6 +99,25 @@ ensure_daemon() {
 	return 1
 }
 
+wait_backend_state() {
+	# 刚拉起 tailscaled（尤其停用后重新启用）时 socket 会先就绪，但 BackendState
+	# 仍是 Starting/NoState；直接读取会让 apply 漏掉 Running 分支，跳过后面的
+	# magicdns/network/firewall reconcile（表现为已启用却无法经 tailscale 访问）。
+	local i state
+	for i in $(seq 1 15); do
+		state=$(backend_state)
+		case "$state" in
+			Running|NeedsLogin|NeedsMachineAuth|Stopped)
+				echo "$state"
+				return 0
+				;;
+		esac
+		sleep 1
+	done
+	echo "$state"
+	return 0
+}
+
 wait_ip() {
 	local i ip4
 	for i in $(seq 1 10); do
@@ -410,7 +429,7 @@ apply_main() {
 	fi
 
 	ensure_daemon || return 1
-	state=$(backend_state)
+	state=$(wait_backend_state)
 	build_set_args
 
 	case "$state" in
@@ -431,7 +450,7 @@ apply_main() {
 					log_err "tailscale up failed: $(cat /tmp/tailscale_helper.out)"
 					return 1
 				}
-				state=$(backend_state)
+				state=$(wait_backend_state)
 			else
 				# 交互登录：等待用户在 LuCI 页面完成（login 由视图触发）
 				log_info "waiting for interactive login"
@@ -445,7 +464,8 @@ apply_main() {
 			;;
 	esac
 
-	if [ "$(backend_state)" = "Running" ]; then
+	state=$(wait_backend_state)
+	if [ "$state" = "Running" ]; then
 		magicdns_reconcile
 		network_reconcile
 		firewall_zone_reconcile

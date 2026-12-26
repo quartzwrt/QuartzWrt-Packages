@@ -24,7 +24,7 @@ LUCI_MAINTAINER:=QuartzWrt
 LUCI_URL:=https://github.com/quartzwrt/QuartzWrt-Packages
 
 PKG_VERSION:=2.0.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-3.0-only
 PKG_MAINTAINER:=QuartzWrt
 # 旧包名迁移：同机不可并存；首次安装新包前先卸载旧包。
