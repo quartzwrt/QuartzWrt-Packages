@@ -1288,6 +1288,18 @@ html[data-qz-translucent] .modal {
 	backdrop-filter: blur(var(--qz-blur));
 }
 
+/* 模态内的区段/提示不再挂第二层毛玻璃：模态卡片本身已是玻璃面，嵌套
+ * backdrop-filter 会在半透明卡片上切出一块无圆角的模糊矩形（2026-12-27
+ * 登录页实测：.cbi-map > .cbi-section 命中上组规则）。#modal_overlay 的
+ * ID 权重压过上面全部半透明面板选择器。 */
+html[data-qz-translucent] #modal_overlay .cbi-section,
+html[data-qz-translucent] #modal_overlay .alert-message,
+html[data-qz-translucent] #modal_overlay .cbi-section-error,
+html[data-qz-translucent] #modal_overlay #syslog {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
 /* ==========================================================================
  * 6. 按钮
  * ========================================================================== */
